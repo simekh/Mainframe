@@ -147,6 +147,14 @@ Each sync is a short background run of the default agent. It may use only the re
 
 Settings opens from the cog at the top right, with ⌘, on a Mac and Ctrl+, on Windows and Linux. There you tick the agents, pick the default, connect Trello, and for OpenCode choose the manager's agent and the sync's model.
 
+## Notifications
+
+Each time a card moves into Needs you, Mainframe shows a notification with your system's sound, and the app's icon shows how many cards are waiting. Your system's notification settings choose the sound, the banner style and the number on the icon; Settings has a switch to turn the notifications off. You get no notification for a card whose session you're looking at.
+
+- **macOS:** `npm start` sets up Mainframe's copy of Electron to show notifications, once, and again after an Electron update. macOS then asks whether to allow them. The question can land quietly in Notification Center: no banner shows until you click Allow there, or turn Mainframe on in System Settings › Notifications. macOS may also ask once to let Mainframe read its stored Trello sign-in.
+- **Windows:** the taskbar button flashes and shows the number. Banners come later.
+- **Linux:** banners, but no number on the icon.
+
 ## Environment variables
 
 Set these as environment variables before `npm start`. In bash and zsh, put them in front of the command: `MAINFRAME_LOG_OSC=1 npm start`. In PowerShell, set them first: `$env:MAINFRAME_LOG_OSC = '1'; npm start` (the variable then stays set in that window; if PowerShell won't run `npm`, see "Run it").
