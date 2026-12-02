@@ -115,6 +115,24 @@ describe('AgentsInUse', () => {
     }
   });
 
+  it.each([
+    [{}, true],
+    [{ notify: false }, false],
+    [{ notify: true }, true],
+  ])('with %j saved, notifications are on: %s', (saved, on) => {
+    const { a } = onDisk(saved, both);
+    expect(a.view().notify).toBe(on);
+    expect(a.notifyOn()).toBe(on);
+  });
+
+  it('turning notifications off saves it and tells the page', () => {
+    const h = onDisk({}, both);
+    h.a.setNotify(false);
+    expect(h.saved()?.notify).toBe(false);
+    expect(h.sent.at(-1)?.notify).toBe(false);
+    expect(h.a.notifyOn()).toBe(false);
+  });
+
   it('saveAgentSetting writes settings.json and inUse() sees it', () => {
     const h = onDisk({ defaultAgent: 'opencode', agents: { opencode: { enabled: true, syncModel: 'p/old' } }, welcomeSeen: true }, both);
     h.a.saveAgentSetting('opencode', { syncModel: 'p/new' });
@@ -206,6 +224,7 @@ describe('AgentsInUse', () => {
       defaultAgent: 'claude',
       runDefault: 'opencode',
       terminalText: TERMINAL_TEXT_DEFAULT,
+      notify: true,
     });
   });
 

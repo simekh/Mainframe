@@ -113,6 +113,14 @@ export interface SetupView {
 /** One agent in Settings: as the setup screen shows it, with its saved options. */
 export interface AgentView extends AgentStatus { managerAgent?: string; syncModel?: string }
 
+/** A card that has just entered Needs you, for a notification: `dir` and `taskId` are what a click on it reveals. */
+export interface Ping {
+  dir: string;
+  taskId: string;
+  title: string;
+  body: string;
+}
+
 /** The text size and line height of the terminal panes. */
 export interface TerminalText { fontSize: number; lineHeight: number }
 export const TERMINAL_TEXT_DEFAULT: TerminalText = { fontSize: 13, lineHeight: 1 };
@@ -124,6 +132,7 @@ export interface SettingsView {
   /** The saved default, which the choice shows. */ defaultAgent: AgentName;
   /** The default this run uses: another ticked agent when the saved one didn't work at start. */ runDefault: AgentName;
   /** Always filled: the defaults when nothing is saved. */ terminalText: TerminalText;
+  /** Whether a card that needs the user pings them. */ notify: boolean;
 }
 
 /** OpenCode's lists for Settings: only each agent's id, the first primary one marked as OpenCode's default. */

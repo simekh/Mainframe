@@ -24,11 +24,13 @@ import { copyMenuItems, editMenuItems } from './contextMenu';
 import { DiffWindow } from './diff/diffWindow';
 import { gitQueries } from './git';
 import { registerImageProtocol } from './images/imageProtocol';
-import { imagesOf, registerIpc, registerSettingsIpc, registerSetupIpc, registerTrelloIpc, registerUpdateIpc, type Project } from './ipc';
+import { imagesOf, registerIpc, registerNotifyIpc, registerSettingsIpc, registerSetupIpc, registerTrelloIpc, registerUpdateIpc, type Project } from './ipc';
 import { ManagerService } from './manager/managerService';
 import { registerManagerTools } from './mcp/managerTools';
 import { startMcpServer } from './mcp/mcpServer';
 import { buildMenu } from './menu';
+import { Notifier } from './notify/notifier';
+import { recordingOutlets, systemOutlets } from './notify/outlets';
 import { ProjectRegistry } from './projectRegistry';
 import { findExecutable, type ExecutableLookup } from './pty/findExecutable';
 import { spawnNodePty } from './pty/nodePty';
@@ -453,6 +455,24 @@ async function start(
   registerSettingsIpc(agents, (name) => pickAgent(win, name));
   registerUpdateIpc(updates);
   registerTrelloIpc(trelloAuth, trelloApi);
+  const outlets = config.e2e ? recordingOutlets() : systemOutlets(win);
+  const notifier = new Notifier({
+    platform: process.platform,
+    enabled: () => agents.notifyOn(),
+    makeNotification: outlets.makeNotification,
+    flash: outlets.flash,
+    onClick: (dir, taskId) => {
+      if (win.isDestroyed()) return;
+      if (win.isMinimized()) win.restore();
+      win.show();
+      win.focus();
+      toWindow(IPC.showTask, { dir, taskId });
+    },
+    onProblem: (why) => toWindow(IPC.notifyProblem, why),
+  });
+  registerNotifyIpc(notifier, outlets.showCount);
+  // The flash of a ping on Windows lasts until the user comes back to the window.
+  win.on('focus', () => win.flashFrame(false));
   const diffWindow = new DiffWindow({
     parent: win,
     dataDir: config.dataDir,

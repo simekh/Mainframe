@@ -85,6 +85,7 @@ const api: MainframeApi = {
   settingsFindAgent: (name) => ipcRenderer.invoke(IPC.settingsFindAgent, name),
   setAgentOptions: (name, patch) => ipcRenderer.invoke(IPC.setAgentOptions, name, patch),
   setTerminalText: (patch) => ipcRenderer.invoke(IPC.setTerminalText, patch),
+  setNotify: (on) => ipcRenderer.invoke(IPC.setNotify, on),
   opencodeChoices: () => ipcRenderer.invoke(IPC.opencodeChoices),
   taskModelChoices: (agent) => ipcRenderer.invoke(IPC.taskModelChoices, agent),
   onShowSettings: (cb) => listen(IPC.showSettings, cb),
@@ -93,6 +94,10 @@ const api: MainframeApi = {
   checkForUpdates: () => ipcRenderer.invoke(IPC.checkForUpdates),
   installUpdate: () => ipcRenderer.invoke(IPC.installUpdate),
   onCheckForUpdates: (cb) => listen(IPC.menuCheckForUpdates, cb),
+  ping: (p) => ipcRenderer.send(IPC.ping, p),
+  setAttention: (count, overlay) => ipcRenderer.send(IPC.setAttention, count, overlay),
+  onShowTask: (cb) => listen(IPC.showTask, cb),
+  onNotifyProblem: (cb) => listen(IPC.notifyProblem, cb),
 };
 
 contextBridge.exposeInMainWorld('mainframe', api);
