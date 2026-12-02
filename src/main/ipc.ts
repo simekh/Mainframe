@@ -3,7 +3,7 @@ import { basename, isAbsolute } from 'node:path';
 import { ipcMain, shell } from 'electron';
 import { IPC } from '../shared/ipc';
 import { isImageFile } from '../shared/imageLabels';
-import { isAgentName, type AgentChoice, type AgentName, type DiffView, type ImageEntry, type RendererConfig, type TodoItemRef, type TerminalText, type TodoNoteDraft } from '../shared/types';
+import { isAgentName, type AgentChoice, type AgentName, type DiffView, type ImageEntry, type RendererConfig, type TaskAttachment, type TodoItemRef, type TerminalText, type TodoNoteDraft } from '../shared/types';
 import { resolveClipboardPaste, type ClipboardReader } from './clipboard';
 import { readImages, recordImages, unchanged } from './images/imageLog';
 import { openLink } from './links';
@@ -70,6 +70,12 @@ export function imagesOf(projects: ProjectRegistry<Project>, sessionId: string):
   const dir = imagesDirOf(projects, sessionId);
   return dir ? readImages(dir) : null;
 }
+
+/** A file New Task attaches: its absolute path, and a name to give its copy. */
+const isAttachment = (a: unknown): a is TaskAttachment => {
+  const { path, name } = (a ?? {}) as Record<string, unknown>;
+  return typeof path === 'string' && isAbsolute(path) && typeof name === 'string';
+};
 
 /** The images the page says the agent took, each as its type and an image file by its name; anything else is refused. */
 function addedImages(raw: unknown): { path: string; number: number }[] {
@@ -220,7 +226,7 @@ export function registerIpc(
         ...(isAgentName(agent) && { agent }),
         ...(typeof model === 'string' && { model }),
         ...(typeof effort === 'string' && { effort }),
-        ...(Array.isArray(attachments) && attachments.every((p) => typeof p === 'string') && { attachments }),
+        ...(Array.isArray(attachments) && attachments.every(isAttachment) && { attachments }),
       }),
   );
   ipcMain.handle(IPC.reopenTask, (_e, dir: string, taskId: string) => tasksOf(dir).reopen(taskId));

@@ -1,6 +1,6 @@
 import { createMemo, createResource, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import { isImageFile } from '../../../shared/imageLabels';
-import { AGENT_NAMES, type AgentName, type StartCheck } from '../../../shared/types';
+import { AGENT_NAMES, type AgentName, type StartCheck, type TaskAttachment } from '../../../shared/types';
 import { errorMessage } from '../bridgeError';
 import { commandHeld, commandName } from '../keys';
 import { useProject } from '../projects/projectContext';
@@ -11,9 +11,6 @@ import { newTaskAgents } from './newTaskAgents';
 import StartCheckWarning, { aheadOf } from './StartCheckWarning';
 
 const CODEX_CLAUDE_MD_LINE = 'project_doc_fallback_filenames = ["CLAUDE.md"]';
-
-/** A file to hand the session with its brief: where it is, and what its chip says. */
-type Attachment = { path: string; name: string };
 
 const baseName = (path: string) => path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
 
@@ -26,31 +23,33 @@ export default function NewTaskDialog(props: { onClose: () => void }) {
   const [title, setTitle] = createSignal('');
   const [description, setDescription] = createSignal('');
   const [noQuestions, setNoQuestions] = createSignal(false);
-  const [attachments, setAttachments] = createSignal<Attachment[]>([]);
+  // The name is what the chip shows and what the session's copy is called.
+  const [attachments, setAttachments] = createSignal<TaskAttachment[]>([]);
   const [dropping, setDropping] = createSignal(false);
   let fileInput!: HTMLInputElement;
-  let descInput!: HTMLTextAreaElement;
-  /** Adds the files not already attached; a path the page can't know (a file dragged from a browser) is ''. */
-  function attach(added: Attachment[]): void {
-    setAttachments((list) => [...list, ...added.filter((a) => a.path && !list.some((b) => b.path === a.path))]);
+  /** Counts up only, so a pasted image never takes the name of one removed. */
+  let pasted = 0;
+  /** Adds the files not already attached. */
+  function attach(added: TaskAttachment[]): void {
+    setAttachments((list) => [...list, ...added.filter((a) => !list.some((b) => b.path === a.path))]);
   }
   const attachPaths = (paths: string[]) => attach(paths.map((path) => ({ path, name: baseName(path) })));
-  const fileList = (files: FileList) => [...files].map((file) => window.mainframe.getPathForFile(file));
+  // A file the page has no path for (an image dragged from a browser) is left out.
+  const filePaths = (files: FileList) => [...files].map((file) => window.mainframe.getPathForFile(file)).filter(Boolean);
   const hasFiles = (data: DataTransfer | null) => data?.types.includes('Files') ?? false;
-  // A screenshot or a copied file is attached; text pastes as text. Main reads the clipboard, as the terminal's paste
-  // does, and saves an image as a file the session can open.
+  // Copied files are attached, and so is a screenshot, which main saves as a file the session can open. Text pastes as
+  // text, also when the app that copied it added a picture of it (a spreadsheet's cells, a document's lines).
   function pasteIntoDescription(e: ClipboardEvent): void {
-    if (!hasFiles(e.clipboardData)) return;
+    const data = e.clipboardData;
+    if (!hasFiles(data) || (data!.types.includes('text/plain') && filePaths(data!.files).length === 0)) return;
     e.preventDefault();
+    // The request has gone with the files it had: one added now would be lost.
+    if (starting()) return;
+    const paths = filePaths(data!.files);
+    if (paths.length > 0) return attachPaths(paths);
     window.mainframe.resolvePaste().then((paste) => {
-      if (paste.kind === 'file') attachPaths([paste.path]);
-      else if (paste.kind === 'image') {
-        const n = attachments().filter((a) => a.name.startsWith('Pasted image')).length + 1;
-        attach([{ path: paste.path, name: `Pasted image ${n}` }]);
-      } else if (paste.kind === 'text') {
-        descInput.setRangeText(paste.text, descInput.selectionStart, descInput.selectionEnd, 'end');
-        setDescription(descInput.value);
-      } else if (paste.kind === 'failed') setError("Mainframe couldn't read the clipboard. Try Attach files instead.");
+      if (paste.kind === 'image') attach([{ path: paste.path, name: `Pasted image ${++pasted}.png` }]);
+      else if (paste.kind === 'failed') setError("Mainframe couldn't read the clipboard. Try Attach files instead.");
     }, (err: unknown) => setError(errorMessage(err)));
   }
   const [check, setCheck] = createSignal<StartCheck | null>(null);
@@ -135,7 +134,7 @@ export default function NewTaskDialog(props: { onClose: () => void }) {
         agent: agent(),
         model: model(),
         effort: effort(),
-        attachments: attachments().map((a) => a.path),
+        attachments: attachments(),
       });
       dialog.close();
     } catch (err) {
@@ -155,8 +154,8 @@ export default function NewTaskDialog(props: { onClose: () => void }) {
       onDragOver={(e) => {
         if (!hasFiles(e.dataTransfer)) return;
         e.preventDefault();
-        e.dataTransfer!.dropEffect = 'copy';
-        setDropping(true);
+        e.dataTransfer!.dropEffect = starting() ? 'none' : 'copy';
+        setDropping(!starting());
       }}
       onDragLeave={(e) => {
         if (!dialog.contains(e.relatedTarget as Node | null)) setDropping(false);
@@ -165,7 +164,7 @@ export default function NewTaskDialog(props: { onClose: () => void }) {
         if (!hasFiles(e.dataTransfer)) return;
         e.preventDefault();
         setDropping(false);
-        attachPaths(fileList(e.dataTransfer!.files));
+        if (!starting()) attachPaths(filePaths(e.dataTransfer!.files));
       }}
     >
       <form
@@ -204,7 +203,6 @@ export default function NewTaskDialog(props: { onClose: () => void }) {
             Description <span class="opt">(optional)</span>
           </label>
           <textarea
-            ref={descInput}
             id="nt-desc"
             placeholder="What should change, and anything the session should know first."
             data-testid="new-task-description"
@@ -255,7 +253,7 @@ export default function NewTaskDialog(props: { onClose: () => void }) {
               hidden
               data-testid="new-task-attach-input"
               onChange={(e) => {
-                attachPaths(fileList(e.currentTarget.files!));
+                attachPaths(filePaths(e.currentTarget.files!));
                 e.currentTarget.value = '';
               }}
             />

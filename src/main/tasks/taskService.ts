@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { copyFile, mkdir, rm, stat } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
-import { AGENT_NAMES, isEnded, MIN_AGENT_VERSION, type AgentName, type ChangedFile, type DiffResult, type ModelChoice, type DiscardPreview, type ProgramState, type ProgramStatus, type StartCheck, type TaskCardRef, type TaskGitState, type TaskPlace, type TaskView } from '../../shared/types';
+import { AGENT_NAMES, isEnded, MIN_AGENT_VERSION, type AgentName, type ChangedFile, type DiffResult, type ModelChoice, type DiscardPreview, type ProgramState, type ProgramStatus, type StartCheck, type TaskAttachment, type TaskCardRef, type TaskGitState, type TaskPlace, type TaskView } from '../../shared/types';
 import { sameCard } from '../../shared/cardKey';
 import { ADAPTERS } from '../agents/adapters';
 import type { LaunchArgs, ModelPick } from '../agents/agent';
@@ -112,6 +113,18 @@ interface Session {
   };
 }
 
+/** What a task starts from: New Task's fields, or a card. */
+type StartRequest = {
+  title: string;
+  description: string;
+  noQuestions: boolean;
+  card?: TaskCardRef;
+  agent?: AgentName;
+  model?: string;
+  effort?: string;
+  attachments?: TaskAttachment[];
+};
+
 export class TaskService {
   private readonly newId: () => string;
   private readonly now: () => number;
@@ -185,10 +198,24 @@ export class TaskService {
     return this.deps.agents.codexClaudeMdNote(this.deps.projectDir);
   }
 
-  /** `attachments`: paths of files to hand the session with its brief; each is copied into the task's folder. */
-  async start(req: {
-    title: string; description: string; noQuestions: boolean; card?: TaskCardRef; agent?: AgentName; model?: string; effort?: string; attachments?: string[];
-  }): Promise<TaskView> {
+  /** `attachments`: files to hand the session with its brief, each copied into the task's folder under its `name`. */
+  async start(req: StartRequest): Promise<TaskView> {
+    const id = this.newId();
+    try {
+      return await this.begin(id, req);
+    } catch (err) {
+      // A start that failed before its task was recorded leaves no folder, nor the files copied into it. The error
+      // shown is still the start's, whether that folder goes or not.
+      if (!this.deps.records.all.some((t) => t.id === id)) {
+        await rm(this.taskDir(id), { recursive: true, force: true }).catch((rmErr: unknown) =>
+          this.warn(`Could not remove ${this.taskDir(id)} (${message(rmErr)})`),
+        );
+      }
+      throw err;
+    }
+  }
+
+  private async begin(id: string, req: StartRequest): Promise<TaskView> {
     const title = req.title.trim();
     if (!title) throw new Error('A task needs a title');
     // Without one, the default: that covers the tasks the manager starts and those started from a Todo card.
@@ -196,6 +223,8 @@ export class TaskService {
     const adapter = ADAPTERS[agent];
     const bin = this.binOf(agent);
     if (!this.deps.agents.ticked().includes(agent)) throw new Error(`${AGENT_NAMES[agent]} is turned off in Settings`);
+    // Copied before the slug is picked, as a big file takes a while and what follows the pick must stay synchronous.
+    const attachments = req.attachments?.length ? await this.attach(id, req.attachments) : undefined;
 
     // Everything after this await is synchronous, so two starts at once cannot pick the same slug, or both take the same card.
     const branchSlugs = await this.deps.git.worktreeBranchNames(this.deps.projectDir);
@@ -216,7 +245,7 @@ export class TaskService {
     const slug = uniqueSlug(slugify(title), taken);
 
     const task: TaskRecord = {
-      id: this.newId(),
+      id,
       projectDir: this.deps.projectDir,
       title,
       description: req.description,
@@ -234,8 +263,8 @@ export class TaskService {
       // A blank pick is none: the agent's default.
       ...(req.model?.trim() && { model: req.model.trim() }),
       ...(req.effort?.trim() && { effort: req.effort.trim() }),
+      ...(attachments && { attachments }),
     };
-    if (req.attachments?.length) task.attachments = this.attach(task.id, req.attachments);
 
     if (!adapter.mainframeAddsWorktree) {
       // The agent makes the task's worktree as it starts.
@@ -250,7 +279,6 @@ export class TaskService {
         await this.addWorktree(task, true);
       } catch (err) {
         this.deps.records.all.splice(this.deps.records.all.indexOf(task), 1);
-        rmSync(this.taskDir(task.id), { recursive: true, force: true });
         // Another project may have saved it meanwhile.
         this.commit();
         throw err;
@@ -941,26 +969,29 @@ export class TaskService {
   }
 
   /**
-   * Copies the files into the new task's attachments folder; returns their names there, a name already taken getting
-   * a number. A file that can't be copied refuses the start: nothing is left in the task's folder.
+   * Copies the files into the new task's attachments folder, one at a time; returns their names there, a name already
+   * taken getting a number. A file that can't be copied throws an error that names it.
    */
-  private attach(taskId: string, paths: string[]): string[] {
+  private async attach(taskId: string, files: TaskAttachment[]): Promise<string[]> {
     const dir = this.attachmentsDir(taskId);
+    await mkdir(dir, { recursive: true });
     // Lowercased: the Mac's and Windows' file systems ignore case.
     const taken = new Set<string>();
-    const names = paths.map((path) => {
-      const ext = extname(path);
-      let name = basename(path);
-      for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${basename(path, ext)} (${n})${ext}`;
+    const names: string[] = [];
+    for (const file of files) {
+      // Only a name: one with a folder in it would land outside the folder.
+      const given = basename(file.name) || basename(file.path);
+      const ext = extname(given);
+      let name = given;
+      for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${basename(given, ext)} (${n})${ext}`;
       taken.add(name.toLowerCase());
-      return name;
-    });
-    try {
-      mkdirSync(dir, { recursive: true });
-      paths.forEach((path, i) => copyAttachment(path, join(dir, names[i])));
-    } catch (err) {
-      rmSync(this.taskDir(taskId), { recursive: true, force: true });
-      throw err;
+      try {
+        if (!(await stat(file.path)).isFile()) throw new Error('it is not a file');
+        await copyFile(file.path, join(dir, name));
+      } catch (err) {
+        throw new Error(`Could not attach ${file.path}: ${message(err)}`);
+      }
+      names.push(name);
     }
     return names;
   }
@@ -1085,16 +1116,6 @@ export class TaskService {
 }
 
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
-
-/** Copies an attached file; a folder, or a file that can't be read, throws an error that names it. */
-function copyAttachment(from: string, to: string): void {
-  try {
-    if (!statSync(from).isFile()) throw new Error('it is not a file');
-    copyFileSync(from, to);
-  } catch (err) {
-    throw new Error(`Could not attach ${from}: ${message(err)}`);
-  }
-}
 
 /** A task kept before tasks named their agent runs on Claude Code. */
 const agentOf = (task: TaskRecord): AgentName => task.agent ?? 'claude';

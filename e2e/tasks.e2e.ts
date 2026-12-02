@@ -1,6 +1,7 @@
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import { basename, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { test, expect } from '@playwright/test';
 import { cleanUp, fakeClaude, launchApp, removeAfterTest } from './launch';
 import {
@@ -91,23 +92,45 @@ test('a task starts on the model and effort picked in New Task', async () => {
   await app.close();
 });
 
-test('files attached in New Task, less one removed, reach the task: its prompt names the copy of each', async () => {
+test('files picked, copied or pasted in New Task reach the task, less one removed; text copied with a picture pastes as text', async () => {
   const { app, page, dataDir } = await launchApp({}, repo());
   const folder = removeAfterTest(mkdtempSync(join(os.tmpdir(), 'mainframe-e2e-attach-')));
-  const [shot, notes] = ['shot.png', 'notes.txt'].map((name) => join(folder, name));
-  writeFileSync(shot, 'png');
-  writeFileSync(notes, 'notes');
-  await page.getByTestId('new-task').click();
-  await page.getByTestId('new-task-title').fill('Fix login');
-  await page.getByTestId('new-task-attach-input').setInputFiles([shot, notes]);
-  await expect(page.getByTestId('new-task-attachment')).toHaveText(['shot.png', 'notes.txt']);
-  await page.getByRole('button', { name: 'Remove notes.txt' }).click();
-  await expect(page.getByTestId('new-task-attachment')).toHaveText(['shot.png']);
+  const [shot, notes, log, crash] = ['shot.png', 'notes.txt', 'app.log', 'crash.txt'].map((name) => join(folder, name));
+  for (const file of [shot, notes, log, crash]) writeFileSync(file, 'x');
+  /** Puts these on the clipboard, by type, as an app that copies them does. */
+  const copy = (items: Record<string, string>) =>
+    app.evaluate(async ({ clipboard, ClipboardItem }, items) => {
+      const blob = (type: string, data: string) => new Blob([type === 'image/png' ? Buffer.from(data, 'base64') : data], { type });
+      await clipboard.write([new ClipboardItem(Object.fromEntries(Object.entries(items).map(([type, data]) => [type, blob(type, data)])))]);
+    }, items);
+  const onePixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  const original = await app.evaluate(({ clipboard }) => clipboard.readText());
+  try {
+    await page.getByTestId('new-task').click();
+    await page.getByTestId('new-task-title').fill('Fix login');
+    await page.getByTestId('new-task-attach-input').setInputFiles([shot, notes]);
+    await page.getByRole('button', { name: 'Remove notes.txt' }).click();
+    const paste = async (items: Record<string, string>) => {
+      await copy(items);
+      await page.getByTestId('new-task-description').press('ControlOrMeta+V');
+    };
+    // Two files copied in the Finder or Explorer.
+    await paste({ 'text/uri-list': [log, crash].map((f) => pathToFileURL(f).toString()).join('\r\n') });
+    await paste({ 'image/png': onePixel });
+    // Cells from a spreadsheet come with a picture of them.
+    await paste({ 'image/png': onePixel, 'text/plain': 'A1 B1' });
+    await expect(page.getByTestId('new-task-attachment')).toHaveText(['shot.png', 'app.log', 'crash.txt', 'Pasted image 1.png']);
+    await expect(page.getByTestId('new-task-description')).toHaveValue('A1 B1');
+  } finally {
+    await app.evaluate(({ clipboard }, text) => clipboard.writeText(text), original).catch(() => {});
+  }
   await page.getByTestId('new-task-start').click();
 
   await expect.poll(() => launches(dataDir)[0]?.args.at(-1)).toContain('Task: Fix login');
   const [id] = await ids(page);
-  expect(launches(dataDir)[0].args.at(-1)).toContain(`${join(dataDir, 'tasks', id, 'brief', 'files')}: shot.png.`);
+  expect(launches(dataDir)[0].args.at(-1)).toContain(
+    `${join(dataDir, 'tasks', id, 'brief', 'files')}: shot.png, app.log, crash.txt, Pasted image 1.png.`,
+  );
   await app.close();
 });
 

@@ -18,6 +18,12 @@ export interface ProgramStatus extends Omit<ProgramReport, 'state'> {
   updatedAt: number;
 }
 
+/** A file attached at New Task: where it is, and the name the session sees it under. */
+export interface TaskAttachment {
+  path: string;
+  name: string;
+}
+
 export type ClipboardPaste =
   | { kind: 'file' | 'image'; path: string }
   | { kind: 'text'; text: string }

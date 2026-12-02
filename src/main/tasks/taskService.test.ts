@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FolderLeftError, gitQueries, type GitQueries } from '../git';
 import { makeRepo } from '../testing/makeRepo';
@@ -263,26 +263,26 @@ it('on Windows, a reopen that must begin the conversation again moves a long des
 });
 
 describe('attached files', () => {
-  /** Two files of one name in two folders, as screenshots often are, and a log. */
-  function files(root: string): string[] {
-    const paths = [join(root, 'a', 'shot.png'), join(root, 'b', 'shot.png'), join(root, 'a', 'crash.log')];
+  /** Two files of one name in two folders, as screenshots often are, a log, and a pasted image the dialog names. */
+  function files(root: string): { path: string; name: string }[] {
+    const paths = [join(root, 'a', 'shot.png'), join(root, 'b', 'shot.png'), join(root, 'a', 'crash.log'), join(root, 'paste', '3f2a.png')];
     paths.forEach((path, i) => {
       mkdirSync(dirname(path), { recursive: true });
       writeFileSync(path, `file ${i}`);
     });
-    return paths;
+    return paths.map((path, i) => ({ path, name: i === 3 ? 'Pasted image 1.png' : basename(path) }));
   }
 
   it("are copied into the task's folder under names of their own, which the launch names and gives Claude Code the folder of", async () => {
     const { service, root, readState, taskDir } = setup();
-    const paths = files(root);
-    const view = await service.start({ ...NEW_TASK, attachments: paths });
+    const attached = files(root);
+    const view = await service.start({ ...NEW_TASK, attachments: attached });
 
     const brief = join(taskDir(view.id), 'brief');
     const dir = join(brief, 'files');
-    const names = ['shot.png', 'shot (2).png', 'crash.log'];
-    expect(names.map((name) => readFileSync(join(dir, name), 'utf8'))).toEqual(['file 0', 'file 1', 'file 2']);
-    expect(readFileSync(paths[0], 'utf8')).toBe('file 0');
+    const names = ['shot.png', 'shot (2).png', 'crash.log', 'Pasted image 1.png'];
+    expect(names.map((name) => readFileSync(join(dir, name), 'utf8'))).toEqual(['file 0', 'file 1', 'file 2', 'file 3']);
+    expect(readFileSync(attached[0].path, 'utf8')).toBe('file 0');
     expect(readState()[0].attachments).toEqual(names);
     expect(service.launchSpec(view.session!.id).argv).toEqual(
       startArgv({
@@ -318,11 +318,18 @@ describe('attached files', () => {
   ])('a start with a file that %s is refused, names it, and leaves no task and no folder', async (_, path) => {
     const { service, root, dataDir, changes } = setup();
     const bad = path(root);
-    await expect(service.start({ ...NEW_TASK, attachments: [files(root)[0], bad] })).rejects.toThrow(`Could not attach ${bad}`);
+    await expect(service.start({ ...NEW_TASK, attachments: [files(root)[0], { path: bad, name: 'bad' }] })).rejects.toThrow(`Could not attach ${bad}`);
     expect(service.list()).toEqual([]);
     expect(changes.flat()).toEqual([]);
     expect(readdirSync(join(dataDir, 'tasks'))).toEqual([]);
     expect(existsSync(join(dataDir, 'state.json'))).toBe(false);
+  });
+
+  it('a start refused once they are copied (its card is already open) leaves no folder behind', async () => {
+    const { service, root, dataDir } = setup();
+    const first = await service.start({ ...NEW_TASK, card: CARD });
+    await expect(service.start({ ...NEW_TASK, title: 'Again', card: CARD, attachments: files(root) })).rejects.toThrow('already open');
+    expect(readdirSync(join(dataDir, 'tasks'))).toEqual([first.id]);
   });
 });
 
