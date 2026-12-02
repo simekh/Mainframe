@@ -1,3 +1,5 @@
+<p align="center"><img src="resources/icon.svg" width="128" alt=""></p>
+
 # Mainframe
 
 Mainframe is a desktop app that runs several [Claude Code](https://code.claude.com/docs), [OpenCode](https://opencode.ai) and [Codex](https://learn.chatgpt.com/docs/codex/cli) sessions side by side, across your projects, in one window.

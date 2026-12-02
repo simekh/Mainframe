@@ -17,6 +17,7 @@ import {
   type OpenDialogOptions,
 } from 'electron';
 import { IPC } from '../shared/ipc';
+import { ABOUT_ICON, showDockIcon, WINDOW_ICON } from './appIcon';
 import { AGENT_NAMES, TRELLO_PORTS, type AgentName, type ImageEntry, type ProgramCheck, type TrelloPick } from '../shared/types';
 import { clearPasteFolder } from './clipboard';
 import { loadConfig, type AppConfig } from './config';
@@ -107,6 +108,7 @@ function createWindow(e2e: boolean, zoom: WindowZoom): BrowserWindow {
     // macOS only: in an e2e run the window may be larger than the runner's screen (MAINFRAME_E2E=1).
     enableLargerThanScreen: e2e,
     backgroundColor: APP_BACKGROUND,
+    icon: WINDOW_ICON,
     // On the Mac the window buttons sit at the left of the page's top row, which is the window's title bar.
     // Windows and Linux keep the system's own title bar, with its buttons.
     titleBarStyle: onMac ? 'hiddenInset' : 'default',
@@ -302,7 +304,7 @@ async function start(
       app.quit();
     },
   });
-  void updates.view().then((view) => app.setAboutPanelOptions({ applicationVersion: view.current ?? 'unreleased' }));
+  void updates.view().then((view) => app.setAboutPanelOptions({ applicationVersion: view.current ?? 'unreleased', iconPath: ABOUT_ICON }));
 
   // beginQuit can't be undone, so it runs here only, once quitting is under way, and at most once:
   // whichever of the two events below comes first does it, and the other changes nothing. It is set
@@ -504,6 +506,7 @@ let imageLookup: (sessionId: string) => ImageEntry[] | null = () => null;
  * before that starts no project. Throws when Mainframe can't start.
  */
 async function launch(config: AppConfig): Promise<void> {
+  showDockIcon();
   const programs = findPrograms();
   // Set before the window, which would get Electron's default menu: its Ctrl+W (Cmd+W on the Mac) would
   // close the window, which quits Mainframe and ends every session, and it would bring reload and its own
