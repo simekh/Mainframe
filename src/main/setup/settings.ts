@@ -21,6 +21,8 @@ export interface AppSettings {
   welcomeSeen?: boolean;
   /** The terminal panes' text size and line height; the defaults while unset. */
   terminalText?: TerminalText;
+  /** Whether a card that needs the user pings them; on while unset. */
+  notify?: boolean;
 }
 
 const agentName = z.enum(AGENT_ORDER);
@@ -37,6 +39,7 @@ const settingsV2 = z.object({
   welcomeSeen: z.boolean().optional(),
   // One it can't use drops only itself: the rest of the file is kept, and so not overwritten by the next save.
   terminalText: z.object({ fontSize: z.number(), lineHeight: z.number() }).optional().catch(undefined),
+  notify: z.boolean().optional().catch(undefined),
 });
 const settingsV1 = z.object({ version: z.literal(1), claudeBin: z.string().optional(), welcomeSeen: z.boolean().optional() });
 

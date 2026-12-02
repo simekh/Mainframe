@@ -85,6 +85,7 @@ const api: MainframeApi = {
   settingsFindAgent: (name) => ipcRenderer.invoke(IPC.settingsFindAgent, name),
   setAgentOptions: (name, patch) => ipcRenderer.invoke(IPC.setAgentOptions, name, patch),
   setTerminalText: (patch) => ipcRenderer.invoke(IPC.setTerminalText, patch),
+  setNotify: (on) => ipcRenderer.invoke(IPC.setNotify, on),
   opencodeChoices: () => ipcRenderer.invoke(IPC.opencodeChoices),
   taskModelChoices: (agent) => ipcRenderer.invoke(IPC.taskModelChoices, agent),
   onShowSettings: (cb) => listen(IPC.showSettings, cb),

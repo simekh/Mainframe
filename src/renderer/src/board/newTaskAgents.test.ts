@@ -9,6 +9,7 @@ const view = (claude: Partial<AgentView>, opencode: Partial<AgentView>, runDefau
   defaultAgent: runDefault,
   runDefault,
   terminalText: TERMINAL_TEXT_DEFAULT,
+  notify: true,
 });
 
 describe('newTaskAgents', () => {

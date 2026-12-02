@@ -107,6 +107,7 @@ export const IPC = {
   settingsFindAgent: 'settings:find-agent',
   setAgentOptions: 'settings:set-options',
   setTerminalText: 'settings:set-terminal-text',
+  setNotify: 'settings:set-notify',
   opencodeChoices: 'settings:opencode-choices',
   taskModelChoices: 'tasks:model-choices',
   showSettings: 'settings:show',
@@ -263,6 +264,8 @@ export interface MainframeApi {
   setAgentOptions(name: AgentName, patch: { managerAgent?: string | null; syncModel?: string }): Promise<void>;
   /** Only the values sent are changed; one outside the limits is refused. */
   setTerminalText(patch: Partial<TerminalText>): Promise<void>;
+  /** Turns the pings for a card that needs the user on or off. */
+  setNotify(on: boolean): Promise<void>;
   opencodeChoices(): Promise<OpencodeChoices>;
   /** The models and efforts New Task offers for `agent`; the whole app's, like Settings. */
   taskModelChoices(agent: AgentName): Promise<ModelChoices>;

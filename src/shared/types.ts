@@ -124,6 +124,7 @@ export interface SettingsView {
   /** The saved default, which the choice shows. */ defaultAgent: AgentName;
   /** The default this run uses: another ticked agent when the saved one didn't work at start. */ runDefault: AgentName;
   /** Always filled: the defaults when nothing is saved. */ terminalText: TerminalText;
+  /** Whether a card that needs the user pings them. */ notify: boolean;
 }
 
 /** OpenCode's lists for Settings: only each agent's id, the first primary one marked as OpenCode's default. */

@@ -109,7 +109,7 @@ export class AgentsInUse {
       return { ...status[name], ...(managerAgent !== undefined && { managerAgent }), ...(syncModel !== undefined && { syncModel }) };
     };
     const inUse = this.defaultAgent();
-    return { agents: { claude: agentView('claude'), opencode: agentView('opencode'), codex: agentView('codex') }, defaultAgent: settings.defaultAgent ?? inUse, runDefault: inUse, terminalText: this.terminalText() };
+    return { agents: { claude: agentView('claude'), opencode: agentView('opencode'), codex: agentView('codex') }, defaultAgent: settings.defaultAgent ?? inUse, runDefault: inUse, terminalText: this.terminalText(), notify: this.notifyOn() };
   }
 
   setTicked(name: AgentName, ticked: boolean): void {
@@ -152,6 +152,15 @@ export class AgentsInUse {
     if (!inLimits(next.fontSize, fontSize)) throw new Error('Terminal text size must be 10 to 20 px');
     if (!inLimits(next.lineHeight, lineHeight)) throw new Error('Line height must be 1.0 to 1.6');
     this.save({ ...this.deps.settings, terminalText: next });
+  }
+
+  /** Whether a card that needs the user pings them: on unless turned off. */
+  notifyOn(): boolean {
+    return this.deps.settings.notify !== false;
+  }
+
+  setNotify(on: boolean): void {
+    this.save({ ...this.deps.settings, notify: on });
   }
 
   /** OpenCode's primary agents and its models, for Settings. */

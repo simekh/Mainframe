@@ -149,6 +149,7 @@ export function registerSettingsIpc(agents: AgentsInUse, pickAgent: (name: Agent
     if (typeof lineHeight === 'number') patch.lineHeight = lineHeight;
     agents.setTerminalText(patch);
   });
+  ipcMain.handle(IPC.setNotify, (_e, on: unknown) => agents.setNotify(on === true));
   ipcMain.handle(IPC.opencodeChoices, () => agents.opencodeChoices());
   ipcMain.handle(IPC.taskModelChoices, (_e, agent: unknown) => agents.taskModelChoices(agentOf(agent)));
 }
