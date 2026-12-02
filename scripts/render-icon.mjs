@@ -1,4 +1,4 @@
-// Renders the logo's PNG and Windows ICO from its SVGs, with the Electron Mainframe already has (Electron reads no
+// Renders the logo's PNGs (1024 px for the Mac's Dock, 256 px for Linux's windows) and Windows ICO from its SVGs, with the Electron Mainframe already has (Electron reads no
 // SVG). Run it after changing resources/icon.svg or icon-small.svg, and commit what it writes:
 //   npx electron scripts/render-icon.mjs
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -37,7 +37,11 @@ app.whenReady().then(async () => {
     await win.loadURL('about:blank');
     const render = async (file, size) => {
       // Sized in the SVG itself, so the browser draws it at that size instead of scaling a smaller picture up.
-      const svg = readFileSync(join(dir, file), 'utf8').replace('<svg ', `<svg width="${size}" height="${size}" `);
+      const source = readFileSync(join(dir, file), 'utf8');
+      if (!source.startsWith('<svg ') || /<svg [^>]*\b(width|height)=/.test(source)) {
+        throw new Error(`${file} must start with "<svg " and give no width or height, which this script sets`);
+      }
+      const svg = source.replace('<svg ', `<svg width="${size}" height="${size}" `);
       const url = `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`;
       const png = await win.webContents.executeJavaScript(`new Promise((resolve, reject) => {
         const img = new Image();
@@ -53,10 +57,11 @@ app.whenReady().then(async () => {
       return Buffer.from(png.split(',')[1], 'base64');
     };
     writeFileSync(join(dir, 'icon.png'), await render('icon.svg', 1024));
+    writeFileSync(join(dir, 'icon-256.png'), await render('icon.svg', 256));
     const pngs = [];
     for (const size of ICO_SIZES) pngs.push({ size, data: await render(size <= SMALL_UP_TO ? 'icon-small.svg' : 'icon.svg', size) });
     writeFileSync(join(dir, 'icon.ico'), ico(pngs));
-    console.log(`Wrote icon.png and icon.ico (${ICO_SIZES.join(', ')}) in ${dir}`);
+    console.log(`Wrote icon.png, icon-256.png and icon.ico (${ICO_SIZES.join(', ')}) in ${dir}`);
     app.exit(0);
   } catch (err) {
     console.error(err);

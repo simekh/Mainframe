@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-New: Mainframe has its own icon, in the Dock, the taskbar and its windows.
+New: Mainframe has its own icon, in the Mac's Dock and in Windows' taskbar.
 
 ## 0.3.0 · 24 Nov 2026
 

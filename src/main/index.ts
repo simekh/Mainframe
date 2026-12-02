@@ -505,13 +505,12 @@ let imageLookup: (sessionId: string) => ImageEntry[] | null = () => null;
  * before that starts no project. Throws when Mainframe can't start.
  */
 async function launch(config: AppConfig): Promise<void> {
-  // The logo in the Dock in place of Electron's. A picture that won't load is logged, never a failed start.
-  if (onMac) {
-    try {
-      app.dock?.setIcon(ICON_PNG);
-    } catch (err) {
-      console.error('[icon] could not set the Dock icon', err);
-    }
+  // The logo in the Mac's Dock in place of Electron's (there is no `app.dock` elsewhere). A picture that won't load is
+  // logged, never a failed start.
+  try {
+    app.dock?.setIcon(ICON_PNG);
+  } catch (err) {
+    console.error('[icon] could not set the Dock icon', err);
   }
   const programs = findPrograms();
   // Set before the window, which would get Electron's default menu: its Ctrl+W (Cmd+W on the Mac) would

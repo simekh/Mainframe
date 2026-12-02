@@ -55,6 +55,6 @@ The drawing and the sources stay. What changes:
 - macOS: the icon comes from the app bundle, so it is right from the first moment, also when Mainframe isn't running. The run-time `dock.setIcon` goes: it would put a flat picture over the icon the system draws.
 - macOS 26: its icons are layered `.icon` files that the system shapes and tints. The layered SVG is the start of one, without our tile and margin.
 - Windows: the `.ico` goes into the `.exe`, and the window's `icon` can be left out, as Electron then uses the executable's.
-- Linux: the packages carry the PNG for the launcher; the window's `icon` stays until #37 finds it isn't needed.
+- Linux: the packages carry the PNG and a `.desktop` file for the launcher. GNOME on Wayland takes the icon only from that file, so until #37 a running Mainframe shows its icon on Linux only under X11. The window's `icon` stays until #37 finds it isn't needed.
 
 #37's card gets these points as a comment when this merges.
