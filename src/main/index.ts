@@ -9,6 +9,8 @@ import {
   clipboard,
   dialog,
   Menu,
+  nativeImage,
+  Notification,
   safeStorage,
   session,
   shell,
@@ -24,11 +26,12 @@ import { copyMenuItems, editMenuItems } from './contextMenu';
 import { DiffWindow } from './diff/diffWindow';
 import { gitQueries } from './git';
 import { registerImageProtocol } from './images/imageProtocol';
-import { imagesOf, registerIpc, registerSettingsIpc, registerSetupIpc, registerTrelloIpc, registerUpdateIpc, type Project } from './ipc';
+import { imagesOf, registerIpc, registerNotifyIpc, registerSettingsIpc, registerSetupIpc, registerTrelloIpc, registerUpdateIpc, type Project } from './ipc';
 import { ManagerService } from './manager/managerService';
 import { registerManagerTools } from './mcp/managerTools';
 import { startMcpServer } from './mcp/mcpServer';
 import { buildMenu } from './menu';
+import { Notifier, type NotificationLike, type NotifierDeps } from './notify/notifier';
 import { ProjectRegistry } from './projectRegistry';
 import { findExecutable, type ExecutableLookup } from './pty/findExecutable';
 import { spawnNodePty } from './pty/nodePty';
@@ -227,6 +230,49 @@ async function trelloCrypt(e2e: boolean): Promise<TokenCrypt | null> {
     decrypt: async (data) => {
       const r = await safeStorage.decryptStringAsync(data);
       return { text: r.result, stale: r.shouldReEncrypt };
+    },
+  };
+}
+
+/** What an e2e run records in place of the system's notifications and icon count: `click` fires the recorded banner's click. */
+interface NotifyRecord {
+  pings: { title: string; body: string; click(): void }[];
+  counts: number[];
+}
+
+/**
+ * How the notifications reach the system, or in an e2e run (MAINFRAME_E2E=1) a record of them in
+ * `globalThis.__mainframeNotify`: no test posts a banner or asks the system for permission.
+ */
+function notifyOutlets(
+  e2e: boolean,
+  win: BrowserWindow,
+): { makeNotification: NotifierDeps['makeNotification']; flash(): void; showCount(count: number, overlay: string | null): void } {
+  if (e2e) {
+    const record: NotifyRecord = { pings: [], counts: [] };
+    (globalThis as { __mainframeNotify?: NotifyRecord }).__mainframeNotify = record;
+    return {
+      makeNotification: ({ title, body }) => {
+        const handlers = new Map<string, () => void>();
+        const n: NotificationLike = {
+          on: ((event: string, cb: () => void) => void handlers.set(event, cb)) as NotificationLike['on'],
+          show: () => void record.pings.push({ title, body, click: () => handlers.get('click')?.() }),
+        };
+        return n;
+      },
+      flash: () => {},
+      showCount: (count) => void record.counts.push(count),
+    };
+  }
+  return {
+    makeNotification: (options) => new Notification(options),
+    flash: () => win.flashFrame(true),
+    showCount: (count, overlay) => {
+      // Linux has no count: Electron 44 dropped its badge there.
+      if (onMac) app.setBadgeCount(count);
+      else if (process.platform === 'win32') {
+        win.setOverlayIcon(count > 0 && overlay ? nativeImage.createFromDataURL(overlay) : null, count > 0 ? `${count} waiting for you` : '');
+      }
     },
   };
 }
@@ -452,6 +498,24 @@ async function start(
   registerSettingsIpc(agents, (name) => pickAgent(win, name));
   registerUpdateIpc(updates);
   registerTrelloIpc(trelloAuth, trelloApi);
+  const outlets = notifyOutlets(config.e2e, win);
+  const notifier = new Notifier({
+    platform: process.platform,
+    enabled: () => agents.notifyOn(),
+    makeNotification: outlets.makeNotification,
+    flash: outlets.flash,
+    onClick: (dir, taskId) => {
+      if (win.isDestroyed()) return;
+      if (win.isMinimized()) win.restore();
+      win.show();
+      win.focus();
+      toWindow(IPC.showTask, { dir, taskId });
+    },
+    onProblem: (why) => toWindow(IPC.notifyProblem, why),
+  });
+  registerNotifyIpc(notifier, outlets.showCount);
+  // The flash of a ping on Windows lasts until the user comes back to the window.
+  win.on('focus', () => win.flashFrame(false));
   const diffWindow = new DiffWindow({
     parent: win,
     dataDir: config.dataDir,

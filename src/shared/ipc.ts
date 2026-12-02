@@ -11,6 +11,7 @@ import type {
   ModelChoices,
   OpencodeChoices,
   TerminalText,
+  Ping,
   PtyDataEvent,
   ProjectView,
   PtyExitEvent,
@@ -116,6 +117,10 @@ export const IPC = {
   checkForUpdates: 'updates:check',
   installUpdate: 'updates:install',
   menuCheckForUpdates: 'updates:menu-check',
+  ping: 'notify:ping',
+  setAttention: 'notify:attention',
+  showTask: 'notify:show-task',
+  notifyProblem: 'notify:problem',
 } as const;
 
 /**
@@ -281,4 +286,12 @@ export interface MainframeApi {
   installUpdate(): Promise<void>;
   /** Check for Updates… in the Mac menu: the page checks and says the result. */
   onCheckForUpdates(cb: () => void): () => void;
+  /** A card that has just entered Needs you: main shows the notification, unless Settings has them off. */
+  ping(p: Ping): void;
+  /** How many cards wait in Needs you in every open project, for the app's icon; `overlay` is Windows' taskbar mark for it. */
+  setAttention(count: number, overlay: string | null): void;
+  /** A click on a notification: the card to bring on screen. */
+  onShowTask(cb: (e: { dir: string; taskId: string }) => void): () => void;
+  /** Why the last notification wasn't shown; null once one is. */
+  onNotifyProblem(cb: (why: string | null) => void): () => void;
 }

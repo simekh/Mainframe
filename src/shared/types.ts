@@ -113,6 +113,14 @@ export interface SetupView {
 /** One agent in Settings: as the setup screen shows it, with its saved options. */
 export interface AgentView extends AgentStatus { managerAgent?: string; syncModel?: string }
 
+/** A card that has just entered Needs you, for a notification: `dir` and `taskId` are what a click on it reveals. */
+export interface Ping {
+  dir: string;
+  taskId: string;
+  title: string;
+  body: string;
+}
+
 /** The text size and line height of the terminal panes. */
 export interface TerminalText { fontSize: number; lineHeight: number }
 export const TERMINAL_TEXT_DEFAULT: TerminalText = { fontSize: 13, lineHeight: 1 };
