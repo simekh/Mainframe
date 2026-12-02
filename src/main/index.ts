@@ -24,11 +24,13 @@ import { copyMenuItems, editMenuItems } from './contextMenu';
 import { DiffWindow } from './diff/diffWindow';
 import { gitQueries } from './git';
 import { registerImageProtocol } from './images/imageProtocol';
-import { imagesOf, registerIpc, registerSettingsIpc, registerSetupIpc, registerTrelloIpc, registerUpdateIpc, type Project } from './ipc';
+import { imagesOf, registerIpc, registerNotifyIpc, registerSettingsIpc, registerSetupIpc, registerTrelloIpc, registerUpdateIpc, type Project } from './ipc';
 import { ManagerService } from './manager/managerService';
 import { registerManagerTools } from './mcp/managerTools';
 import { startMcpServer } from './mcp/mcpServer';
 import { buildMenu } from './menu';
+import { Notifier } from './notify/notifier';
+import { recordingOutlets, systemOutlets } from './notify/outlets';
 import { ProjectRegistry } from './projectRegistry';
 import { findExecutable, type ExecutableLookup } from './pty/findExecutable';
 import { spawnNodePty } from './pty/nodePty';
@@ -46,7 +48,7 @@ import { TrelloAuth, type TokenCrypt } from './todo/trello/trelloAuth';
 import { readList } from './todo/trello/trelloSource';
 import { UPDATE_EXIT_CODE, UpdateService } from './updates/updateService';
 import { isDevToolsKey, isSettingsKey, zoomKey } from './windowKeys';
-import { APP_BACKGROUND, webPreferences } from './windowOptions';
+import { APP_BACKGROUND, ICON_PNG, WINDOW_ICON, webPreferences } from './windowOptions';
 import { nextZoomLevel, readZoomLevel, writeZoomLevel, zoomFactorOf, type ZoomStep } from './zoom';
 
 const onMac = process.platform === 'darwin';
@@ -107,6 +109,7 @@ function createWindow(e2e: boolean, zoom: WindowZoom): BrowserWindow {
     // macOS only: in an e2e run the window may be larger than the runner's screen (MAINFRAME_E2E=1).
     enableLargerThanScreen: e2e,
     backgroundColor: APP_BACKGROUND,
+    icon: WINDOW_ICON,
     // On the Mac the window buttons sit at the left of the page's top row, which is the window's title bar.
     // Windows and Linux keep the system's own title bar, with its buttons.
     titleBarStyle: onMac ? 'hiddenInset' : 'default',
@@ -452,6 +455,24 @@ async function start(
   registerSettingsIpc(agents, (name) => pickAgent(win, name));
   registerUpdateIpc(updates);
   registerTrelloIpc(trelloAuth, trelloApi);
+  const outlets = config.e2e ? recordingOutlets() : systemOutlets(win);
+  const notifier = new Notifier({
+    platform: process.platform,
+    enabled: () => agents.notifyOn(),
+    makeNotification: outlets.makeNotification,
+    flash: outlets.flash,
+    onClick: (dir, taskId) => {
+      if (win.isDestroyed()) return;
+      if (win.isMinimized()) win.restore();
+      win.show();
+      win.focus();
+      toWindow(IPC.showTask, { dir, taskId });
+    },
+    onProblem: (why) => toWindow(IPC.notifyProblem, why),
+  });
+  registerNotifyIpc(notifier, outlets.showCount);
+  // The flash of a ping on Windows lasts until the user comes back to the window.
+  win.on('focus', () => win.flashFrame(false));
   const diffWindow = new DiffWindow({
     parent: win,
     dataDir: config.dataDir,
@@ -504,6 +525,13 @@ let imageLookup: (sessionId: string) => ImageEntry[] | null = () => null;
  * before that starts no project. Throws when Mainframe can't start.
  */
 async function launch(config: AppConfig): Promise<void> {
+  // The logo in the Mac's Dock in place of Electron's (there is no `app.dock` elsewhere). A picture that won't load is
+  // logged, never a failed start.
+  try {
+    app.dock?.setIcon(ICON_PNG);
+  } catch (err) {
+    console.error('[icon] could not set the Dock icon', err);
+  }
   const programs = findPrograms();
   // Set before the window, which would get Electron's default menu: its Ctrl+W (Cmd+W on the Mac) would
   // close the window, which quits Mainframe and ends every session, and it would bring reload and its own

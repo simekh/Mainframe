@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- Mainframe's logo: an aisle between two rows of machines. The near cabinets and the light strips overhead
+       make an M; the lit doorway at the end is the session that needs you. Drawn for 40 px and up; icon-small.svg
+       is the same picture for 16 to 32 px. Each group is one layer, as Apple's Icon Composer takes them. -->
+  <g id="tile">
+    <!-- The rounded tile and its edge, which keeps it apart from a dark background. -->
+    <rect x="100" y="100" width="824" height="824" rx="186" fill="#0c1218"/>
+    <rect x="104" y="104" width="816" height="816" rx="182" fill="none" stroke="#29343d" stroke-width="8"/>
+  </g>
+  <g id="cabinets">
+    <!-- The cabinets further down the aisle, darker the further in. -->
+    <polygon points="322,366 404,478 404,712 322,748" fill="#17323c"/>
+    <polygon points="702,366 620,478 620,712 702,748" fill="#17323c"/>
+    <polygon points="418,497 466,562 466,686 418,706" fill="#122630"/>
+    <polygon points="606,497 558,562 558,686 606,706" fill="#122630"/>
+  </g>
+  <g id="light">
+    <!-- The doorway at the end of the aisle, and its light on the floor. -->
+    <polygon points="478,700 546,700 660,836 364,836" fill="#f2a33c" opacity=".38"/>
+    <rect x="478" y="640" width="68" height="62" fill="#f2a33c"/>
+  </g>
+  <g id="m">
+    <!-- The near cabinets and the two light strips overhead: the M. -->
+    <polygon points="204,214 308,350 308,762 204,812" fill="#67d9ed"/>
+    <polygon points="820,214 716,350 716,762 820,812" fill="#67d9ed"/>
+    <polygon points="204,214 512,622 512,530 276,214" fill="#67d9ed"/>
+    <polygon points="820,214 512,622 512,530 748,214" fill="#67d9ed"/>
+  </g>
+</svg>

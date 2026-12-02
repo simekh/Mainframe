@@ -2,7 +2,7 @@ import { BrowserWindow, screen } from 'electron';
 import { IPC } from '../../shared/ipc';
 import type { DiffView } from '../../shared/types';
 import type { DiffWindowControl } from '../ipc';
-import { APP_BACKGROUND, webPreferences } from '../windowOptions';
+import { APP_BACKGROUND, WINDOW_ICON, webPreferences } from '../windowOptions';
 import { diffWindowTitle, readDiffWindowBounds, restoreBounds, writeDiffWindowBounds } from './diffWindowState';
 
 /**
@@ -63,6 +63,7 @@ export class DiffWindow implements DiffWindowControl {
       // macOS only: the saved size may be larger than an e2e runner's screen.
       enableLargerThanScreen: hidden,
       backgroundColor: APP_BACKGROUND,
+      icon: WINDOW_ICON,
       minWidth: 480,
       minHeight: 320,
       // At Mainframe's zoom, which every zoom key sets on both windows.

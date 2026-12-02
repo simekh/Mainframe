@@ -1,6 +1,6 @@
 // `npm start` and `npm run dev`: electron-vite's preview or dev, with Chromium's sandbox off only where
 // Linux blocks it. Arguments after the command go on to electron-vite. `npm start` also applies an update the
-// app asks for, then starts Mainframe again.
+// app asks for, then starts Mainframe again. On macOS both first set up Electron to show notifications (macElectron.mjs).
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFileSync, rmSync, statSync } from 'node:fs';
@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { applyUpdate, RELEASE_TAG } from './applyUpdate.mjs';
+import { prepareMacElectron } from './macElectron.mjs';
 import { sandboxFlags } from './sandboxFlags.mjs';
 
 /** The exit code by which the app asks for an update; UPDATE_EXIT_CODE in src/main/updates/updateService.ts. */
@@ -40,6 +41,13 @@ try {
   if (error.code !== 'MODULE_NOT_FOUND') throw error;
   console.error("Mainframe's packages aren't installed. Run `npm install`, then start it again.");
   process.exit(1);
+}
+
+if (process.platform === 'darwin') {
+  const app = join(dirname(require.resolve('electron/package.json')), 'dist', 'Electron.app');
+  const { changed, error } = prepareMacElectron(app, (cmd, args) => spawnSync(cmd, args, { stdio: 'pipe', encoding: 'utf8' }));
+  if (changed) console.log('Mainframe set up this copy of Electron to show notifications. macOS asks once to allow them.');
+  if (error) console.log(`Mainframe could not set up notifications (${error}); it starts without them.`);
 }
 
 const restriction = orNull(() => readFileSync('/proc/sys/kernel/apparmor_restrict_unprivileged_userns', 'utf8'));

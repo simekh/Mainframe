@@ -4245,6 +4245,11 @@ kbd {
   padding-left: 150px;
 }
 
+/* Under a tick, in line with its label: the box (15px) and the gap after it (9px). */
+.settings-hint.settings-hint-tick {
+  padding-left: 24px;
+}
+
 /* Trello's own-app setting: folded away, since most people use Mainframe's app. */
 .settings-advanced {
   margin-top: 10px;

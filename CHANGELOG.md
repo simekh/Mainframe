@@ -3,6 +3,8 @@
 ## Unreleased
 
 New: Attach images and files to a new task by pasting, dropping or picking them in the New task box; the session gets them with its brief.
+New: Mainframe has its own icon, in the Mac's Dock and in Windows' taskbar.
+New: A notification with your system's sound when a card needs you, and the number waiting on the app's icon (on Windows the taskbar button flashes; banners there come later).
 
 ## 0.3.0 · 24 Nov 2026
 

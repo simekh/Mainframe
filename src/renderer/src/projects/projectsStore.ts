@@ -37,9 +37,12 @@ export const setManagerOpen = (dir: string, open: boolean) => setStore('managerO
 export const [railState, setRailState] = createSignal<PanelState>('open');
 /** Projects in the top row: off, it turns the list on and open; open or folded, it turns it off. */
 export const toggleRail = () => setRailState(railState() === 'off' ? 'open' : 'off');
+const needsYouIn = (keep: (dir: string) => boolean) =>
+  store.projects.reduce((sum, { dir }) => sum + (keep(dir) ? needsYouCount(dir) : 0), 0);
 /** The sessions that need the owner in the open projects off screen: what the list shows of them while it is off. */
-export const offScreenNeedsYou = () =>
-  store.projects.reduce((sum, { dir }) => sum + (isShown(dir) ? 0 : needsYouCount(dir)), 0);
+export const offScreenNeedsYou = () => needsYouIn((dir) => !isShown(dir));
+/** The sessions that need the owner in every open project: the count on the app's icon. */
+export const allNeedsYou = () => needsYouIn(() => true);
 
 let changed = false;
 

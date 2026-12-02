@@ -9,6 +9,7 @@ import {
   type TerminalText,
 } from '../../../shared/types';
 import { errorMessage } from '../bridgeError';
+import { notifyProblem } from '../notify/notifyStore';
 import { checkLine } from '../setup/setupCopy';
 import { checkNow, updateView, versionOf } from '../updates/updateStore';
 import { defaultChoice, works } from './defaultChoice';
@@ -201,6 +202,58 @@ function Stepper(props: {
   );
 }
 
+/** The pings for a card that needs the user: one tick; the system's own settings choose how they look and sound. */
+function NotificationsSection(props: { on: boolean }) {
+  const [error, setError] = createSignal<string | null>(null);
+  return (
+    <section class="settings-section" aria-labelledby="settings-notifications">
+      <h3 id="settings-notifications" class="settings-title">
+        Notifications
+      </h3>
+      <div class="settings-row">
+        <label class="settings-agent-name">
+          <input
+            type="checkbox"
+            data-testid="settings-notify"
+            checked={props.on}
+            onChange={(e) => {
+              const box = e.currentTarget;
+              const on = box.checked;
+              // The view main sends sets the box; until then, and after a refusal, it shows what is saved.
+              box.checked = props.on;
+              setError(null);
+              window.mainframe.setNotify(on).catch((err: unknown) => setError(errorMessage(err)));
+            }}
+          />
+          Ping when a card needs you
+        </label>
+      </div>
+      <p class="settings-hint settings-hint-tick">
+        Your system's notification settings choose the sound and the banner style, and on macOS the number on the icon.
+      </p>
+      <Show when={notifyProblem()}>
+        {(why) => (
+          <p class="settings-hint settings-hint-tick" data-testid="settings-notify-problem" role="status">
+            {why()}
+          </p>
+        )}
+      </Show>
+      <Show when={window.mainframe.platform === 'darwin'}>
+        <p class="settings-hint settings-hint-tick">
+          No banner? macOS may be waiting for you to allow Mainframe: see Notification Center, or System Settings › Notifications.
+        </p>
+      </Show>
+      <Show when={error()}>
+        {(message) => (
+          <p class="settings-error" role="alert">
+            {message()}
+          </p>
+        )}
+      </Show>
+    </section>
+  );
+}
+
 /** The terminals' text size and line height, applied to every open terminal as it is saved. */
 function TerminalTextSection(props: { text: TerminalText }) {
   const [error, setError] = createSignal<string | null>(null);
@@ -352,6 +405,7 @@ export default function SettingsDialog() {
               <OpencodeSection view={view()} />
             </Show>
             <TrelloSection />
+            <NotificationsSection on={view().notify} />
             <TerminalTextSection text={view().terminalText} />
             <MainframeSection />
           </>

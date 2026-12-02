@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <!-- icon.svg simplified for 16 to 32 px, on a 16-unit grid: its edges land on whole pixels at 16 and 32 px. -->
+  <rect x="1" y="1" width="14" height="14" rx="3.2" fill="#0c1218"/>
+  <polygon points="3,3 5,5.6 5,12 3,13" fill="#67d9ed"/>
+  <polygon points="13,3 11,5.6 11,12 13,13" fill="#67d9ed"/>
+  <polygon points="3,3 8,9.5 8,7.2 4.8,3" fill="#67d9ed"/>
+  <polygon points="13,3 8,9.5 8,7.2 11.2,3" fill="#67d9ed"/>
+  <polygon points="7,12 9,12 10,14 6,14" fill="#8a5f2a"/>
+  <rect x="7" y="10" width="2" height="2" fill="#f2a33c" shape-rendering="crispEdges"/>
+</svg>

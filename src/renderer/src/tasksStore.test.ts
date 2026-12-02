@@ -65,3 +65,16 @@ it('a refused Continue gives the selection back, and rejects', async () => {
   await expect(store.continueTask(DIR, 'done')).rejects.toThrow('refused');
   expect(store.tasksOf(DIR).selectedId).toBe('paused');
 });
+
+it.each([
+  ['a card on the board', DIR, 'live', true, 'live'],
+  // Nothing moves: the window comes forward as it was.
+  ['a task that has left the board', DIR, 'done', false, 'paused'],
+  ['a project that has closed since', '/p/Gone', 'x', false, 'paused'],
+])('a clicked notification of %s brings it on screen only if it is still there', (_name, dir, id, revealed, selected) => {
+  bridge.onTasks!({ dir: DIR, tasks: [view('paused', null), view('live', null), view('done', 'finished')] });
+  const reveal = vi.fn();
+  store.showTask(dir, id, reveal);
+  expect(reveal).toHaveBeenCalledTimes(revealed ? 1 : 0);
+  expect(store.tasksOf(DIR).selectedId).toBe(selected);
+});

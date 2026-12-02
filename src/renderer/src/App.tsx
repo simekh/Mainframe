@@ -4,6 +4,7 @@ import { AGENT_NAMES } from '../../shared/types';
 import { installBoardShortcuts } from './board/shortcuts';
 import ImageViewer from './images/ImageViewer';
 import { managerOf } from './manager/managerStore';
+import { installNotifications } from './notify/notifyStore';
 import Panes from './projects/Panes';
 import ProjectRail from './projects/ProjectRail';
 import { closeFocusedPane, focusProject, jump, openProject, projectsStore, railState } from './projects/projectsStore';
@@ -127,6 +128,7 @@ export default function App() {
   // Main answers the Settings and update calls once the projects have started, as the setup gives way to them.
   createEffect(() => {
     if (setupView() === null) {
+      installNotifications();
       void loadSettings();
       void loadTrello();
       void loadUpdate();

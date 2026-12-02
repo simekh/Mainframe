@@ -3,11 +3,12 @@ import { basename, isAbsolute } from 'node:path';
 import { ipcMain, shell } from 'electron';
 import { IPC } from '../shared/ipc';
 import { isImageFile } from '../shared/imageLabels';
-import { isAgentName, type AgentChoice, type AgentName, type DiffView, type ImageEntry, type RendererConfig, type TaskAttachment, type TodoItemRef, type TerminalText, type TodoNoteDraft } from '../shared/types';
+import { isAgentName, type AgentChoice, type AgentName, type DiffView, type ImageEntry, type Ping, type RendererConfig, type TaskAttachment, type TodoItemRef, type TerminalText, type TodoNoteDraft } from '../shared/types';
 import { resolveClipboardPaste, type ClipboardReader } from './clipboard';
 import { readImages, recordImages, unchanged } from './images/imageLog';
 import { openLink } from './links';
 import type { ManagerService } from './manager/managerService';
+import type { Notifier } from './notify/notifier';
 import type { ProjectRegistry, RegisteredProject } from './projectRegistry';
 import type { SessionHost } from './pty/sessionHost';
 import type { AgentSettingPatch, AgentsInUse } from './setup/agentsInUse';
@@ -155,8 +156,27 @@ export function registerSettingsIpc(agents: AgentsInUse, pickAgent: (name: Agent
     if (typeof lineHeight === 'number') patch.lineHeight = lineHeight;
     agents.setTerminalText(patch);
   });
+  ipcMain.handle(IPC.setNotify, (_e, on: unknown) => agents.setNotify(on === true));
   ipcMain.handle(IPC.opencodeChoices, () => agents.opencodeChoices());
   ipcMain.handle(IPC.taskModelChoices, (_e, agent: unknown) => agents.taskModelChoices(agentOf(agent)));
+}
+
+/** A ping from the page, with its four strings; anything else is dropped. */
+function pingOf(raw: unknown): Ping | null {
+  const { dir, taskId, title, body } = (raw ?? {}) as Record<string, unknown>;
+  return [dir, taskId, title, body].every((v) => typeof v === 'string') ? ({ dir, taskId, title, body } as Ping) : null;
+}
+
+/** The notifications: the page's pings, and the count for the app's icon with Windows' overlay mark for it. */
+export function registerNotifyIpc(notifier: Notifier, showCount: (count: number, overlay: string | null) => void): void {
+  ipcMain.on(IPC.ping, (_e, raw: unknown) => {
+    const p = pingOf(raw);
+    if (p) notifier.ping(p);
+  });
+  ipcMain.on(IPC.setAttention, (_e, count: unknown, overlay: unknown) => {
+    if (!Number.isInteger(count) || (count as number) < 0) return;
+    showCount(count as number, typeof overlay === 'string' && overlay.startsWith('data:image/png;base64,') ? overlay : null);
+  });
 }
 
 /** The update calls take nothing from the page. */
