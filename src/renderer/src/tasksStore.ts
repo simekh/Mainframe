@@ -196,9 +196,16 @@ export function jumpToNeedsYou(step: 1 | -1, dirs: string[], reveal: (dir: strin
     step,
   );
   const target = queue.find((t) => t.id === id);
-  if (!target) return;
-  reveal(target.dir);
-  select(target.dir, target.id);
+  if (target) showTask(target.dir, target.id, reveal);
+}
+
+/**
+ * Brings the task on screen, as the "next that needs you" jump and a clicked notification do: `reveal` puts its project
+ * on screen, then the task is selected and the cursor put in its terminal. A project that has closed has nothing to select.
+ */
+export function showTask(dir: string, id: string, reveal: (dir: string) => void): void {
+  reveal(dir);
+  select(dir, id);
   // Once Solid has put the project, the panel and the terminal on show: a hidden element can't take the focus.
-  queueMicrotask(() => focusTerminalOf(target.dir, target.id));
+  queueMicrotask(() => focusTerminalOf(dir, id));
 }

@@ -9,6 +9,7 @@ import {
   type TerminalText,
 } from '../../../shared/types';
 import { errorMessage } from '../bridgeError';
+import { notifyProblem } from '../notify/notifyStore';
 import { checkLine } from '../setup/setupCopy';
 import { checkNow, updateView, versionOf } from '../updates/updateStore';
 import { defaultChoice, works } from './defaultChoice';
@@ -230,6 +231,13 @@ function NotificationsSection(props: { on: boolean }) {
       <p class="settings-hint settings-hint-tick">
         Your system's notification settings choose the sound, the banner style and the number on the icon.
       </p>
+      <Show when={notifyProblem()}>
+        {(why) => (
+          <p class="settings-hint settings-hint-tick" data-testid="settings-notify-problem" role="status">
+            {why()}
+          </p>
+        )}
+      </Show>
       <Show when={window.mainframe.platform === 'darwin'}>
         <p class="settings-hint settings-hint-tick">
           No banner? macOS may be waiting for you to allow Mainframe: see Notification Center, or System Settings › Notifications.

@@ -65,3 +65,13 @@ it('a refused Continue gives the selection back, and rejects', async () => {
   await expect(store.continueTask(DIR, 'done')).rejects.toThrow('refused');
   expect(store.tasksOf(DIR).selectedId).toBe('paused');
 });
+
+it.each([
+  ['its open project', DIR, 'done', 'done'],
+  ['a project that has closed since', '/p/Gone', 'x', null],
+])('a clicked notification of %s brings that project on screen and selects what it can', (_name, dir, id, selected) => {
+  const reveal = vi.fn();
+  expect(() => store.showTask(dir, id, reveal)).not.toThrow();
+  expect(reveal).toHaveBeenCalledWith(dir);
+  expect(store.tasksOf(dir).selectedId).toBe(selected);
+});
