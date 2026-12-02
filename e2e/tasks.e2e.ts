@@ -1,6 +1,6 @@
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { test, expect } from '@playwright/test';
 import { cleanUp, fakeClaude, launchApp, removeAfterTest } from './launch';
 import {
@@ -88,6 +88,30 @@ test('a task starts on the model and effort picked in New Task', async () => {
   await expect.poll(() => launches(dataDir)[0]?.args.at(-1)).toContain('Task: Fix login');
   const { args } = launches(dataDir)[0];
   expect(args.slice(args.indexOf('--model'), args.indexOf('--model') + 4)).toEqual(['--model', 'opus', '--effort', 'high']);
+  await app.close();
+});
+
+test('files attached in New Task, less one removed, are copied for the task and named in its prompt', async () => {
+  const { app, page, dataDir } = await launchApp({}, repo());
+  const folder = removeAfterTest(mkdtempSync(join(os.tmpdir(), 'mainframe-e2e-attach-')));
+  const [shot, notes] = ['shot.png', 'notes.txt'].map((name) => join(folder, name));
+  writeFileSync(shot, 'png');
+  writeFileSync(notes, 'notes');
+  await page.getByTestId('new-task').click();
+  await page.getByTestId('new-task-title').fill('Fix login');
+  await page.getByTestId('new-task-attach-input').setInputFiles([shot, notes]);
+  await expect(page.getByTestId('new-task-attachment')).toHaveText(['shot.png', 'notes.txt']);
+  await page.getByRole('button', { name: 'Remove notes.txt' }).click();
+  await expect(page.getByTestId('new-task-attachment')).toHaveText(['shot.png']);
+  await page.getByTestId('new-task-start').click();
+
+  await expect.poll(() => launches(dataDir)[0]?.args.at(-1)).toContain('Task: Fix login');
+  const [id] = await ids(page);
+  const files = join(dataDir, 'tasks', id, 'brief', 'files');
+  const { args } = launches(dataDir)[0];
+  expect(args.at(-1)).toContain(`The owner attached these files to the task, in ${files}: shot.png.`);
+  expect(args.slice(args.indexOf('--add-dir'), args.indexOf('--add-dir') + 2)).toEqual(['--add-dir', dirname(files)]);
+  expect(readFileSync(join(files, 'shot.png'), 'utf8')).toBe('png');
   await app.close();
 });
 

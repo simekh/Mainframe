@@ -71,14 +71,17 @@ export function reopenArgv(o: ModelPick & {
   slug: string;
   claudeSessionId: string;
   settingsPath: string;
+  /** As for `startArgv`. */
+  addDir?: string;
   /** Sent to the resumed conversation as its next prompt: Claude starts no turn of its own after a resume. */
   prompt?: string;
 }): string[] {
   if (!isUuid(o.claudeSessionId)) throw new Error(`not a session id: ${o.claudeSessionId}`);
   const prompt = o.prompt === undefined ? [] : [o.prompt];
+  const addDir = o.addDir === undefined ? [] : ['--add-dir', o.addDir];
   // Claude Code makes a missing worktree, and its branch, from the default branch, and resets one that is there only
   // when it has no work of its own, so the task never runs in the main checkout.
-  return [o.claudeBin, '--worktree', o.slug, '--resume', o.claudeSessionId, '--settings', o.settingsPath, ...pickFlags(o), ...prompt];
+  return [o.claudeBin, '--worktree', o.slug, '--resume', o.claudeSessionId, ...addDir, '--settings', o.settingsPath, ...pickFlags(o), ...prompt];
 }
 
 /**
@@ -283,6 +286,7 @@ export const claudeAgent: AgentAdapter = {
       slug: o.slug,
       claudeSessionId: o.sessionId,
       settingsPath: writeHookSettings(o.taskDir, needNode(o.nodeBin)),
+      ...(o.addDir && { addDir: o.addDir }),
       model: o.model,
       effort: o.effort,
       prompt: o.prompt,

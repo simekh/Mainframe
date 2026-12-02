@@ -47,6 +47,8 @@ export interface TaskRecord {
   /** The model and effort picked for it; one not picked, or dropped as retired, runs on the agent's default. */
   model?: string;
   effort?: string;
+  /** The names of the files attached at New Task, in the task's `brief/files` folder. Tasks without any lack it. */
+  attachments?: string[];
 }
 
 const PLACES: readonly string[] = ['putBack', 'finished', 'discarded'] satisfies TaskPlace[];
@@ -85,7 +87,8 @@ function isTaskRecord(value: unknown): value is TaskRecord {
     (t.agent === undefined || (typeof t.agent === 'string' && Object.hasOwn(AGENT_NAMES, t.agent))) &&
     (t.began === undefined || typeof t.began === 'boolean') &&
     (t.place === undefined || (typeof t.place === 'string' && PLACES.includes(t.place))) &&
-    (t.endedAt === undefined || typeof t.endedAt === 'number')
+    (t.endedAt === undefined || typeof t.endedAt === 'number') &&
+    (t.attachments === undefined || (Array.isArray(t.attachments) && t.attachments.every((name) => typeof name === 'string')))
   );
 }
 

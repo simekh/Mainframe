@@ -78,6 +78,8 @@ export function openingPrompt(t: {
   descriptionFile?: string;
   /** Continue starts the task again, as its earlier conversation is gone. */
   continuing?: boolean;
+  /** The files the owner attached at New Task: their folder, which the session may read, and their names in it. */
+  attachments?: { dir: string; names: string[] };
 }): string {
   const { instructions, worktreeNote } = ADAPTERS[t.agent];
   const parts = [brief(instructions), `Task: ${t.card?.number ? `${t.card.number} ` : ''}${t.title.trim()}`];
@@ -86,6 +88,12 @@ export function openingPrompt(t: {
   }
   if (t.card) parts.push(...(t.cardText !== undefined ? readCardParts(t.card, instructions) : cardParts(t.card, instructions)));
   parts.push(...descriptionParts(t));
+  if (t.attachments?.names.length) {
+    parts.push(
+      `The owner attached these files to the task, in ${t.attachments.dir}: ${t.attachments.names.join(', ')}. ` +
+        'They are part of your brief: open each one before you plan.',
+    );
+  }
   parts.push(worktreeNote({ branch: t.branch, projectDir: t.projectDir, worktreePath: t.worktreePath }));
   if (t.noQuestions) parts.push(noQuestions(instructions));
   return parts.join('\n\n');

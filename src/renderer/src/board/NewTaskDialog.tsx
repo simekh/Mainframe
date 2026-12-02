@@ -1,4 +1,5 @@
 import { createMemo, createResource, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
+import { isImageFile } from '../../../shared/imageLabels';
 import { AGENT_NAMES, type AgentName, type StartCheck } from '../../../shared/types';
 import { errorMessage } from '../bridgeError';
 import { commandHeld, commandName } from '../keys';
@@ -11,6 +12,11 @@ import StartCheckWarning, { aheadOf } from './StartCheckWarning';
 
 const CODEX_CLAUDE_MD_LINE = 'project_doc_fallback_filenames = ["CLAUDE.md"]';
 
+/** A file to hand the session with its brief: where it is, and what its chip says. */
+type Attachment = { path: string; name: string };
+
+const baseName = (path: string) => path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
+
 /** Mounted to show it, as a modal; it calls `onClose` once it has closed (Cancel, Esc or a start). */
 export default function NewTaskDialog(props: { onClose: () => void }) {
   const project = useProject();
@@ -20,6 +26,34 @@ export default function NewTaskDialog(props: { onClose: () => void }) {
   const [title, setTitle] = createSignal('');
   const [description, setDescription] = createSignal('');
   const [noQuestions, setNoQuestions] = createSignal(false);
+  const [attachments, setAttachments] = createSignal<Attachment[]>([]);
+  const [dropping, setDropping] = createSignal(false);
+  let fileInput!: HTMLInputElement;
+  let descInput!: HTMLTextAreaElement;
+  /** Adds the files not already attached; a path the page can't know (a file dragged from a browser) is ''. */
+  function attach(added: Attachment[]): void {
+    setAttachments((list) => [...list, ...added.filter((a) => a.path && !list.some((b) => b.path === a.path))]);
+  }
+  const attachPaths = (paths: string[]) => attach(paths.map((path) => ({ path, name: baseName(path) })));
+  const fileList = (files: FileList) => [...files].map((file) => window.mainframe.getPathForFile(file));
+  const hasFiles = (e: DragEvent | ClipboardEvent) =>
+    ((e as DragEvent).dataTransfer ?? (e as ClipboardEvent).clipboardData)?.types.includes('Files') ?? false;
+  // A screenshot or a copied file is attached; text pastes as text. Main reads the clipboard, as the terminal's paste
+  // does, and saves an image as a file the session can open.
+  function pasteIntoDescription(e: ClipboardEvent): void {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    window.mainframe.resolvePaste().then((paste) => {
+      if (paste.kind === 'file') attachPaths([paste.path]);
+      else if (paste.kind === 'image') {
+        const n = attachments().filter((a) => a.name.startsWith('Pasted image')).length + 1;
+        attach([{ path: paste.path, name: `Pasted image ${n}` }]);
+      } else if (paste.kind === 'text') {
+        descInput.setRangeText(paste.text, descInput.selectionStart, descInput.selectionEnd, 'end');
+        setDescription(descInput.value);
+      } else if (paste.kind === 'failed') setError("Mainframe couldn't read the clipboard. Try Attach files instead.");
+    }, (err: unknown) => setError(errorMessage(err)));
+  }
   const [check, setCheck] = createSignal<StartCheck | null>(null);
   // Each box starts on the default agent; a pick lasts for this box only.
   const agents = createMemo(() => {
@@ -95,7 +129,15 @@ export default function NewTaskDialog(props: { onClose: () => void }) {
     setStarting(true);
     setError(null);
     try {
-      await startTask(project.dir, { title: title(), description: description(), noQuestions: noQuestions(), agent: agent(), model: model(), effort: effort() });
+      await startTask(project.dir, {
+        title: title(),
+        description: description(),
+        noQuestions: noQuestions(),
+        agent: agent(),
+        model: model(),
+        effort: effort(),
+        attachments: attachments().map((a) => a.path),
+      });
       dialog.close();
     } catch (err) {
       setError(errorMessage(err));
@@ -110,6 +152,22 @@ export default function NewTaskDialog(props: { onClose: () => void }) {
       aria-labelledby="nt-heading"
       onCancel={holdWhileStarting}
       onClose={() => props.onClose()}
+      // Files dropped anywhere on the box are attached, so a drop just off the description isn't lost.
+      onDragOver={(e) => {
+        if (!hasFiles(e)) return;
+        e.preventDefault();
+        e.dataTransfer!.dropEffect = 'copy';
+        setDropping(true);
+      }}
+      onDragLeave={(e) => {
+        if (!dialog.contains(e.relatedTarget as Node | null)) setDropping(false);
+      }}
+      onDrop={(e) => {
+        if (!hasFiles(e)) return;
+        e.preventDefault();
+        setDropping(false);
+        attachPaths(fileList(e.dataTransfer!.files));
+      }}
     >
       <form
         class="nt"
@@ -142,16 +200,18 @@ export default function NewTaskDialog(props: { onClose: () => void }) {
             onInput={(e) => setTitle(e.currentTarget.value)}
           />
         </div>
-        <div class="field">
+        <div class="field nt-brief" classList={{ dropping: dropping() }}>
           <label for="nt-desc">
             Description <span class="opt">(optional)</span>
           </label>
           <textarea
+            ref={descInput}
             id="nt-desc"
             placeholder="What should change, and anything the session should know first."
             data-testid="new-task-description"
             value={description()}
             onInput={(e) => setDescription(e.currentTarget.value)}
+            onPaste={pasteIntoDescription}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && commandHeld(e, platform)) {
                 e.preventDefault();
@@ -159,6 +219,54 @@ export default function NewTaskDialog(props: { onClose: () => void }) {
               }
             }}
           />
+          <div class="nt-files">
+            <Show
+              when={attachments().length > 0}
+              fallback={<span class="nt-files-hint">{dropping() ? 'Drop to attach' : 'Paste or drop images and files'}</span>}
+            >
+              <ul class="nt-file-list" aria-label="Attached files">
+                <For each={attachments()}>
+                  {(a) => (
+                    <li class="nt-file" title={a.path}>
+                      <svg viewBox="0 0 16 16" aria-hidden="true">
+                        <Show when={isImageFile(a.path)} fallback={<path d="M4 1.5h5L12.5 5v9.5h-8.5zM9 1.5V5h3.5" />}>
+                          <path d="M2 3h12v10H2zM2 11l3.5-3.5 3 3 2-2L14 12" />
+                        </Show>
+                      </svg>
+                      <span data-testid="new-task-attachment">{a.name}</span>
+                      <button
+                        type="button"
+                        aria-label={`Remove ${a.name}`}
+                        disabled={starting()}
+                        onClick={() => setAttachments((list) => list.filter((b) => b !== a))}
+                      >
+                        <svg viewBox="0 0 16 16" aria-hidden="true">
+                          <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
+                        </svg>
+                      </button>
+                    </li>
+                  )}
+                </For>
+              </ul>
+            </Show>
+            <input
+              ref={fileInput}
+              type="file"
+              multiple
+              hidden
+              data-testid="new-task-attach-input"
+              onChange={(e) => {
+                attachPaths(fileList(e.currentTarget.files!));
+                e.currentTarget.value = '';
+              }}
+            />
+            <button class="btn nt-attach" type="button" disabled={starting()} onClick={() => fileInput.click()}>
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M13 7.5l-5.2 5.2a3.2 3.2 0 01-4.5-4.5L8.8 2.7a2.1 2.1 0 013 3L6.4 11.1a1 1 0 01-1.5-1.5L9.8 4.7" />
+              </svg>
+              Attach files
+            </button>
+          </div>
         </div>
         <Show when={(agents()?.options.length ?? 0) > 1}>
           <div class="field">

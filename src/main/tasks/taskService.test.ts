@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -260,6 +260,70 @@ it('on Windows, a reopen that must begin the conversation again moves a long des
   const brief = { dir: join(taskDir(view.id), 'brief'), file: join(taskDir(view.id), 'brief', 'description.md') };
   expect(service.launchSpec(reopened.session!.id).argv).toEqual(expectedStart(readState()[0].claudeSessionId, taskDir(view.id), LONG, brief));
   expect(readFileSync(brief.file, 'utf8')).toBe(LONG);
+});
+
+describe('attached files', () => {
+  /** Two files of one name in two folders, as screenshots often are, and a log. */
+  function files(root: string): string[] {
+    const paths = [join(root, 'a', 'shot.png'), join(root, 'b', 'shot.png'), join(root, 'a', 'crash.log')];
+    paths.forEach((path, i) => {
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, `file ${i}`);
+    });
+    return paths;
+  }
+
+  it("are copied into the task's folder under names of their own, which the launch names and gives Claude Code the folder of", async () => {
+    const { service, root, readState, taskDir } = setup();
+    const paths = files(root);
+    const view = await service.start({ ...NEW_TASK, attachments: paths });
+
+    const brief = join(taskDir(view.id), 'brief');
+    const dir = join(brief, 'files');
+    const names = ['shot.png', 'shot (2).png', 'crash.log'];
+    expect(names.map((name) => readFileSync(join(dir, name), 'utf8'))).toEqual(['file 0', 'file 1', 'file 2']);
+    expect(readFileSync(paths[0], 'utf8')).toBe('file 0');
+    expect(readState()[0].attachments).toEqual(names);
+    expect(service.launchSpec(view.session!.id).argv).toEqual(
+      startArgv({
+        claudeBin: 'claude',
+        slug: 'fix-login',
+        name: 'acme-fix-login',
+        claudeSessionId: readState()[0].claudeSessionId,
+        settingsPath: join(taskDir(view.id), 'settings.json'),
+        addDir: brief,
+        prompt: openingPrompt({
+          agent: 'claude', ...CLAUDE_FOLDERS, title: 'Fix login', description: NEW_TASK.description, branch: 'worktree-fix-login',
+          noQuestions: false, attachments: { dir, names },
+        }),
+      }),
+    );
+  });
+
+  it('a reopen that resumes the chat still gives Claude Code their folder', async () => {
+    const { service, root, readState, taskDir, sessionStarted } = setup();
+    const view = await service.start({ ...NEW_TASK, attachments: files(root) });
+    sessionStarted(view.id, readState()[0].claudeSessionId);
+    service.onSessionExit(view.session!.id);
+
+    const reopened = await service.reopen(view.id);
+    const argv = service.launchSpec(reopened.session!.id).argv;
+    expect(argv).toContain('--resume');
+    expect(argv.slice(argv.indexOf('--add-dir'), argv.indexOf('--add-dir') + 2)).toEqual(['--add-dir', join(taskDir(view.id), 'brief')]);
+  });
+
+  it.each([
+    ['is missing', (root: string) => join(root, 'gone.png')],
+    ['is a folder', (root: string) => root],
+  ])('a start with a file that %s is refused, names it, and leaves no task and no folder', async (_, path) => {
+    const { service, root, dataDir, changes } = setup();
+    const bad = path(root);
+    await expect(service.start({ ...NEW_TASK, attachments: [files(root)[0], bad] })).rejects.toThrow(`Could not attach ${bad}`);
+    expect(service.list()).toEqual([]);
+    expect(changes.flat()).toEqual([]);
+    expect(readdirSync(join(dataDir, 'tasks'))).toEqual([]);
+    expect(existsSync(join(dataDir, 'state.json'))).toBe(false);
+  });
 });
 
 const CARD: TaskCardRef = {

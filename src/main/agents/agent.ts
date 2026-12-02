@@ -25,7 +25,7 @@ export interface LaunchBase { env?: Record<string, string>; warn?: (msg: string)
 /** `nodeBin` is null when no node was found: Claude Code's adapter then throws, and OpenCode's needs none. */
 export interface TaskStart extends ModelPick, LaunchBase { bin: string; nodeBin: string | null; taskDir: string; slug: string; name: string; sessionId: string; prompt: string; addDir?: string }
 
-export interface TaskReopen extends ModelPick, LaunchBase { bin: string; nodeBin: string | null; taskDir: string; slug: string; sessionId: string; prompt?: string }
+export interface TaskReopen extends ModelPick, LaunchBase { bin: string; nodeBin: string | null; taskDir: string; slug: string; sessionId: string; prompt?: string; addDir?: string }
 
 /** What settings.json keeps of one agent. */
 export interface AgentSetting { enabled?: boolean; bin?: string; managerAgent?: string; syncModel?: string }

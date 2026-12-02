@@ -32,6 +32,18 @@ it('a continuing prompt says the earlier conversation is gone', () => {
   );
 });
 
+it('names the attached files and their folder after the description, and asks the session to open them first', () => {
+  const attachments = { dir: '/data/tasks/1/brief/files', names: ['shot.png', 'crash.log'] };
+  expect(openingPrompt({ ...t, description: 'Only on iOS.', attachments })).toBe(
+    brief +
+      'Task: Fix login\n\n' +
+      'Only on iOS.\n\n' +
+      'The owner attached these files to the task, in /data/tasks/1/brief/files: shot.png, crash.log. ' +
+      'They are part of your brief: open each one before you plan.\n\n' +
+      tail,
+  );
+});
+
 it('leaves out an empty description', () => {
   expect(openingPrompt({ ...t, description: '  \n' })).toBe(brief + 'Task: Fix login\n\n' + tail);
 });

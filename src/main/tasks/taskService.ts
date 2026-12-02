@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { basename, dirname, extname, join } from 'node:path';
 import { AGENT_NAMES, isEnded, MIN_AGENT_VERSION, type AgentName, type ChangedFile, type DiffResult, type ModelChoice, type DiscardPreview, type ProgramState, type ProgramStatus, type StartCheck, type TaskCardRef, type TaskGitState, type TaskPlace, type TaskView } from '../../shared/types';
 import { sameCard } from '../../shared/cardKey';
 import { ADAPTERS } from '../agents/adapters';
@@ -185,7 +185,10 @@ export class TaskService {
     return this.deps.agents.codexClaudeMdNote(this.deps.projectDir);
   }
 
-  async start(req: { title: string; description: string; noQuestions: boolean; card?: TaskCardRef; agent?: AgentName; model?: string; effort?: string }): Promise<TaskView> {
+  /** `attachments`: paths of files to hand the session with its brief; each is copied into the task's folder. */
+  async start(req: {
+    title: string; description: string; noQuestions: boolean; card?: TaskCardRef; agent?: AgentName; model?: string; effort?: string; attachments?: string[];
+  }): Promise<TaskView> {
     const title = req.title.trim();
     if (!title) throw new Error('A task needs a title');
     // Without one, the default: that covers the tasks the manager starts and those started from a Todo card.
@@ -232,6 +235,7 @@ export class TaskService {
       ...(req.model?.trim() && { model: req.model.trim() }),
       ...(req.effort?.trim() && { effort: req.effort.trim() }),
     };
+    if (req.attachments?.length) task.attachments = this.attach(task.id, req.attachments);
 
     if (!adapter.mainframeAddsWorktree) {
       // The agent makes the task's worktree as it starts.
@@ -246,6 +250,7 @@ export class TaskService {
         await this.addWorktree(task, true);
       } catch (err) {
         this.deps.records.all.splice(this.deps.records.all.indexOf(task), 1);
+        rmSync(this.taskDir(task.id), { recursive: true, force: true });
         // Another project may have saved it meanwhile.
         this.commit();
         throw err;
@@ -926,6 +931,45 @@ export class TaskService {
     return join(this.deps.dataDir, 'tasks', taskId);
   }
 
+  /** What the session is handed besides its prompt: a long description's file on Windows, and the attached files. */
+  private briefDir(taskId: string): string {
+    return join(this.taskDir(taskId), 'brief');
+  }
+
+  private attachmentsDir(taskId: string): string {
+    return join(this.briefDir(taskId), 'files');
+  }
+
+  /**
+   * Copies the files into the new task's attachments folder; returns their names there, a name already taken getting
+   * a number. A file that can't be copied refuses the start: nothing is left in the task's folder.
+   */
+  private attach(taskId: string, paths: string[]): string[] {
+    const dir = this.attachmentsDir(taskId);
+    mkdirSync(dir, { recursive: true });
+    // Lowercased: the Mac's and Windows' file systems ignore case.
+    const taken = new Set<string>();
+    try {
+      return paths.map((path) => {
+        const ext = extname(path);
+        const stem = basename(path, ext);
+        let name = basename(path);
+        for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${stem} (${n})${ext}`;
+        taken.add(name.toLowerCase());
+        try {
+          if (!statSync(path).isFile()) throw new Error('it is not a file');
+          copyFileSync(path, join(dir, name));
+        } catch (err) {
+          throw new Error(`Could not attach ${path}: ${message(err)}`);
+        }
+        return name;
+      });
+    } catch (err) {
+      rmSync(this.taskDir(taskId), { recursive: true, force: true });
+      throw err;
+    }
+  }
+
   private imagesFolder(taskId: string): string {
     return join(this.taskDir(taskId), 'images');
   }
@@ -960,6 +1004,8 @@ export class TaskService {
       env: this.deps.env,
       warn: this.warn,
       prompt,
+      // The attached files stay readable in the resumed chat.
+      ...(task.attachments?.length && { addDir: this.briefDir(task.id) }),
     });
   }
 
@@ -968,7 +1014,7 @@ export class TaskService {
    * when it would overflow the command line, the description goes to a file in a folder the session may read (`addDir`),
    * and the prompt points at it. `continuing`: Continue starts it again, as its earlier conversation is gone. `pick`: the
    * model it runs on, the task's own unless a check left part of it off. The text of a card Mainframe read itself goes
-   * where the description goes, before it.
+   * where the description goes, before it. The attached files are in that folder too, and the prompt names them.
    */
   private startLaunch(
     task: TaskRecord,
@@ -977,7 +1023,9 @@ export class TaskService {
   ): LaunchArgs {
     const agent = agentOf(task);
     const cardText = task.card?.text;
-    const build = (brief?: { dir: string; file: string }) =>
+    const briefDir = this.briefDir(task.id);
+    const attachments = task.attachments?.length ? { dir: this.attachmentsDir(task.id), names: task.attachments } : undefined;
+    const build = (descriptionFile?: string) =>
       ADAPTERS[agent].taskStart({
         bin,
         nodeBin: this.deps.nodeBin,
@@ -995,22 +1043,22 @@ export class TaskService {
           noQuestions: task.noQuestions ?? false,
           card: task.card,
           cardText,
-          descriptionFile: brief?.file,
+          descriptionFile,
+          attachments,
           continuing,
           agent,
           projectDir: this.deps.projectDir,
           worktreePath: task.worktreePath,
         }),
-        ...(brief && { addDir: brief.dir }),
+        ...((descriptionFile !== undefined || attachments) && { addDir: briefDir }),
       });
 
     const launch = build();
     if (this.deps.platform !== 'win32' || fitsWindowsCommandLine(launch.argv)) return launch;
-    const dir = join(this.taskDir(task.id), 'brief');
-    const file = join(dir, 'description.md');
-    mkdirSync(dir, { recursive: true });
+    const file = join(briefDir, 'description.md');
+    mkdirSync(briefDir, { recursive: true });
     writeFileSync(file, cardText === undefined ? task.description : cardBrief(cardText, task.description), 'utf8');
-    return build({ dir, file });
+    return build(file);
   }
 
   private view(task: TaskRecord): TaskView {
