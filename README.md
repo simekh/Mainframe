@@ -149,7 +149,7 @@ Settings opens from the cog at the top right, with ⌘, on a Mac and Ctrl+, on W
 
 ## Notifications
 
-Each time a card moves into Needs you, Mainframe shows a notification with your system's sound, and the app's icon shows how many cards are waiting. Your system's notification settings choose the sound, the banner style and the number on the icon; Settings has a switch to turn the notifications off. You get no notification for a card whose session you're looking at.
+Each time a card moves into Needs you, Mainframe shows a notification with your system's sound, and the app's icon shows how many cards are waiting. Your system's notification settings choose the sound and the banner style, and on macOS the number on the icon; Settings has a switch to turn the notifications off. You get no notification for a card whose session you're looking at.
 
 - **macOS:** `npm start` sets up Mainframe's copy of Electron to show notifications, once, and again after an Electron update. macOS then asks whether to allow them. The question can land quietly in Notification Center: no banner shows until you click Allow there, or turn Mainframe on in System Settings › Notifications. macOS may also ask once to let Mainframe read its stored Trello sign-in.
 - **Windows:** the taskbar button flashes and shows the number. Banners come later.

@@ -52,14 +52,10 @@ describe('Notifier', () => {
     expect(h.clicks).toEqual([[PING.dir, PING.taskId]]);
   });
 
-  it.each([
-    [
-      'darwin',
-      "macOS didn't show Mainframe's notification (Notifications are not allowed for this application). Allow Mainframe in System Settings › Notifications, or start Mainframe with npm start if it isn't listed there.",
-    ],
-    ['linux', "The notification couldn't be shown (Notifications are not allowed for this application)."],
-  ] as const)('on %s a failed banner says why, and the next one shown clears it', (platform, why) => {
-    const h = harness(platform);
+  it('a failed banner says why, and the next one shown clears it', () => {
+    const why =
+      "macOS didn't show Mainframe's notification (Notifications are not allowed for this application). Allow Mainframe in System Settings › Notifications, or start Mainframe with npm start if it isn't listed there.";
+    const h = harness('darwin');
     h.notifier.ping(PING);
     h.made[0].fire('failed', {}, 'Notifications are not allowed for this application');
     h.notifier.ping(PING);

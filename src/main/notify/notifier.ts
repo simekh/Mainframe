@@ -47,10 +47,9 @@ export class Notifier {
     n.on('close', done);
     n.on('failed', (_e, error) => {
       done();
+      // Only macOS says so: Electron fires 'failed' on macOS and Windows, and Windows shows no banner.
       this.deps.onProblem(
-        this.deps.platform === 'darwin'
-          ? `macOS didn't show Mainframe's notification (${error}). Allow Mainframe in System Settings › Notifications, or start Mainframe with npm start if it isn't listed there.`
-          : `The notification couldn't be shown (${error}).`,
+        `macOS didn't show Mainframe's notification (${error}). Allow Mainframe in System Settings › Notifications, or start Mainframe with npm start if it isn't listed there.`,
       );
     });
     n.show();

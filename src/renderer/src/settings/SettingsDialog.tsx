@@ -229,7 +229,7 @@ function NotificationsSection(props: { on: boolean }) {
         </label>
       </div>
       <p class="settings-hint settings-hint-tick">
-        Your system's notification settings choose the sound, the banner style and the number on the icon.
+        Your system's notification settings choose the sound and the banner style, and on macOS the number on the icon.
       </p>
       <Show when={notifyProblem()}>
         {(why) => (

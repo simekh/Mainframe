@@ -201,9 +201,11 @@ export function jumpToNeedsYou(step: 1 | -1, dirs: string[], reveal: (dir: strin
 
 /**
  * Brings the task on screen, as the "next that needs you" jump and a clicked notification do: `reveal` puts its project
- * on screen, then the task is selected and the cursor put in its terminal. A project that has closed has nothing to select.
+ * on screen, then the task is selected and the cursor put in its terminal. A task that has left the board since, or whose
+ * project has closed, leaves the screen as it is: revealing a closed project would empty its pane.
  */
 export function showTask(dir: string, id: string, reveal: (dir: string) => void): void {
+  if (!tasksOf(dir).tasks.some((task) => task.id === id && onBoard(task))) return;
   reveal(dir);
   select(dir, id);
   // Once Solid has put the project, the panel and the terminal on show: a hidden element can't take the focus.

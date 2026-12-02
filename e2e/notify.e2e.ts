@@ -33,14 +33,14 @@ test('a card entering Needs you pings, the icon counts every project, and a clic
   await page.evaluate((dir) => window.mainframe.closeProject(dir), globex);
   await expect.poll(async () => (await notified(app)).count).toBe(1);
 
-  // Off in Settings: no ping, and the icon still counts.
+  // Off in Settings: the icon still counts down and up, and no ping (it would go to main before the count).
   await page.getByTestId('settings-open').first().click();
   await page.getByTestId('settings-notify').uncheck();
   await expect(page.getByTestId('settings-notify')).not.toBeChecked();
   await sendLine(page, a, report('working'));
+  await expect.poll(async () => (await notified(app)).count).toBe(0);
   await sendLine(page, a, report('blocked:kind=question'));
   await expect.poll(async () => (await notified(app)).count).toBe(1);
-  await page.waitForTimeout(500);
   expect((await notified(app)).pings).toHaveLength(2);
   await app.close();
 });
