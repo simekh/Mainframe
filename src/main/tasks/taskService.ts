@@ -946,28 +946,23 @@ export class TaskService {
    */
   private attach(taskId: string, paths: string[]): string[] {
     const dir = this.attachmentsDir(taskId);
-    mkdirSync(dir, { recursive: true });
     // Lowercased: the Mac's and Windows' file systems ignore case.
     const taken = new Set<string>();
+    const names = paths.map((path) => {
+      const ext = extname(path);
+      let name = basename(path);
+      for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${basename(path, ext)} (${n})${ext}`;
+      taken.add(name.toLowerCase());
+      return name;
+    });
     try {
-      return paths.map((path) => {
-        const ext = extname(path);
-        const stem = basename(path, ext);
-        let name = basename(path);
-        for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${stem} (${n})${ext}`;
-        taken.add(name.toLowerCase());
-        try {
-          if (!statSync(path).isFile()) throw new Error('it is not a file');
-          copyFileSync(path, join(dir, name));
-        } catch (err) {
-          throw new Error(`Could not attach ${path}: ${message(err)}`);
-        }
-        return name;
-      });
+      mkdirSync(dir, { recursive: true });
+      paths.forEach((path, i) => copyAttachment(path, join(dir, names[i])));
     } catch (err) {
       rmSync(this.taskDir(taskId), { recursive: true, force: true });
       throw err;
     }
+    return names;
   }
 
   private imagesFolder(taskId: string): string {
@@ -1090,6 +1085,16 @@ export class TaskService {
 }
 
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+
+/** Copies an attached file; a folder, or a file that can't be read, throws an error that names it. */
+function copyAttachment(from: string, to: string): void {
+  try {
+    if (!statSync(from).isFile()) throw new Error('it is not a file');
+    copyFileSync(from, to);
+  } catch (err) {
+    throw new Error(`Could not attach ${from}: ${message(err)}`);
+  }
+}
 
 /** A task kept before tasks named their agent runs on Claude Code. */
 const agentOf = (task: TaskRecord): AgentName => task.agent ?? 'claude';

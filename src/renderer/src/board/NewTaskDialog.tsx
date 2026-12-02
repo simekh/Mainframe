@@ -36,12 +36,11 @@ export default function NewTaskDialog(props: { onClose: () => void }) {
   }
   const attachPaths = (paths: string[]) => attach(paths.map((path) => ({ path, name: baseName(path) })));
   const fileList = (files: FileList) => [...files].map((file) => window.mainframe.getPathForFile(file));
-  const hasFiles = (e: DragEvent | ClipboardEvent) =>
-    ((e as DragEvent).dataTransfer ?? (e as ClipboardEvent).clipboardData)?.types.includes('Files') ?? false;
+  const hasFiles = (data: DataTransfer | null) => data?.types.includes('Files') ?? false;
   // A screenshot or a copied file is attached; text pastes as text. Main reads the clipboard, as the terminal's paste
   // does, and saves an image as a file the session can open.
   function pasteIntoDescription(e: ClipboardEvent): void {
-    if (!hasFiles(e)) return;
+    if (!hasFiles(e.clipboardData)) return;
     e.preventDefault();
     window.mainframe.resolvePaste().then((paste) => {
       if (paste.kind === 'file') attachPaths([paste.path]);
@@ -154,7 +153,7 @@ export default function NewTaskDialog(props: { onClose: () => void }) {
       onClose={() => props.onClose()}
       // Files dropped anywhere on the box are attached, so a drop just off the description isn't lost.
       onDragOver={(e) => {
-        if (!hasFiles(e)) return;
+        if (!hasFiles(e.dataTransfer)) return;
         e.preventDefault();
         e.dataTransfer!.dropEffect = 'copy';
         setDropping(true);
@@ -163,7 +162,7 @@ export default function NewTaskDialog(props: { onClose: () => void }) {
         if (!dialog.contains(e.relatedTarget as Node | null)) setDropping(false);
       }}
       onDrop={(e) => {
-        if (!hasFiles(e)) return;
+        if (!hasFiles(e.dataTransfer)) return;
         e.preventDefault();
         setDropping(false);
         attachPaths(fileList(e.dataTransfer!.files));
