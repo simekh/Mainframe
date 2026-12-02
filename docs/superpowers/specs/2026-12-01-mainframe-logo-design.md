@@ -43,7 +43,7 @@ An aisle between two rows of machines. The near cabinets and the light strips ov
 
 - `resources/icon.svg` and `resources/icon-small.svg` are the sources. Background, cabinets, M and light are separate groups, as Apple's Icon Composer wants its layers (#37).
 - A small script renders `resources/icon.png` (1024 px) and `resources/icon.ico` (16, 20, 24, 32, 40, 48, 64, 256; the small drawing up to 32) from them with the Electron that is already installed. No new package. The outputs are committed.
-- The main process imports the files with electron-vite's `?asset`. The main window and the diff window take the same `icon` (ICO on Windows, PNG on Linux), from one place. On the Mac `app.dock.setIcon` gets the PNG once the app is ready, and a failure is only logged. `iconPath` joins the About panel's options for Windows and Linux.
+- The main process imports the files with electron-vite's `?asset`. The main window and the diff window take the same `icon` (ICO on Windows, PNG on Linux), from one place. On the Mac `app.dock.setIcon` gets the PNG once the app is ready, and a failure is only logged; the Mac's About panel shows the Dock's icon. Windows and Linux have no About item (no menu).
 - The README shows the SVG above its first heading.
 - `CHANGELOG.md`: `New: Mainframe has its own icon, in the Dock, the taskbar and its windows.`
 - No test of its own: which picture the system shows can't be read back. It is checked by eye on the Mac, and the existing suites prove that the app still starts on all three systems.

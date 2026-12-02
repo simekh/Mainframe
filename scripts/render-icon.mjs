@@ -1,8 +1,7 @@
 // Renders the logo's PNG and Windows ICO from its SVGs, with the Electron Mainframe already has (Electron reads no
 // SVG). Run it after changing resources/icon.svg or icon-small.svg, and commit what it writes:
 //   npx electron scripts/render-icon.mjs
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { app, BrowserWindow } from 'electron';
 
@@ -11,9 +10,6 @@ const dir = join(import.meta.dirname, '..', 'resources');
 const ICO_SIZES = [16, 20, 24, 32, 40, 48, 64, 256];
 const SMALL_UP_TO = 32;
 
-// A throwaway profile, so the run leaves nothing in Electron's default folder.
-const profile = mkdtempSync(join(tmpdir(), 'mainframe-render-icon-'));
-app.setPath('userData', profile);
 app.dock?.hide();
 
 /** One ICO holding a PNG per size (Windows reads PNG entries since Vista). */
@@ -65,7 +61,5 @@ app.whenReady().then(async () => {
   } catch (err) {
     console.error(err);
     app.exit(1);
-  } finally {
-    rmSync(profile, { recursive: true, force: true });
   }
 });

@@ -7,7 +7,7 @@ export const APP_BACKGROUND = '#080c10'; // Parallel Code's --bg; matches app.cs
 
 // Mainframe's logo while it runs from a terminal; an installed app would carry it in its bundle instead.
 // resources/icon.svg is the source, and scripts/render-icon.mjs makes these files from it.
-/** The logo as a PNG, for the Mac's Dock and the About panel. */
+/** The logo as a PNG, for the Mac's Dock (its About panel shows the Dock's). */
 export const ICON_PNG = png;
 /** The windows' icon: Windows takes the ICO (its sizes, sharp at each), Linux the PNG. Mac windows show none. */
 export const WINDOW_ICON = process.platform === 'win32' ? ico : process.platform === 'linux' ? png : undefined;
