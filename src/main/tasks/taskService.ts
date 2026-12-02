@@ -223,19 +223,16 @@ export class TaskService {
     const adapter = ADAPTERS[agent];
     const bin = this.binOf(agent);
     if (!this.deps.agents.ticked().includes(agent)) throw new Error(`${AGENT_NAMES[agent]} is turned off in Settings`);
+    // Asked before the files are copied too, so a start that can't go ahead doesn't wait for them first.
+    this.refuseTakenCard(req.card, title);
     // Copied before the slug is picked, as a big file takes a while and what follows the pick must stay synchronous.
     const attachments = req.attachments?.length ? await this.attach(id, req.attachments) : undefined;
 
     // Everything after this await is synchronous, so two starts at once cannot pick the same slug, or both take the same card.
     const branchSlugs = await this.deps.git.worktreeBranchNames(this.deps.projectDir);
-    if (req.card) {
-      const { id } = req.card;
-      // A card has one task for good, a discarded one aside: a closed one is reopened, never started again.
-      const other = this.taskOfCard(id);
-      const name = req.card.number ?? title;
-      if (other?.open) throw new Error(`${name} is already open as the task "${other.title}"`);
-      if (other) throw new Error(`${name} already has the task "${other.title}"; reopen it instead`);
-    }
+    // Quit (or the project's close) has saved and ended the sessions; one started now would outlive them.
+    if (this.quitting) throw new Error('Mainframe is quitting, so the task was not started');
+    this.refuseTakenCard(req.card, title);
     // Lowercased, as slugs are: the Mac's file system and git's loose refs ignore case.
     const taken = new Set(
       [MANAGER_SLUG, ...this.mine().map((t) => t.slug), ...branchSlugs, ...this.worktreeFolders()].map((s) => s.toLowerCase()),
@@ -293,6 +290,15 @@ export class TaskService {
     }
     this.commit();
     return this.view(task);
+  }
+
+  /** A card has one task for good, a discarded one aside: a closed one is reopened, never started again. */
+  private refuseTakenCard(card: TaskCardRef | undefined, title: string): void {
+    if (!card) return;
+    const other = this.taskOfCard(card.id);
+    const name = card.number ?? title;
+    if (other?.open) throw new Error(`${name} is already open as the task "${other.title}"`);
+    if (other) throw new Error(`${name} already has the task "${other.title}"; reopen it instead`);
   }
 
   async reopen(taskId: string): Promise<TaskView> {

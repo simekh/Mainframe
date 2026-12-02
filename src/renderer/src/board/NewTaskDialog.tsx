@@ -29,6 +29,8 @@ export default function NewTaskDialog(props: { onClose: () => void }) {
   let fileInput!: HTMLInputElement;
   /** Counts up only, so a pasted image never takes the name of one removed. */
   let pasted = 0;
+  /** Pastes main is still reading: Start waits for them, so a screenshot isn't left out of the task. */
+  const [reading, setReading] = createSignal(0);
   /** Adds the files not already attached. */
   function attach(added: TaskAttachment[]): void {
     setAttachments((list) => [...list, ...added.filter((a) => !list.some((b) => b.path === a.path))]);
@@ -47,10 +49,15 @@ export default function NewTaskDialog(props: { onClose: () => void }) {
     if (starting()) return;
     const paths = filePaths(data!.files);
     if (paths.length > 0) return attachPaths(paths);
-    window.mainframe.resolvePaste().then((paste) => {
-      if (paste.kind === 'image') attach([{ path: paste.path, name: `Pasted image ${++pasted}.png` }]);
-      else if (paste.kind === 'failed') setError("Mainframe couldn't read the clipboard. Try Attach files instead.");
-    }, (err: unknown) => setError(errorMessage(err)));
+    setReading((n) => n + 1);
+    window.mainframe
+      .resolvePaste()
+      .then((paste) => {
+        if (paste.kind === 'image') attach([{ path: paste.path, name: `Pasted image ${++pasted}.png` }]);
+        else if (paste.kind === 'file') attachPaths([paste.path]);
+        else if (paste.kind === 'failed') setError("Mainframe couldn't read the clipboard. Try Attach files instead.");
+      }, (err: unknown) => setError(errorMessage(err)))
+      .finally(() => setReading((n) => n - 1));
   }
   const [check, setCheck] = createSignal<StartCheck | null>(null);
   // Each box starts on the default agent; a pick lasts for this box only.
@@ -123,7 +130,7 @@ export default function NewTaskDialog(props: { onClose: () => void }) {
   };
 
   async function start(): Promise<void> {
-    if (!title().trim() || starting()) return;
+    if (!title().trim() || starting() || reading() > 0) return;
     setStarting(true);
     setError(null);
     try {
@@ -393,7 +400,7 @@ export default function NewTaskDialog(props: { onClose: () => void }) {
           <button class="btn" type="button" disabled={starting()} onClick={() => dialog.close()}>
             Cancel
           </button>
-          <button class="btn primary" type="submit" data-testid="new-task-start" disabled={!title().trim() || starting()}>
+          <button class="btn primary" type="submit" data-testid="new-task-start" disabled={!title().trim() || starting() || reading() > 0}>
             {ahead() ? 'Start anyway' : 'Start'}
           </button>
         </div>

@@ -325,11 +325,20 @@ describe('attached files', () => {
     expect(existsSync(join(dataDir, 'state.json'))).toBe(false);
   });
 
-  it('a start refused once they are copied (its card is already open) leaves no folder behind', async () => {
+  it('a start whose card is already open is refused before any file is copied', async () => {
     const { service, root, dataDir } = setup();
     const first = await service.start({ ...NEW_TASK, card: CARD });
     await expect(service.start({ ...NEW_TASK, title: 'Again', card: CARD, attachments: files(root) })).rejects.toThrow('already open');
     expect(readdirSync(join(dataDir, 'tasks'))).toEqual([first.id]);
+  });
+
+  it('a start whose files are still copying when the app begins to quit is refused, and starts no session', async () => {
+    const { service, root, dataDir } = setup();
+    const started = service.start({ ...NEW_TASK, attachments: files(root) });
+    service.beginQuit();
+    await expect(started).rejects.toThrow('quitting');
+    expect(service.list()).toEqual([]);
+    expect(readdirSync(join(dataDir, 'tasks'))).toEqual([]);
   });
 });
 
