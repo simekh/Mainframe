@@ -47,7 +47,9 @@ its own.
   sounds once the user allows them. The permission prompt arrives in Notification Center and is easy to miss. Until
   it is allowed, `show` still fires and nothing appears.
 - A copy under `/private/tmp` is refused ("Failed to find or validate client"); one under the home folder works.
-- Still open: whether the Dock number needs that permission (asked of the owner).
+- With `CFBundleName` and `CFBundleDisplayName` set to `Mainframe` and signed again, the copy still starts, and its
+  banner still shows with sound: the permission given before held across the new signature (same bundle id).
+- The Dock number shows on both copies, unsigned and signed (the owner saw both, 2026-12-01): it needs no signing.
 
 ## Design
 
@@ -59,7 +61,7 @@ notify, when it isn't already:
 - sets `CFBundleIdentifier` to Mainframe's own (`dev.mainframe.app`), so the permission and the System Settings entry
   belong to Mainframe and not to every Electron app on the machine;
 - sets `CFBundleName` and `CFBundleDisplayName` to `Mainframe`, so the banner, System Settings and the Dock say
-  Mainframe. This step stays only if Electron's helpers still start with it; the first plan task checks that;
+  Mainframe (the spike checked that Electron still starts with them);
 - ad-hoc signs the bundle.
 
 "Already" is read from the Info.plist's bundle id, so a second start never re-signs an app a running Mainframe uses. An
