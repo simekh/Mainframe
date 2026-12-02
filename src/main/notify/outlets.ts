@@ -12,7 +12,10 @@ export interface NotifyOutlets {
 export function systemOutlets(win: BrowserWindow): NotifyOutlets {
   return {
     makeNotification: (options) => new Notification(options),
-    flash: () => win.flashFrame(true),
+    // Not while focused: the flash stops at the window's next focus, which a focused window never gets.
+    flash: () => {
+      if (!win.isFocused()) win.flashFrame(true);
+    },
     showCount: (count, overlay) => {
       // Linux has no count: Electron 44 dropped its badge there.
       if (process.platform === 'darwin') app.setBadgeCount(count);
@@ -24,7 +27,7 @@ export function systemOutlets(win: BrowserWindow): NotifyOutlets {
 }
 
 /** What an e2e run records in `globalThis.__mainframeNotify`: `click` fires the recorded banner's click. */
-export interface NotifyRecord {
+interface NotifyRecord {
   pings: { title: string; body: string; click(): void }[];
   counts: number[];
 }

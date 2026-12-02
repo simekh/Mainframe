@@ -10,10 +10,17 @@ const COMMANDS = [
   ['codesign', ['--force', '--deep', '--sign', '-', APP]],
 ];
 
-/** A `run` that records each command and exits with `failAt`'s status 1 there (0 elsewhere). */
-function recorder(failAt = -1) {
+/** What `codesign -d --verbose=1` says of an app signed as `id`, or of one that isn't signed. */
+const signedAs = (id) =>
+  id
+    ? { status: 0, stderr: `Executable=${APP}/Contents/MacOS/Electron\nIdentifier=${id}\nSignature=adhoc\n` }
+    : { status: 1, stderr: `${APP}: code object is not signed at all\n` };
+
+/** A `run` that answers the signature read as signed by `signed` (an id, or null), records each command, and fails at `failAt`. */
+function recorder(signed, failAt = -1) {
   const calls = [];
   const run = (cmd, args) => {
+    if (cmd === 'codesign' && args[0] === '-d') return signedAs(signed);
     calls.push([cmd, args]);
     return { status: calls.length - 1 === failAt ? 1 : 0 };
   };
@@ -21,29 +28,28 @@ function recorder(failAt = -1) {
 }
 
 describe('prepareMacElectron', () => {
-  it("leaves an app that is already Mainframe's alone", () => {
-    const { calls, run } = recorder();
-    expect(prepareMacElectron(APP, run, () => MAC_BUNDLE_ID)).toEqual({ changed: false, error: null });
+  it('leaves an app already signed as Mainframe alone', () => {
+    const { calls, run } = recorder(MAC_BUNDLE_ID);
+    expect(prepareMacElectron(APP, run)).toEqual({ changed: false, error: null });
     expect(calls).toEqual([]);
   });
 
-  it('renames and signs an app that is not', () => {
-    const { calls, run } = recorder();
-    expect(prepareMacElectron(APP, run, () => 'com.github.Electron')).toEqual({ changed: true, error: null });
+  it.each([
+    ["Electron's own", 'com.github.Electron'],
+    // An earlier start wrote Mainframe's id into the plist, then codesign failed: the signature still has the old id.
+    ['a half-done setup', 'Electron'],
+    ['an unsigned', null],
+  ])('renames and signs %s app', (_name, signed) => {
+    const { calls, run } = recorder(signed);
+    expect(prepareMacElectron(APP, run)).toEqual({ changed: true, error: null });
     expect(calls).toEqual(COMMANDS);
   });
 
   it.each(COMMANDS.map(([cmd], at) => [at, cmd]))('stops at command %i (%s) when it fails, and says which', (at, cmd) => {
-    const { calls, run } = recorder(at);
-    const result = prepareMacElectron(APP, run, () => 'com.github.Electron');
+    const { calls, run } = recorder('com.github.Electron', at);
+    const result = prepareMacElectron(APP, run);
     expect(calls).toEqual(COMMANDS.slice(0, at + 1));
     expect(result.changed).toBe(false);
     expect(result.error).toContain(cmd);
-  });
-
-  it("does nothing for an app that isn't there", () => {
-    const { calls, run } = recorder();
-    expect(prepareMacElectron(APP, run, () => null)).toEqual({ changed: false, error: null });
-    expect(calls).toEqual([]);
   });
 });
