@@ -108,7 +108,9 @@ overlay and the flash.
 ### Settings
 
 A **Notifications** row in Settings: a switch for the pings, saved in `settings.json` as `notify` (missing means on).
-Its hint says the system's notification settings choose sound, banner style and badge. When the last banner failed
+Its hint says the system's notification settings choose sound, banner style and badge. On macOS a second line says
+that with no banner, macOS may be waiting for Allow in Notification Center or System Settings: an unanswered prompt
+reports the banner as shown, so the failure line below can't catch it. When the last banner failed
 (macOS's `failed` event), the row says why in one line.
 
 ### e2e

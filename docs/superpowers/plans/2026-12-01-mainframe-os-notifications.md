@@ -76,7 +76,8 @@ Vitest, Playwright.
 - [ ] **Step 6: README** "Notifications" section, plain words: a banner and its sound each time a card needs you, and
   the number on the Dock or taskbar icon; sound and style are set in the system's notification settings; Settings has an
   on/off switch. macOS: `npm start` sets up Electron once (after each Electron update too); macOS then asks to allow
-  notifications and may ask once to let Mainframe read its stored Trello sign-in. Windows: the taskbar button flashes
+  notifications, a question that can land quietly in Notification Center (no banner shows until you click Allow there,
+  or turn Mainframe on in System Settings › Notifications), and may ask once to let Mainframe read its stored Trello sign-in. Windows: the taskbar button flashes
   and shows the number; banners come later. Linux: banners; no number.
 - [ ] **Step 7: Check by hand on this Mac** (with the owner's Mainframe quit, see memory note): `npm start` in this
   worktree prints the set-up line once; a second `npm start` prints nothing about it; `codesign -dv` on the app shows
@@ -105,7 +106,9 @@ Vitest, Playwright.
 - [ ] **Step 4: Run** the test → PASS; `npm run typecheck` → clean (fix the `SettingsView` fixtures that need `notify`).
 - [ ] **Step 5: The Settings row** (invoke `frontend-design:frontend-design`): section title `Notifications`; a switch
   row `Ping when a card needs you`, `data-testid="settings-notify"`, `role="switch"`, `aria-checked`; hint
-  `Your system's notification settings choose the sound, the banner style and the number on the icon.` Use the
+  `Your system's notification settings choose the sound, the banner style and the number on the icon.`, and on macOS
+  only a second line, `No banner? macOS may be waiting for you to allow Mainframe: see Notification Center, or System Settings › Notifications.`
+  (an unanswered permission prompt reports the banner as shown, so the problem line of Task 4 can't catch it). Use the
   existing settings classes and tokens; errors as `TerminalTextSection` shows them.
 - [ ] **Step 6: Commit** `Notifications: a switch in Settings (#36)`
 
