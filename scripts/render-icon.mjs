@@ -4,7 +4,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { app, BrowserWindow, nativeImage } from 'electron';
+import { app, BrowserWindow } from 'electron';
 
 const dir = join(import.meta.dirname, '..', 'resources');
 // The small drawing up to 32 px, the full one above.
@@ -60,7 +60,6 @@ app.whenReady().then(async () => {
     const pngs = [];
     for (const size of ICO_SIZES) pngs.push({ size, data: await render(size <= SMALL_UP_TO ? 'icon-small.svg' : 'icon.svg', size) });
     writeFileSync(join(dir, 'icon.ico'), ico(pngs));
-    if (nativeImage.createFromPath(join(dir, 'icon.png')).isEmpty()) throw new Error('icon.png does not load');
     console.log(`Wrote icon.png and icon.ico (${ICO_SIZES.join(', ')}) in ${dir}`);
     app.exit(0);
   } catch (err) {

@@ -17,7 +17,6 @@ import {
   type OpenDialogOptions,
 } from 'electron';
 import { IPC } from '../shared/ipc';
-import { ABOUT_ICON, showDockIcon, WINDOW_ICON } from './appIcon';
 import { AGENT_NAMES, TRELLO_PORTS, type AgentName, type ImageEntry, type ProgramCheck, type TrelloPick } from '../shared/types';
 import { clearPasteFolder } from './clipboard';
 import { loadConfig, type AppConfig } from './config';
@@ -47,7 +46,7 @@ import { TrelloAuth, type TokenCrypt } from './todo/trello/trelloAuth';
 import { readList } from './todo/trello/trelloSource';
 import { UPDATE_EXIT_CODE, UpdateService } from './updates/updateService';
 import { isDevToolsKey, isSettingsKey, zoomKey } from './windowKeys';
-import { APP_BACKGROUND, webPreferences } from './windowOptions';
+import { APP_BACKGROUND, ICON_PNG, WINDOW_ICON, webPreferences } from './windowOptions';
 import { nextZoomLevel, readZoomLevel, writeZoomLevel, zoomFactorOf, type ZoomStep } from './zoom';
 
 const onMac = process.platform === 'darwin';
@@ -304,7 +303,7 @@ async function start(
       app.quit();
     },
   });
-  void updates.view().then((view) => app.setAboutPanelOptions({ applicationVersion: view.current ?? 'unreleased', iconPath: ABOUT_ICON }));
+  void updates.view().then((view) => app.setAboutPanelOptions({ applicationVersion: view.current ?? 'unreleased', iconPath: ICON_PNG }));
 
   // beginQuit can't be undone, so it runs here only, once quitting is under way, and at most once:
   // whichever of the two events below comes first does it, and the other changes nothing. It is set
@@ -506,7 +505,14 @@ let imageLookup: (sessionId: string) => ImageEntry[] | null = () => null;
  * before that starts no project. Throws when Mainframe can't start.
  */
 async function launch(config: AppConfig): Promise<void> {
-  showDockIcon();
+  // The logo in the Dock in place of Electron's. A picture that won't load is logged, never a failed start.
+  if (onMac) {
+    try {
+      app.dock?.setIcon(ICON_PNG);
+    } catch (err) {
+      console.error('[icon] could not set the Dock icon', err);
+    }
+  }
   const programs = findPrograms();
   // Set before the window, which would get Electron's default menu: its Ctrl+W (Cmd+W on the Mac) would
   // close the window, which quits Mainframe and ends every session, and it would bring reload and its own

@@ -2,8 +2,7 @@ import { BrowserWindow, screen } from 'electron';
 import { IPC } from '../../shared/ipc';
 import type { DiffView } from '../../shared/types';
 import type { DiffWindowControl } from '../ipc';
-import { WINDOW_ICON } from '../appIcon';
-import { APP_BACKGROUND, webPreferences } from '../windowOptions';
+import { APP_BACKGROUND, WINDOW_ICON, webPreferences } from '../windowOptions';
 import { diffWindowTitle, readDiffWindowBounds, restoreBounds, writeDiffWindowBounds } from './diffWindowState';
 
 /**
