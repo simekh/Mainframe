@@ -12,6 +12,7 @@ const notified = (app: ElectronApplication) =>
   });
 
 test('a card entering Needs you pings once, the icon counts every project, and a click shows the card', async () => {
+  test.skip(process.platform === 'win32', 'Windows flashes the taskbar button in place of a banner, until banners come there');
   const [acme, globex] = [repo(), repo()];
   const { app, page } = await launchApp({}, [acme, globex]);
   const a = await startIn(page, acme, 'Fix the login');

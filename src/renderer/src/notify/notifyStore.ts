@@ -1,8 +1,9 @@
-import { createEffect, createRoot, createSignal } from 'solid-js';
+import { createEffect, createMemo, createRoot, createSignal } from 'solid-js';
+import type { TaskView } from '../../../shared/types';
 import { laneOf, stateLabel, type Lane } from '../board/lanes';
-import { isShown, projectsStore, revealProject } from '../projects/projectsStore';
+import { allNeedsYou, isShown, projectsStore, revealProject } from '../projects/projectsStore';
 import { onBoard } from '../taskModel';
-import { needsYouCount, sessionOf, showTask, tasksOf } from '../tasksStore';
+import { sessionOf, showTask, tasksOf } from '../tasksStore';
 import { drawOverlay } from './overlay';
 import { pingsFor, type LaneRow } from './pings';
 
@@ -25,7 +26,7 @@ export function installNotifications(): void {
     // Each task's lane at the last change, to tell which cards have just entered Needs you.
     let before = new Map<string, Lane>();
     createEffect(() => {
-      const rows: (LaneRow & { send: () => void })[] = [];
+      const rows: (LaneRow & { dir: string; project: string; task: TaskView })[] = [];
       for (const { dir, name } of projectsStore.projects) {
         const { tasks, selectedId, panelOpen } = tasksOf(dir);
         for (const task of tasks.filter(onBoard)) {
@@ -35,21 +36,24 @@ export function installNotifications(): void {
             lane: laneOf(task, session),
             started: session?.started ?? false,
             lookedAt: document.hasFocus() && isShown(dir) && selectedId === task.id && panelOpen !== false,
-            send: () => window.mainframe.ping({ dir, taskId: task.id, title: task.title, body: `${name} · ${stateLabel(task, session).text}` }),
+            dir,
+            project: name,
+            task,
           });
         }
       }
       const pinged = new Set(pingsFor(before, rows));
-      for (const row of rows) if (pinged.has(row.id)) row.send();
+      for (const { id, dir, project, task } of rows.filter((row) => pinged.has(row.id))) {
+        window.mainframe.ping({ dir, taskId: id, title: task.title, body: `${project} · ${stateLabel(task, sessionOf(task)).text}` });
+      }
       before = new Map(rows.map((row) => [row.id, row.lane]));
     });
 
-    let sent = -1;
+    // A memo, so the count goes to main only when it changes.
+    const total = createMemo(allNeedsYou);
     createEffect(() => {
-      const total = projectsStore.projects.reduce((sum, { dir }) => sum + needsYouCount(dir), 0);
-      if (total === sent) return;
-      sent = total;
-      window.mainframe.setAttention(total, window.mainframe.platform === 'win32' && total > 0 ? drawOverlay(total) : null);
+      const count = total();
+      window.mainframe.setAttention(count, window.mainframe.platform === 'win32' && count > 0 ? drawOverlay(count) : null);
     });
   });
 }
