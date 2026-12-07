@@ -301,10 +301,9 @@ const MADE_A_COMMIT = /^(commit( \([a-z]+\))?|cherry-pick|revert):/;
 async function branchState(projectDir: string, branch: string, tip: string | null, from: string): Promise<TaskGitState['branch']> {
   if (tip === null) return 'gone';
   const reflog = (await git(projectDir, ['reflog', 'show', '--format=%gs', `refs/heads/${branch}`]).catch(() => '')).split('\n').filter(Boolean);
-  const untouched = reflog.length
-    ? !reflog.some((subject) => MADE_A_COMMIT.test(subject))
-    : (await git(projectDir, ['rev-list', '--count', `${from}..${tip}`])).trim() === '0';
-  if (untouched) return 'no-commits';
+  const madeCommits = reflog.some((subject) => MADE_A_COMMIT.test(subject));
+  // Moved onto commits the base lacks, it holds work all the same.
+  if (!madeCommits && (await git(projectDir, ['rev-list', '--count', `${from}..${tip}`])).trim() === '0') return 'no-commits';
   try {
     // Merging it into the base changes nothing when the result has the base's own tree.
     const merged = (await git(projectDir, ['merge-tree', '--write-tree', from, tip])).split('\n')[0];

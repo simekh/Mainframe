@@ -5,7 +5,7 @@ import { basename, dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FolderLeftError, gitQueries, type GitQueries } from '../git';
 import { makeRepo } from '../testing/makeRepo';
-import type { AgentName, ChangedFile, FileDiff, ModelChoices, ProgramState, ProgramStatus, TaskCardRef, TaskGitState, TaskView } from '../../shared/types';
+import type { AgentName, ChangedFile, FileDiff, ModelChoices, ProgramState, ProgramStatus, TaskCardRef, TaskGitState, TaskPlace, TaskView } from '../../shared/types';
 import { NODE } from '../testing/lookups';
 import { hookSettings, reopenArgv, SESSION_START_FILE, startArgv } from '../agents/claude';
 import { isOpencodeSessionId, OPENCODE_ENV } from '../agents/opencode';
@@ -2034,18 +2034,45 @@ it('a round leaves a task whose conversation never began, though its branch is g
 });
 
 it.each([
-  ['whose branch has no commits of its own', { branch: 'no-commits' }],
-  ['merged with uncommitted files', { ...MERGED, uncommitted: ['notes.txt'] }],
-  ['whose worktree is on another branch', { branch: 'gone', elsewhere: true }],
-] as [string, Partial<TaskGitState>][])('a round leaves a task %s Paused, and removes nothing', async (_what, state) => {
+  ['whose branch has no commits of its own', { branch: 'no-commits' }, 'discarded'],
+  ['whose branch has no commits of its own, with uncommitted files', { branch: 'no-commits', uncommitted: ['notes.txt'] }, null],
+  ['whose branch has no commits of its own, with its worktree on another branch', { branch: 'no-commits', elsewhere: true }, null],
+  ['whose branch has unmerged commits of its own', { branch: 'unmerged' }, null],
+  ['merged with uncommitted files', { ...MERGED, uncommitted: ['notes.txt'] }, null],
+  ['whose worktree is on another branch', { branch: 'gone', elsewhere: true }, null],
+] as [string, Partial<TaskGitState>, TaskPlace | null][])('a round gives a paused task %s the place $2', async (_what, state, place) => {
   const t = roundSetup();
   const view = await pausedTask(t);
   t.states.set(view.branch, state);
 
   await t.service.checkRound();
 
-  expect(t.service.list()[0].place).toBeNull();
-  expect(t.readState()[0]).not.toHaveProperty('place');
+  expect(t.service.list()[0].place).toBe(place);
+  if (place === null) {
+    expect(t.readState()[0]).not.toHaveProperty('place');
+    expect(t.removals).toEqual([]);
+  } else {
+    expect(t.readState()[0]).toMatchObject({ place, endedAt: 1000 });
+    expect(t.removals).toEqual([
+      ['removeWorktree', t.projectDir, view.worktreePath, { force: false }],
+      ['deleteBranch', t.projectDir, view.branch, `tip-of-${view.branch}`],
+    ]);
+  }
+});
+
+it('a round leaves a running or put-back task whose branch has no commits of its own where it is, unmarked', async () => {
+  const t = roundSetup();
+  const putBack = await pausedTask(t, { title: 'Put back' });
+  t.service.markPutBack(putBack.id);
+  const { view: running } = await runningTask(t, 'Running');
+  for (const view of [putBack, running]) t.states.set(view.branch, { branch: 'no-commits' });
+
+  await t.service.checkRound();
+
+  expect(t.service.list().map((v) => [v.title, v.place, v.merged])).toEqual([
+    ['Put back', 'putBack', false],
+    ['Running', null, false],
+  ]);
   expect(t.removals).toEqual([]);
 });
 

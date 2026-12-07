@@ -764,7 +764,8 @@ export class TaskService {
 
   /**
    * Checks the project's tasks on the board or put back: a running one with nothing to lose is marked merged, a
-   * paused one has its worktree and branch removed and moves to Finished. One round at a time; a call while one runs
+   * paused one has its worktree and branch removed and moves to Finished, or to Discarded when its branch has no commits
+   * of its own. One round at a time; a call while one runs
    * queues one more after it, so a task that ended after the running round passed it is checked. Never rejects.
    */
   checkRound(): Promise<void> {
@@ -828,7 +829,7 @@ export class TaskService {
       await this.removeWorktreeOf(task, { force: false });
       if (this.quitting) return;
       // Only the commit the proof was made on: a branch that moved since, or was made again, stays.
-      if (proof.tip !== null) await this.deps.git.deleteBranch(this.deps.projectDir, task.branch, proof.tip);
+      if (proof.state.tip !== null) await this.deps.git.deleteBranch(this.deps.projectDir, task.branch, proof.state.tip);
     } catch (err) {
       this.warn(`Could not remove the worktree or branch of task ${task.id} (${task.slug}), so it stays: ${message(err)}`);
       return;
@@ -836,18 +837,22 @@ export class TaskService {
       this.removing.delete(task.id);
     }
     if (task.place !== place) return;
-    this.moveOff(task, 'finished');
+    this.moveOff(task, proof.place);
   }
 
   /**
-   * What git found, when the task has nothing to lose: its conversation began, its worktree holds nothing uncommitted
-   * and is on its branch, and its branch is merged or gone. Null otherwise.
+   * What git found, when the task has nothing to lose, and where that sends it: its conversation began, its worktree
+   * holds nothing uncommitted and is on its branch, and its branch is merged or gone (Finished), or the task is paused
+   * and its branch has no commits of its own (Discarded: nothing of it was merged). Null otherwise.
    */
-  private async nothingToLose(task: TaskRecord): Promise<TaskGitState | null> {
+  private async nothingToLose(task: TaskRecord): Promise<{ state: TaskGitState; place: 'finished' | 'discarded' } | null> {
     if (!this.began(task)) return null;
     const state = await this.deps.git.taskGitState(this.deps.projectDir, task.branch, task.worktreePath);
-    const passed = state.uncommitted.length === 0 && !state.elsewhere && (state.branch === 'gone' || state.branch === 'merged');
-    return passed ? state : null;
+    if (state.uncommitted.length > 0 || state.elsewhere) return null;
+    if (state.branch === 'gone' || state.branch === 'merged') return { state, place: 'finished' };
+    // A running task may be about to commit; a put-back one keeps its card for when it is picked up again.
+    const paused = task.place === undefined && !this.sessionOf(task.id);
+    return state.branch === 'no-commits' && paused ? { state, place: 'discarded' } : null;
   }
 
   /**

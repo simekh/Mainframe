@@ -460,6 +460,15 @@ it('taskGitState is no-commits for an empty branch moved up to a newer base by a
   }
 });
 
+it('taskGitState is unmerged, not no-commits, for an empty branch moved by a reset onto commits the base lacks', async () => {
+  const { main } = repo();
+  const { branch, wt } = taskBranch(main);
+  git(main, 'checkout', '-q', '-b', 'side');
+  commitFile(main, 's.txt', 's\n');
+  git(wt, 'reset', '--hard', 'side');
+  expect((await taskGitState(main, branch, wt)).branch).toBe('unmerged');
+});
+
 it('taskGitState is merged for a branch with its own commit, rebased onto a newer base and then merged', async () => {
   const { main } = repo();
   const { branch, wt } = taskBranch(main);

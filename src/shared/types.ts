@@ -150,7 +150,7 @@ export interface ModelChoice { id: string; name: string; efforts: string[] }
 export interface ModelChoices { models: ModelChoice[]; defaultEfforts: string[] }
 
 export interface TaskGitState {
-  /** gone: no local branch. no-commits: no commit was made on the branch, though it may have moved up to a newer base. merged: merging it into the base changes nothing. */
+  /** gone: no local branch. no-commits: no commit was made on the branch, and its tip is in the base (it may have moved up to a newer one). merged: merging it into the base changes nothing. */
   branch: 'gone' | 'no-commits' | 'merged' | 'unmerged';
   /** The commit the branch pointed at when it was judged; null when it is gone. */
   tip: string | null;
