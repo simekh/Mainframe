@@ -7,7 +7,7 @@ import { findExecutable, pathKey } from '../src/main/pty/findExecutable';
 import { localFiles } from '../src/main/pty/sessionHost';
 import { readSettings } from '../src/main/setup/settings';
 import { isProcessRunning } from '../src/main/testing/isProcessRunning';
-import { makeRepo } from '../src/main/testing/makeRepo';
+import { commitFile, makeRepo } from '../src/main/testing/makeRepo';
 import { STRIP_WIDTH } from '../src/renderer/src/panel/panelPrefs';
 import { fakeClaude, removeAfterTest } from './launch';
 
@@ -37,10 +37,8 @@ export function git(...args: string[]): void {
  */
 export function holdWork(main: string, slug: string, under = '.claude'): void {
   const worktree = join(main, under, 'worktrees', slug);
-  writeFileSync(join(worktree, 'work.txt'), 'work\n');
-  git('-C', worktree, 'add', 'work.txt');
-  git('-C', worktree, 'commit', '-q', '-m', 'work');
-  git('-C', worktree, 'push', '-q', 'origin', 'HEAD');
+  commitFile(worktree, 'work.txt', 'work\n');
+  git('-C', worktree, 'push', 'origin', 'HEAD');
 }
 
 export const ids = (page: Page) => page.evaluate(() => window.__mainframeE2E.taskIds());

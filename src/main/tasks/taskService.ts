@@ -512,11 +512,11 @@ export class TaskService {
    * nothing, and the task launches as before.
    */
   private async removedItsOwn(task: TaskRecord): Promise<boolean> {
-    // A session that ended before making its worktree had none to remove.
-    if (existsSync(task.worktreePath) || this.unmade.has(task.id)) return false;
+    // One whose conversation never began, or whose session ended before making its worktree, had none to remove.
+    if (!this.began(task) || existsSync(task.worktreePath) || this.unmade.has(task.id)) return false;
     this.launching.add(task.id);
     try {
-      return (await this.nothingToLose(task).catch(() => null))?.state.branch === 'gone';
+      return (await this.nothingToLose(task).catch(() => null))?.branch === 'gone';
     } finally {
       this.launching.delete(task.id);
     }
@@ -847,6 +847,8 @@ export class TaskService {
     // The proof, again, just before anything is deleted.
     const proof = await this.nothingToLose(task);
     if (!proof) return;
+    // Nothing of a branch with no commits of its own was merged.
+    const to = proof.branch === 'no-commits' ? 'discarded' : 'finished';
     // An open task with no session is one restore, or a quit, has yet to bring back.
     if (this.busy(task) || task.open || task.place !== place || this.puttingBack.has(task.id)) return;
     this.removing.add(task.id);
@@ -854,7 +856,7 @@ export class TaskService {
       await this.removeWorktreeOf(task, { force: false });
       if (this.quitting) return;
       // Only the commit the proof was made on: a branch that moved since, or was made again, stays.
-      if (proof.state.tip !== null) await this.deps.git.deleteBranch(this.deps.projectDir, task.branch, proof.state.tip);
+      if (proof.tip !== null) await this.deps.git.deleteBranch(this.deps.projectDir, task.branch, proof.tip);
     } catch (err) {
       this.warn(`Could not remove the worktree or branch of task ${task.id} (${task.slug}), so it stays: ${message(err)}`);
       return;
@@ -862,22 +864,22 @@ export class TaskService {
       this.removing.delete(task.id);
     }
     if (task.place !== place) return;
-    this.moveOff(task, proof.place);
+    this.moveOff(task, to);
   }
 
   /**
-   * What git found, when the task has nothing to lose, and where that sends it: its conversation began, its worktree
-   * holds nothing uncommitted and is on its branch, and its branch is merged or gone (Finished), or the task is paused
-   * and its branch has no commits of its own (Discarded: nothing of it was merged). Null otherwise.
+   * What git found, when the task has nothing to lose: its conversation began, its worktree holds nothing uncommitted
+   * and is on its branch, and its branch is merged or gone, or the task is paused and its branch has no commits of its
+   * own. Null otherwise.
    */
-  private async nothingToLose(task: TaskRecord): Promise<{ state: TaskGitState; place: 'finished' | 'discarded' } | null> {
+  private async nothingToLose(task: TaskRecord): Promise<TaskGitState | null> {
     if (!this.began(task)) return null;
     const state = await this.deps.git.taskGitState(this.deps.projectDir, task.branch, task.worktreePath);
     if (state.uncommitted.length > 0 || state.elsewhere) return null;
-    if (state.branch === 'gone' || state.branch === 'merged') return { state, place: 'finished' };
+    if (state.branch === 'gone' || state.branch === 'merged') return state;
     // A running task may be about to commit; a put-back one keeps its card for when it is picked up again.
     const paused = task.place === undefined && !this.sessionOf(task.id);
-    return state.branch === 'no-commits' && paused ? { state, place: 'discarded' } : null;
+    return state.branch === 'no-commits' && paused ? state : null;
   }
 
   /**

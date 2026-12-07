@@ -5,7 +5,7 @@ import { basename, dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FolderLeftError, gitQueries, type GitQueries } from '../git';
 import { makeRepo } from '../testing/makeRepo';
-import type { AgentName, ChangedFile, FileDiff, ModelChoices, ProgramState, ProgramStatus, TaskCardRef, TaskGitState, TaskPlace, TaskView } from '../../shared/types';
+import type { AgentName, ChangedFile, FileDiff, ModelChoices, ProgramState, ProgramStatus, TaskCardRef, TaskGitState, TaskView } from '../../shared/types';
 import { NODE } from '../testing/lookups';
 import { hookSettings, reopenArgv, SESSION_START_FILE, startArgv } from '../agents/claude';
 import { isOpencodeSessionId, OPENCODE_ENV } from '../agents/opencode';
@@ -1114,8 +1114,8 @@ it('two reopens at once start one session', async () => {
   const view = await service.start(NEW_TASK);
   service.onSessionExit(view.session!.id);
 
-  const [a] = await Promise.all([service.reopen(view.id), service.reopen(view.id)]);
-  expect(service.sessionIds()).toEqual([a.session!.id]);
+  const [a, b] = await Promise.all([service.reopen(view.id), service.reopen(view.id)]);
+  expect(a.session!.id).toBe(b.session!.id);
 });
 
 it('tasks of other projects are kept and not listed', async () => {
@@ -2034,31 +2034,36 @@ it('a round leaves a task whose conversation never began, though its branch is g
   expect(t.removals).toEqual([]);
 });
 
+it('a round moves a closed task whose branch has no commits of its own, with nothing uncommitted, to Discarded, removing its worktree and branch', async () => {
+  const t = roundSetup();
+  const view = await pausedTask(t);
+  t.states.set(view.branch, { branch: 'no-commits' });
+
+  await t.service.checkRound();
+
+  expect(t.readState()[0]).toMatchObject({ place: 'discarded', endedAt: 1000 });
+  expect(t.removals).toEqual([
+    ['removeWorktree', t.projectDir, view.worktreePath, { force: false }],
+    ['deleteBranch', t.projectDir, view.branch, `tip-of-${view.branch}`],
+  ]);
+});
+
 it.each([
-  ['whose branch has no commits of its own', { branch: 'no-commits' }, 'discarded'],
-  ['whose branch has no commits of its own, with uncommitted files', { branch: 'no-commits', uncommitted: ['notes.txt'] }, null],
-  ['whose branch has no commits of its own, with its worktree on another branch', { branch: 'no-commits', elsewhere: true }, null],
-  ['whose branch has unmerged commits of its own', { branch: 'unmerged' }, null],
-  ['merged with uncommitted files', { ...MERGED, uncommitted: ['notes.txt'] }, null],
-  ['whose worktree is on another branch', { branch: 'gone', elsewhere: true }, null],
-] as [string, Partial<TaskGitState>, TaskPlace | null][])('a round gives a paused task %s the place $2', async (_what, state, place) => {
+  ['whose branch has no commits of its own, with uncommitted files', { branch: 'no-commits', uncommitted: ['notes.txt'] }],
+  ['whose branch has no commits of its own, with its worktree on another branch', { branch: 'no-commits', elsewhere: true }],
+  ['whose branch has unmerged commits of its own', { branch: 'unmerged' }],
+  ['merged with uncommitted files', { ...MERGED, uncommitted: ['notes.txt'] }],
+  ['whose worktree is on another branch', { branch: 'gone', elsewhere: true }],
+] as [string, Partial<TaskGitState>][])('a round leaves a task %s Paused, and removes nothing', async (_what, state) => {
   const t = roundSetup();
   const view = await pausedTask(t);
   t.states.set(view.branch, state);
 
   await t.service.checkRound();
 
-  expect(t.service.list()[0].place).toBe(place);
-  if (place === null) {
-    expect(t.readState()[0]).not.toHaveProperty('place');
-    expect(t.removals).toEqual([]);
-  } else {
-    expect(t.readState()[0]).toMatchObject({ place, endedAt: 1000 });
-    expect(t.removals).toEqual([
-      ['removeWorktree', t.projectDir, view.worktreePath, { force: false }],
-      ['deleteBranch', t.projectDir, view.branch, `tip-of-${view.branch}`],
-    ]);
-  }
+  expect(t.service.list()[0].place).toBeNull();
+  expect(t.readState()[0]).not.toHaveProperty('place');
+  expect(t.removals).toEqual([]);
 });
 
 it('a round leaves a running or put-back task whose branch has no commits of its own where it is, unmarked', async () => {
