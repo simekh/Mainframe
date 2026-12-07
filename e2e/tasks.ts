@@ -31,6 +31,18 @@ export function git(...args: string[]): void {
   execFileSync('git', args, { stdio: 'pipe' });
 }
 
+/**
+ * Gives a task's worktree (`<main>/<under>/worktrees/<slug>`) a commit of its own, pushed: closed, the task then stays
+ * Paused, as one that holds no work goes to Discarded, and a Discard would still lose nothing.
+ */
+export function holdWork(main: string, slug: string, under = '.claude'): void {
+  const worktree = join(main, under, 'worktrees', slug);
+  writeFileSync(join(worktree, 'work.txt'), 'work\n');
+  git('-C', worktree, 'add', 'work.txt');
+  git('-C', worktree, 'commit', '-q', '-m', 'work');
+  git('-C', worktree, 'push', '-q', 'origin', 'HEAD');
+}
+
 export const ids = (page: Page) => page.evaluate(() => window.__mainframeE2E.taskIds());
 
 export const screen = (page: Page, taskId: string) =>

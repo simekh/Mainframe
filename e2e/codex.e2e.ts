@@ -6,7 +6,7 @@ import type { AppSettings } from '../src/main/setup/settings';
 import { MANAGER_TOOL_TIMEOUT_MS } from '../src/main/todo/syncRun';
 import { cleanUp, fakeCodex, launchApp, launchWithCodex, removeAfterTest } from './launch';
 import {
-  card, cardIn, closeTask, codexSyncReply, envOf, fakeLogDir, git, launches, managerLaunches, report, repo, sendLine, startTask, syncLaunches,
+  card, cardIn, closeTask, codexSyncReply, envOf, fakeLogDir, git, holdWork, launches, managerLaunches, report, repo, sendLine, startTask, syncLaunches,
 } from './tasks';
 
 test.afterEach(cleanUp);
@@ -43,11 +43,13 @@ test('a Codex task starts in its own worktree under .mainframe/worktrees', async
 });
 
 test('a Codex task closed and reopened from its card runs `codex resume --last` in its worktree', async () => {
-  const { app, page, dataDir } = await launchWithCodex(repo());
+  const main = repo();
+  const { app, page, dataDir } = await launchWithCodex(main);
   const id = await startTask(page, 'Fix login', '', 'codex');
   // It began, and its turn is over, so the reopen resumes it and owes it no prompt.
   await sendLine(page, id, `${report('working')}; ${report('idle')}`);
   await expect(cardIn(page, 'needs-you', id)).toHaveCount(1);
+  holdWork(main, 'fix-login', '.mainframe');
 
   await closeTask(page, id);
   await cardIn(page, 'paused', id).getByTestId('reopen').click();
