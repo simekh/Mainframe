@@ -304,6 +304,15 @@ export class TaskService {
   async reopen(taskId: string): Promise<TaskView> {
     const task = this.find(taskId);
     if (!this.reopenable(task)) return this.view(task);
+    const removed = await this.removedItsOwn(task);
+    // Asked again: the task may have moved, or the project closed or the app begun to quit, while git ran.
+    if (!this.reopenable(task)) return this.view(task);
+    if (removed) {
+      task.open = false;
+      task.closedAt = this.now();
+      this.moveOff(task, 'finished');
+      return this.view(task);
+    }
     let pick = pickOf(task);
     if (this.checksModel(task)) {
       pick = await this.listedPick(task);
@@ -495,6 +504,22 @@ export class TaskService {
   /** The project's task for the card: a card has at most one that isn't discarded. */
   private taskOfCard(cardId: string): TaskRecord | undefined {
     return this.mine().find((t) => t.card && sameCard(t.card.id, cardId) && t.place !== 'discarded');
+  }
+
+  /**
+   * Its session removed its worktree and branch, done with them: a launch would only make them again, empty. Marked as
+   * launching while git runs, so no second reopen starts it and no round checks it meanwhile. A git that fails proves
+   * nothing, and the task launches as before.
+   */
+  private async removedItsOwn(task: TaskRecord): Promise<boolean> {
+    // A session that ended before making its worktree had none to remove.
+    if (existsSync(task.worktreePath) || this.unmade.has(task.id)) return false;
+    this.launching.add(task.id);
+    try {
+      return (await this.nothingToLose(task).catch(() => null))?.state.branch === 'gone';
+    } finally {
+      this.launching.delete(task.id);
+    }
   }
 
   /** Its conversation began, as its agent knows it. */

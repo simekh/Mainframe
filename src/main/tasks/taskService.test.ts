@@ -694,6 +694,7 @@ it('a project that closes while restore waits on git starts no session, and leav
 
   const second = make();
   const restoring = second.restore();
+  await vi.waitFor(() => expect(answer).toBeDefined());
   second.beginQuit();
   answer(false);
   await restoring;
@@ -1113,8 +1114,8 @@ it('two reopens at once start one session', async () => {
   const view = await service.start(NEW_TASK);
   service.onSessionExit(view.session!.id);
 
-  const [a, b] = await Promise.all([service.reopen(view.id), service.reopen(view.id)]);
-  expect(a.session!.id).toBe(b.session!.id);
+  const [a] = await Promise.all([service.reopen(view.id), service.reopen(view.id)]);
+  expect(service.sessionIds()).toEqual([a.session!.id]);
 });
 
 it('tasks of other projects are kept and not listed', async () => {
@@ -2284,16 +2285,16 @@ it('a round leaves a task whose reopen waits on git, and the reopen then starts 
   const t = roundSetup({ branchExists: () => answered.promise, addWorktree });
   const view = await pausedOpencodeTask(t.service);
   added.length = 0;
-  t.states.set(view.branch, { branch: 'gone' });
+  t.states.set(view.branch, MERGED);
 
   const reopened = t.service.reopen(view.id);
   await t.service.checkRound();
   expect(t.removals).toEqual([]);
   expect(t.service.list()[0].place).toBeNull();
-  answered.release(false);
+  answered.release(true);
   await reopened;
 
-  expect(added).toEqual([[t.projectDir, view.worktreePath, view.branch, { create: true }]]);
+  expect(added).toEqual([[t.projectDir, view.worktreePath, view.branch, { create: false }]]);
   expect(t.service.list()[0]).toMatchObject({ place: null, session: { id: expect.any(String) } });
 });
 
@@ -2449,6 +2450,22 @@ it('restore runs a round once its tasks are reopened', async () => {
   await next.restore();
 
   expect(next.list()[0].place).toBe('finished');
+});
+
+it('restore moves a task whose session removed its worktree and branch to Finished, starting no session for it', async () => {
+  const t = roundSetup();
+  const { view, sid } = await runningTask(t);
+  t.service.beginQuit();
+  t.service.onSessionExit(sid);
+  t.states.set(view.branch, { branch: 'gone' });
+  const next = t.make();
+
+  await next.restore();
+
+  expect(existsSync(view.worktreePath)).toBe(false);
+  expect(next.list()[0]).toMatchObject({ place: 'finished', session: null });
+  expect(next.sessionIds()).toEqual([]);
+  expect(t.readState()[0]).toMatchObject({ place: 'finished', open: false });
 });
 
 it('Continue of a finished Claude task resumes its chat in its worktree with the continue prompt, and puts it on the board', async () => {

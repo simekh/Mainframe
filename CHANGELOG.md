@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+Fixed: A task whose session already removed its worktree and branch moves to Finished at a restart or a Reopen, instead of coming back as a new, empty task.
 Fixed: A paused task whose branch holds no work of its own, with nothing uncommitted, now moves to Discarded by itself instead of staying in Paused.
 New: Attach images and files to a new task by pasting, dropping or picking them in the New task box; the session gets them with its brief.
 New: Mainframe has its own icon, in the Mac's Dock and in Windows' taskbar.

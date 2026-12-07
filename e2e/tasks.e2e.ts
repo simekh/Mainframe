@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { test, expect } from '@playwright/test';
 import { cleanUp, fakeClaude, launchApp, removeAfterTest } from './launch';
 import {
-  card, cardIn, closeTask, firstSpawn, fitSize, git, ids, launches, report, repo, run, screen, sendAfterResize, sendLine,
+  card, cardIn, closeTask, firstSpawn, fitSize, git, holdWork, ids, launches, report, repo, run, screen, sendAfterResize, sendLine,
   sessionIdOf, startTask, termSize, UUID,
 } from './tasks';
 
@@ -164,36 +164,26 @@ test("the dialog warns when the main checkout has commits that new worktrees won
   await second.app.close();
 });
 
-test('quitting with tasks running reopens them at the next start in their worktrees, though a branch is gone', async () => {
+test('quitting with tasks running reopens them at the next start in their worktrees, and finishes one whose session removed its own', async () => {
   const main = repo();
   const first = await launchApp({}, main);
   const alpha = await startTask(first.page, 'Alpha');
   const beta = await startTask(first.page, 'Beta');
-  // fake-claude made both worktrees, as `claude -w` does: Beta's goes, branch and all.
+  // fake-claude made both worktrees, as `claude -w` does: Beta's session removes its own, branch and all.
   git('-C', main, 'worktree', 'remove', '--force', join(main, '.claude', 'worktrees', 'beta'));
   git('-C', main, 'branch', '-D', 'worktree-beta');
   await first.app.close();
-  const [alphaStart, betaStart] = launches(first.dataDir);
+  const [alphaStart] = launches(first.dataDir);
 
   const { app, page, dataDir } = await launchApp({ MAINFRAME_DATA_DIR: first.dataDir }, main);
-  await expect.poll(() => ids(page)).toEqual([alpha, beta]);
-  for (const id of [alpha, beta]) {
-    await expect(cardIn(page, 'working', id).getByTestId('task-activity')).toHaveText('Starting…');
-    await expect.poll(() => screen(page, id)).toContain('$');
-  }
+  await expect(cardIn(page, 'working', alpha).getByTestId('task-activity')).toHaveText('Starting…');
+  await expect.poll(() => screen(page, alpha)).toContain('$');
+  await expect(card(page, beta)).toHaveCount(0);
 
-  // The two reopens spawn together, so their order is not fixed.
-  await expect.poll(() => launches(dataDir).length).toBe(4);
-  const reopened = launches(dataDir).slice(2).map((launch) => launch.args);
-  expect(reopened).toHaveLength(2);
-  expect(reopened).toEqual(
-    expect.arrayContaining([
-      ['--worktree', 'alpha', '--resume', sessionIdOf(alphaStart.args), '--settings', settingsFile(dataDir, alpha)],
-      ['--worktree', 'beta', '--resume', sessionIdOf(betaStart.args), '--settings', settingsFile(dataDir, beta)],
-    ]),
-  );
-  // fake-claude made Beta's worktree again, on a new branch, as `claude --worktree` does.
-  expect(existsSync(join(main, '.claude', 'worktrees', 'beta'))).toBe(true);
+  await expect.poll(() => launches(dataDir).length).toBe(3);
+  expect(launches(dataDir)[2].args).toEqual(['--worktree', 'alpha', '--resume', sessionIdOf(alphaStart.args), '--settings', settingsFile(dataDir, alpha)]);
+  // Beta's worktree is not made again, empty.
+  expect(existsSync(join(main, '.claude', 'worktrees', 'beta'))).toBe(false);
   await app.close();
 });
 
@@ -212,6 +202,7 @@ test("a session closed mid-turn carries on when reopened; one that was waiting d
   await sendLine(page, b, `${report('working')}; ${report('idle')}`);
   await expect(cardIn(page, 'working', a).getByTestId('task-glyph')).toHaveAttribute('data-glyph', 'spin');
   await expect(cardIn(page, 'needs-you', b)).toHaveCount(1);
+  for (const slug of ['alpha', 'beta']) holdWork(main, slug);
 
   for (const id of [a, b]) await closeTask(page, id);
   for (const id of [a, b]) await expect(cardIn(page, 'paused', id)).toHaveCount(1);
@@ -320,6 +311,7 @@ test('Reopen of a task whose claude never started begins its conversation, and t
   await expect.poll(() => screen(page, id)).toContain('$');
 
   // That launch began the conversation, so the next Reopen continues it, in the worktree it made.
+  holdWork(main, 'fix-login');
   await page.getByTestId('close-session').click();
   await cardIn(page, 'paused', id).getByTestId('reopen').click();
   await expect
