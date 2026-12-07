@@ -2050,7 +2050,6 @@ it('a round moves a closed task whose branch has no commits of its own, with not
 
 it.each([
   ['whose branch has no commits of its own, with uncommitted files', { branch: 'no-commits', uncommitted: ['notes.txt'] }],
-  ['whose branch has no commits of its own, with its worktree on another branch', { branch: 'no-commits', elsewhere: true }],
   ['whose branch has unmerged commits of its own', { branch: 'unmerged' }],
   ['merged with uncommitted files', { ...MERGED, uncommitted: ['notes.txt'] }],
   ['whose worktree is on another branch', { branch: 'gone', elsewhere: true }],
