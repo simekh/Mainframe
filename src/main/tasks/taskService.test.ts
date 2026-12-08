@@ -13,7 +13,7 @@ import { ADAPTERS } from '../agents/adapters';
 import { ASK_AGAIN_PROMPT, continuePrompt, putBackPrompt, RESUME_PROMPT } from './carryOn';
 import { cardBrief, openingPrompt } from './openingPrompt';
 import { TaskRecords, type TaskRecord } from './taskStore';
-import { TaskService } from './taskService';
+import { EMPTY_DISCARD_MS, TaskService } from './taskService';
 
 const cleanup: string[] = [];
 
@@ -92,6 +92,8 @@ function setup(gitOverrides: Partial<GitQueries> = {}, platform: NodeJS.Platform
   /** A service as a new run of the app makes it: it reads state.json afresh, unless it is handed the run's records. */
   /** The environment sessions start in. */
   const env: Record<string, string> = {};
+  /** What the service's clock reads. */
+  const clock = { now: 1000 };
   const make = (records = new TaskRecords(stateFile, 1000, (msg) => warnings.push(msg)), dir = projectDir) =>
     new TaskService({
       projectDir: dir,
@@ -106,7 +108,7 @@ function setup(gitOverrides: Partial<GitQueries> = {}, platform: NodeJS.Platform
       status: (id) => statuses.get(id) ?? null,
       onChange: (tasks) => changes.push(tasks),
       newId,
-      now: () => 1000,
+      now: () => clock.now,
       warn: (msg) => warnings.push(msg),
     });
 
@@ -117,7 +119,7 @@ function setup(gitOverrides: Partial<GitQueries> = {}, platform: NodeJS.Platform
     writeFileSync(join(taskDir(taskId), SESSION_START_FILE), JSON.stringify({ session_id: claudeSessionId, source: 'startup' }));
 
   return {
-    root, projectDir, dataDir, stateFile, make, service: make(), env, agents, killed, statuses, changes, warnings, readState, taskDir, sessionStarted,
+    root, projectDir, dataDir, stateFile, make, service: make(), env, clock, agents, killed, statuses, changes, warnings, readState, taskDir, sessionStarted,
   };
 }
 
@@ -2034,14 +2036,19 @@ it('a round leaves a task whose conversation never began, though its branch is g
   expect(t.removals).toEqual([]);
 });
 
-it('a round moves a closed task whose branch has no commits of its own, with nothing uncommitted, to Discarded, removing its worktree and branch', async () => {
+it('a closed task whose branch has no commits of its own, with nothing uncommitted, stays Paused for an hour, then a round moves it to Discarded, removing its worktree and branch', async () => {
   const t = roundSetup();
   const view = await pausedTask(t);
   t.states.set(view.branch, { branch: 'no-commits' });
+  t.clock.now = 1000 + EMPTY_DISCARD_MS - 1;
+  await t.service.checkRound();
+  expect(t.service.list()[0].place).toBeNull();
+  expect(t.removals).toEqual([]);
 
+  t.clock.now = 1000 + EMPTY_DISCARD_MS;
   await t.service.checkRound();
 
-  expect(t.readState()[0]).toMatchObject({ place: 'discarded', endedAt: 1000 });
+  expect(t.readState()[0]).toMatchObject({ place: 'discarded', endedAt: 1000 + EMPTY_DISCARD_MS });
   expect(t.removals).toEqual([
     ['removeWorktree', t.projectDir, view.worktreePath, { force: false }],
     ['deleteBranch', t.projectDir, view.branch, `tip-of-${view.branch}`],
@@ -2071,6 +2078,7 @@ it('a round leaves a running or put-back task whose branch has no commits of its
   t.service.markPutBack(putBack.id);
   const { view: running } = await runningTask(t, 'Running');
   for (const view of [putBack, running]) t.states.set(view.branch, { branch: 'no-commits' });
+  t.clock.now = 1000 + EMPTY_DISCARD_MS;
 
   await t.service.checkRound();
 

@@ -3,7 +3,7 @@ import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
 import { cleanUp, launchApp } from './launch';
-import { card, cardIn, closeTask, git, holdWork, repo, report, run, screen, sendLine, startTask } from './tasks';
+import { card, cardIn, closeTask, git, repo, report, run, screen, sendLine, startTask } from './tasks';
 
 test.afterEach(cleanUp);
 
@@ -282,7 +282,6 @@ test("the Paused card's menu takes the focus, moves by arrow keys and closes wit
   const main = repo();
   const { app, page } = await launchApp({}, main);
   const id = await startTask(page, 'Fix login');
-  holdWork(main, 'fix-login');
   await closeTask(page, id);
   const paused = cardIn(page, 'paused', id);
   await expect(paused).toHaveCount(1);
@@ -306,7 +305,6 @@ test("Esc that closes the Paused card's menu leaves an open ticket open", async 
   const main = repo();
   const { app, page } = await launchApp({}, main);
   const id = await startTask(page, 'Fix login');
-  holdWork(main, 'fix-login');
   await closeTask(page, id);
   const paused = cardIn(page, 'paused', id);
   await expect(paused).toHaveCount(1);

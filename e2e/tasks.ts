@@ -7,7 +7,7 @@ import { findExecutable, pathKey } from '../src/main/pty/findExecutable';
 import { localFiles } from '../src/main/pty/sessionHost';
 import { readSettings } from '../src/main/setup/settings';
 import { isProcessRunning } from '../src/main/testing/isProcessRunning';
-import { commitFile, makeRepo } from '../src/main/testing/makeRepo';
+import { makeRepo } from '../src/main/testing/makeRepo';
 import { STRIP_WIDTH } from '../src/renderer/src/panel/panelPrefs';
 import { fakeClaude, removeAfterTest } from './launch';
 
@@ -29,16 +29,6 @@ export function repoAhead(): string {
 
 export function git(...args: string[]): void {
   execFileSync('git', args, { stdio: 'pipe' });
-}
-
-/**
- * Gives a task's worktree (`<main>/<under>/worktrees/<slug>`) a commit of its own, pushed: closed, the task then stays
- * Paused, as one that holds no work goes to Discarded, and a Discard would still lose nothing.
- */
-export function holdWork(main: string, slug: string, under = '.claude'): void {
-  const worktree = join(main, under, 'worktrees', slug);
-  commitFile(worktree, 'work.txt', 'work\n');
-  git('-C', worktree, 'push', 'origin', 'HEAD');
 }
 
 export const ids = (page: Page) => page.evaluate(() => window.__mainframeE2E.taskIds());

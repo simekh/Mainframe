@@ -21,6 +21,9 @@ const FOLDER_LEFT = 'Delete the folder git left behind, then Discard:';
 /** How often each open project checks its tasks for ones with nothing to lose, besides at each session's end. */
 export const FINISH_CHECK_MS = 3 * 60_000;
 
+/** How long a paused task with no work of its own stays on the board, for a Reopen or a Put back, before a round discards it. */
+export const EMPTY_DISCARD_MS = 60 * 60_000;
+
 /** Where a task with no session is, as the manager is told it. */
 const WHERE: Record<TaskPlace | 'board', string> = { board: 'paused', putBack: 'put back', finished: 'finished', discarded: 'discarded' };
 
@@ -790,8 +793,8 @@ export class TaskService {
   /**
    * Checks the project's tasks on the board or put back: a running one with nothing to lose is marked merged, a
    * paused one has its worktree and branch removed and moves to Finished, or to Discarded when its branch has no commits
-   * of its own. One round at a time; a call while one runs
-   * queues one more after it, so a task that ended after the running round passed it is checked. Never rejects.
+   * of its own. One round at a time; a call while one runs queues one more after it, so a task that ended after the
+   * running round passed it is checked. Never rejects.
    */
   checkRound(): Promise<void> {
     if (this.nextRound) return this.nextRound;
@@ -869,17 +872,18 @@ export class TaskService {
 
   /**
    * What git found, when the task has nothing to lose: its conversation began, its worktree holds nothing uncommitted
-   * and is on its branch, and its branch is merged or gone, or the task is paused and its branch has no commits of its
-   * own. Null otherwise.
+   * and is on its branch, and its branch is merged or gone, or the task has been paused for EMPTY_DISCARD_MS and its
+   * branch has no commits of its own. Null otherwise.
    */
   private async nothingToLose(task: TaskRecord): Promise<TaskGitState | null> {
     if (!this.began(task)) return null;
     const state = await this.deps.git.taskGitState(this.deps.projectDir, task.branch, task.worktreePath);
     if (state.uncommitted.length > 0 || state.elsewhere) return null;
     if (state.branch === 'gone' || state.branch === 'merged') return state;
-    // A running task may be about to commit; a put-back one keeps its card for when it is picked up again.
-    const paused = task.place === undefined && !this.sessionOf(task.id);
-    return state.branch === 'no-commits' && paused ? state : null;
+    // A running task may be about to commit; a put-back one keeps its card for when it is picked up again; one just
+    // closed may yet be reopened or put back.
+    const pausedLong = task.place === undefined && !this.sessionOf(task.id) && task.closedAt !== null && this.now() - task.closedAt >= EMPTY_DISCARD_MS;
+    return state.branch === 'no-commits' && pausedLong ? state : null;
   }
 
   /**

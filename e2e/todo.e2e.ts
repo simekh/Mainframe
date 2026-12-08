@@ -6,7 +6,7 @@ import { BOARD_ROOM, STRIP_WIDTH } from '../src/renderer/src/panel/panelPrefs';
 import { IPC } from '../src/shared/ipc';
 import { cleanUp, launchApp, removeAfterTest, setWindowWidth } from './launch';
 import {
-  box, card, cardIn, closeTask, edgesWhile, expectSlide, expectStripAt, heldSyncs, holdSyncs, holdWork, ids, isOnTop, launches, middle,
+  box, card, cardIn, closeTask, edgesWhile, expectSlide, expectStripAt, heldSyncs, holdSyncs, ids, isOnTop, launches, middle,
   openedLinks, projectPane as pane, railRow, releaseSyncs, repo, repoAhead, stoppedSyncs, syncLaunches, syncReply, terminalHasFocus,
   todoDir,
 } from './tasks';
@@ -1346,8 +1346,7 @@ test('a Continue from the Finished tab that is refused keeps the task selected b
 });
 
 test("Put back on a note's task brings its note back, and Continue on it continues the task", async () => {
-  const main = repo();
-  const { app, page, dataDir } = await launchApp({}, main);
+  const { app, page, dataDir } = await launchApp({}, repo());
   const ticket = page.getByTestId('ticket-panel');
   await page.getByTestId('todo-toggle').click();
   await page.getByTestId('todo-add-note').click();
@@ -1360,7 +1359,6 @@ test("Put back on a note's task brings its note back, and Continue on it continu
   const [id] = await ids(page);
   await expect(items).toHaveCount(0);
   await expect.poll(() => launches(dataDir).length).toBe(1);
-  holdWork(main, 'tidy-the-flags');
 
   await closeTask(page, id);
   const paused = cardIn(page, 'paused', id);

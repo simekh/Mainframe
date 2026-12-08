@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { test, expect } from '@playwright/test';
 import { cleanUp, fakeClaude, launchApp, removeAfterTest } from './launch';
 import {
-  card, cardIn, closeTask, firstSpawn, fitSize, git, holdWork, ids, launches, report, repo, run, screen, sendAfterResize, sendLine,
+  card, cardIn, closeTask, firstSpawn, fitSize, git, ids, launches, report, repo, run, screen, sendAfterResize, sendLine,
   sessionIdOf, startTask, termSize, UUID,
 } from './tasks';
 
@@ -202,7 +202,6 @@ test("a session closed mid-turn carries on when reopened; one that was waiting d
   await sendLine(page, b, `${report('working')}; ${report('idle')}`);
   await expect(cardIn(page, 'working', a).getByTestId('task-glyph')).toHaveAttribute('data-glyph', 'spin');
   await expect(cardIn(page, 'needs-you', b)).toHaveCount(1);
-  for (const slug of ['alpha', 'beta']) holdWork(main, slug);
 
   for (const id of [a, b]) await closeTask(page, id);
   for (const id of [a, b]) await expect(cardIn(page, 'paused', id)).toHaveCount(1);
@@ -311,7 +310,6 @@ test('Reopen of a task whose claude never started begins its conversation, and t
   await expect.poll(() => screen(page, id)).toContain('$');
 
   // That launch began the conversation, so the next Reopen continues it, in the worktree it made.
-  holdWork(main, 'fix-login');
   await page.getByTestId('close-session').click();
   await cardIn(page, 'paused', id).getByTestId('reopen').click();
   await expect

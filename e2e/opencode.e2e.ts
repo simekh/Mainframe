@@ -2,7 +2,7 @@ import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
 import { cleanUp, launchWithOpencode } from './launch';
-import { card, cardIn, closeTask, envOf, git, holdWork, ids, launches, report, repo, screen, sendLine } from './tasks';
+import { card, cardIn, closeTask, envOf, git, ids, launches, report, repo, screen, sendLine } from './tasks';
 
 test.afterEach(cleanUp);
 
@@ -79,13 +79,11 @@ test('Quit mid-turn carries the OpenCode session on', async () => {
 });
 
 test('an OpenCode task closed and reopened from its card resumes the same session in its worktree', async () => {
-  const main = repo();
-  const { app, page, dataDir } = await launchWithOpencode(main);
+  const { app, page, dataDir } = await launchWithOpencode(repo());
   const id = await startOpencodeTask(page, 'Fix login');
   // Its turn is over, so the reopen owes it no prompt.
   await sendLine(page, id, `${report('working')}; ${report('idle')}`);
   await expect(cardIn(page, 'needs-you', id)).toHaveCount(1);
-  holdWork(main, 'fix-login', '.mainframe');
 
   await closeTask(page, id);
   await cardIn(page, 'paused', id).getByTestId('reopen').click();

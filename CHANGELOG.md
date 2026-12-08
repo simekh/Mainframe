@@ -3,7 +3,7 @@
 ## Unreleased
 
 Fixed: A task whose session already removed its worktree and branch moves to Finished at a restart or a Reopen, instead of coming back as a new, empty task.
-Fixed: A paused task whose branch holds no work of its own, with nothing uncommitted, now moves to Discarded by itself instead of staying in Paused.
+Fixed: A paused task whose branch holds no work of its own, with nothing uncommitted, now moves to Discarded by itself an hour after it closes, instead of staying in Paused.
 New: Attach images and files to a new task by pasting, dropping or picking them in the New task box; the session gets them with its brief.
 New: Mainframe has its own icon, in the Mac's Dock and in Windows' taskbar.
 New: A notification with your system's sound when a card needs you, and the number waiting on the app's icon (on Windows the taskbar button flashes; banners there come later).
