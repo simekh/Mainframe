@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { dropIndex, moved, shiftOf } from './railOrder';
 
 it('moved puts the item at its new place', () => {
@@ -7,13 +7,23 @@ it('moved puts the item at its new place', () => {
   expect(moved(['a', 'b', 'c'], 1, 1)).toEqual(['a', 'b', 'c']);
 });
 
-it("dropIndex counts the other rows whose middle is above the dragged row's middle", () => {
-  const mids = [16, 50, 84];
-  expect(dropIndex(mids, 0, 16)).toBe(0);
-  expect(dropIndex(mids, 0, 55)).toBe(1);
-  expect(dropIndex(mids, 0, 200)).toBe(2);
-  expect(dropIndex(mids, 2, 40)).toBe(1);
-  expect(dropIndex(mids, 2, -30)).toBe(0);
+describe('dropIndex', () => {
+  // A tall row over two short ones, 6 px apart.
+  const rows = [
+    { top: 0, bottom: 80 },
+    { top: 86, bottom: 116 },
+    { top: 122, bottom: 152 },
+  ];
+
+  it.each([
+    ['the tall row, hardly moved', 0, 10, 0],
+    ['the tall row, its bottom past the middle of the next', 0, 25, 1],
+    ['the tall row, as far down as the list goes', 0, 72, 2],
+    ['the last row, its top past the middle of the one before', 2, -25, 1],
+    ['the last row, as far up as the list goes', 2, -122, 0],
+  ])('%s lands where its leading edge has got to', (_, from, dy, want) => {
+    expect(dropIndex(rows, from, dy)).toBe(want);
+  });
 });
 
 it('shiftOf slides the rows between the dragged row and its slot', () => {

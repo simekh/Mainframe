@@ -633,3 +633,79 @@ test('a card Trello refuses keeps what was typed and says why', async () => {
   await expect.poll(() => fake.list('To do')).toEqual([22, 12, 15, 19]);
   await app.close();
 });
+
+const listed = (page: Page) => page.getByTestId('todo-item').evaluateAll((rows) => rows.map((row) => row.textContent!.match(/#(\d+)/)?.[1] ?? 'note'));
+
+/** Drags a row of the list by `dy`, and lets go unless `hold`. */
+async function dragRow(page: Page, row: Locator, dy: number, hold = false): Promise<void> {
+  const r = (await row.boundingBox())!;
+  const [x, y] = [r.x + 20, r.y + 14];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + dy, { steps: 8 });
+  if (!hold) await page.mouse.up();
+}
+
+test('a card dragged, and one moved with Alt+Up and Alt+Down, take that place in Trello', async () => {
+  const fake = await startFakeTrello([shop()]);
+  const { app, page } = await launch(fake);
+  await setUpTrello(page, app, fake, { list: 'To do' });
+  await page.getByTestId('todo-add-note').click();
+  await page.getByRole('textbox', { name: 'Title' }).fill('Mine');
+  await page.getByRole('radio', { name: 'Keep in Mainframe' }).check();
+  await page.getByTestId('note-save').click();
+  await expect.poll(() => listed(page)).toEqual(['12', '15', '19', 'note']);
+
+  // However far it is dragged, a card stays above the todos kept in Mainframe, and those don't drag.
+  await dragRow(page, cardRow(page, 12), 600);
+  await expect.poll(() => listed(page)).toEqual(['15', '19', '12', 'note']);
+  await expect.poll(() => fake.list('To do')).toEqual([15, 19, 12]);
+  // The drag's end is no click.
+  await expect(page.getByTestId('ticket-panel')).toHaveCount(0);
+  await dragRow(page, page.getByTestId('todo-item').last(), -300);
+  expect(await listed(page)).toEqual(['15', '19', '12', 'note']);
+
+  const open = cardRow(page, 12).locator('.todo-open');
+  await open.focus();
+  await page.keyboard.press('Alt+ArrowDown');
+  await page.keyboard.press('Alt+ArrowUp');
+  await expect.poll(() => listed(page)).toEqual(['15', '12', '19', 'note']);
+  await expect(open).toBeFocused();
+  await page.keyboard.press('Alt+ArrowUp');
+  await expect.poll(() => fake.list('To do')).toEqual([12, 15, 19]);
+  await expect(open).toBeFocused();
+
+  // A press that hardly moves is still a click.
+  await dragRow(page, cardRow(page, 15), 2);
+  await expect(page.getByTestId('ticket-panel')).toContainText('Export drops the last row');
+  await app.close();
+});
+
+test('a rank Trello refuses goes back and says why', async () => {
+  const fake = await startFakeTrello([shop()]);
+  const { app, page } = await launch(fake);
+  await setUpTrello(page, app, fake, { list: 'To do' });
+  const open = cardRow(page, 12).locator('.todo-open');
+  fake.refuseNext('PUT', 400, 'invalid value for pos');
+  await open.focus();
+  await page.keyboard.press('Alt+ArrowDown');
+  await expect(page.getByTestId('todo-toast')).toContainText("Couldn't move #12: Trello answered 400: invalid value for pos");
+  await expect.poll(() => listed(page)).toEqual(['12', '15', '19']);
+  await expect(open).toBeFocused();
+  await app.close();
+});
+
+test('a card dragged to the edge of a long list scrolls it', async () => {
+  const cards = Array.from({ length: 40 }, (_, i) => ({ number: i + 1, name: `Card ${i + 1}` }));
+  const fake = await startFakeTrello([shop(cards)]);
+  const { app, page } = await launch(fake);
+  await setUpTrello(page, app, fake, { list: 'To do' });
+  await expect(page.getByTestId('todo-item')).toHaveCount(40);
+  const first = cardRow(page, 1);
+  const list = (await page.locator('.todo-scroll').boundingBox())!;
+  await dragRow(page, first, list.y + list.height - 4 - (await first.boundingBox())!.y - 14, true);
+  await expect.poll(() => page.locator('.todo-scroll').evaluate((el) => el.scrollTop + el.clientHeight >= el.scrollHeight - 1), { timeout: 15_000 }).toBe(true);
+  await page.mouse.up();
+  await expect.poll(() => fake.list('To do').at(-1)).toBe(1);
+  await app.close();
+});

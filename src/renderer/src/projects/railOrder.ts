@@ -5,9 +5,13 @@ export function moved<T>(list: readonly T[], from: number, to: number): T[] {
   return copy;
 }
 
-/** Where the dragged row lands: past every other row whose middle is above the dragged row's middle, `center`. */
-export function dropIndex(mids: readonly number[], from: number, center: number): number {
-  return mids.filter((mid, i) => i !== from && mid < center).length;
+/**
+ * Where the row at `from` lands once dragged by `dy`: past each row whose middle its leading edge has passed. The edge
+ * rather than its own middle, which in rows of unlike heights may never get as far as the last row's.
+ */
+export function dropIndex(rows: readonly { top: number; bottom: number }[], from: number, dy: number): number {
+  const { top, bottom } = rows[from];
+  return rows.filter((row, i) => i !== from && (row.top + row.bottom) / 2 < (i < from ? top : bottom) + dy).length;
 }
 
 /** Which way another row slides while the row at `from` hovers over the slot at `to`: up (-1), down (1) or not at all. */

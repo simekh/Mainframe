@@ -91,6 +91,17 @@ export function finishedTasks(tasks: TaskView[], query: string): TaskView[] {
     .sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0));
 }
 
+/**
+ * What a card put at place `to` of the cards shown goes before in the whole list, some of which may be hidden: the one
+ * shown under it, or, under them all, whatever follows the one above it. Null is the list's end.
+ */
+export function rankBefore(all: string[], shown: string[], id: string, to: number): string | null {
+  const others = shown.filter((c) => c !== id);
+  if (to < others.length) return others[to];
+  const rest = all.filter((c) => c !== id);
+  return rest[rest.indexOf(others[others.length - 1]) + 1] ?? null;
+}
+
 /** Each locale's day-and-short-month format, made once: the Finished tab formats a date for every row. */
 const dayMonth = new Map<string | undefined, Intl.DateTimeFormat>();
 

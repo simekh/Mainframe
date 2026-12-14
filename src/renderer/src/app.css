@@ -244,7 +244,9 @@ html[data-platform='darwin'] .top-row {
 }
 
 /* A row being dragged lifts over the others, which give it room; the whole list shows the grip. */
-.rail-list[data-dragging='true'] {
+.rail-list[data-dragging='true'],
+.todo-list[data-dragging='true'],
+.todo-list[data-dragging='true'] .todo-open {
   cursor: grabbing;
 }
 
@@ -1352,6 +1354,12 @@ html[data-platform='darwin'] .setup-titlebar {
 /* Open and focused, it keeps its accent bar inside the focus ring. */
 .todo-item[data-open='true']:has(.todo-open:focus-visible) {
   box-shadow: inset 2px 0 0 var(--accent), 0 0 0 1px var(--border-focus);
+}
+
+.todo-item[data-dragging='true'] {
+  z-index: 1;
+  background: var(--bg-elevated);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
 }
 
 /* A card for the owner rather than for a session: greyed. */
@@ -4677,7 +4685,8 @@ kbd {
   }
 
   /* Only during a drag: as it ends, each row takes its new place in the list at once, with nothing to slide back. */
-  .rail-list[data-dragging='true'] .rail-item:not([data-dragging='true']) {
+  .rail-list[data-dragging='true'] .rail-item:not([data-dragging='true']),
+  .todo-list[data-dragging='true'] .todo-item:not([data-dragging='true']) {
     transition: transform 140ms var(--ease-out);
   }
 }

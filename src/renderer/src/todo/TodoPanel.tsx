@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, createUniqueId, For, Match, onCleanup, Show, Switch, untrack } from 'solid-js';
 import { httpUrl } from '../../../shared/httpUrl';
-import type { StartCheck, SyncModel } from '../../../shared/types';
+import type { CardEditResult, StartCheck, SyncModel } from '../../../shared/types';
 import { now } from '../board/ageClock';
 import { aheadOf } from '../board/StartCheckWarning';
 import { errorMessage } from '../bridgeError';
@@ -11,13 +11,14 @@ import PinIcon from '../panel/PinIcon';
 import ResizeEdge from '../panel/ResizeEdge';
 import { useProject } from '../projects/projectContext';
 import { connectTrello, disconnectTrello, trelloConnection, trelloSignedIn } from '../settings/trelloStore';
+import { createRowDrag } from '../rowDrag';
 import { reopenTask, startTask, startTodoItem, tasksOf } from '../tasksStore';
 import { plainText } from './markdown';
-import { dismissNotice, listedCards, noticeOf } from './cardEditStore';
+import { dismissNotice, listedCards, noticeOf, submitEdit } from './cardEditStore';
 import FinishedList from './FinishedList';
 import TicketPanel from './TicketPanel';
 import {
-  finishedTasks, reopenTaskId, sourcePlace, startsFromTicket, syncedLine, todoItems, visibleItems, type StartOptions, type TodoItem,
+  finishedTasks, rankBefore, reopenTaskId, sourcePlace, startsFromTicket, syncedLine, todoItems, visibleItems, type StartOptions, type TodoItem,
 } from './todoItems';
 import { loadHideMine, loadTodoTab, saveHideMine, saveTodoTab, TODO_WIDTH, type TodoTab } from './todoPrefs';
 import {
@@ -292,6 +293,38 @@ export default function TodoPanel(props: {
   const panelNotice = () => {
     const notice = noticeOf(project.dir);
     return notice?.failed && props.ticket === `card:${notice.cardId}` ? null : notice;
+  };
+  // The Trello cards rank by a drag, or Alt+Up and Alt+Down; the todos kept in Mainframe, under them, stay as they are.
+  const ranked = createMemo(() =>
+    props.state === 'open' && tab() === 'todo' && trello() && trelloSignedIn() ? shownItems().filter((i) => i.kind === 'card') : [],
+  );
+  const rank = async (key: string, to: number): Promise<CardEditResult | { kind: 'failed' } | null> => {
+    const shown = ranked();
+    const from = shown.findIndex((i) => i.key === key);
+    if (from < 0 || to < 0 || to >= shown.length || to === from) return null;
+    const { card } = shown[from];
+    const beforeId = rankBefore(listedCards(project.dir).map((c) => c.id), shown.map((i) => i.id), card!.id, to);
+    return submitEdit(project.dir, card!, { kind: 'rank', beforeId });
+  };
+  const rows = createRowDrag({
+    keys: () => ranked().map((i) => i.key),
+    onDrop: (key, to) => void rank(key, to),
+    ignore: '.card-act',
+    scroller: () => aside.querySelector<HTMLElement>('.todo-scroll')!,
+  });
+  const rankByKey = (e: KeyboardEvent & { currentTarget: HTMLElement }, key: string) => {
+    const step = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+    const at = ranked().findIndex((i) => i.key === key);
+    if (step === undefined || at < 0 || !e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    e.preventDefault();
+    // Each step is a write to Trello, so a held key makes one.
+    if (e.repeat) return;
+    const button = e.currentTarget;
+    // Moving its row drops the focus from it, there and, refused, back.
+    void rank(key, at + step).then((done) => {
+      if (done?.kind === 'failed' && document.activeElement === document.body) button.focus();
+    });
+    queueMicrotask(() => button.focus());
   };
   const toolsAsk = () => {
     const ask = view()?.ask;
@@ -667,9 +700,9 @@ export default function TodoPanel(props: {
                     </Show>
                   </button>
                 </Show>
-                <ul class="todo-list" aria-label="To do">
+                <ul class="todo-list" aria-label="To do" data-dragging={String(rows.dragging() !== null)}>
                   <For each={[...itemByKey().keys()]}>
-                    {(key) => {
+                    {(key, index) => {
                       // A row whose key leaves the list goes before this reads it again.
                       const item = () => itemByKey().get(key)!;
                       const reopenId = () => reopenTaskId(item().action);
@@ -685,6 +718,9 @@ export default function TodoPanel(props: {
                           data-key={key}
                           data-for-owner={String(item().forOwner)}
                           data-open={String(props.ticket === key)}
+                          data-dragging={String(rows.dragging() === key)}
+                          style={{ transform: rows.transform(key, index()) }}
+                          onPointerDown={(e) => rows.press(e, key)}
                         >
                           {/* Stretched over the row, so a click anywhere opens its ticket, and a second one closes it. */}
                           <button
@@ -692,6 +728,7 @@ export default function TodoPanel(props: {
                             aria-expanded={props.ticket === key}
                             onMouseDown={keepFocus}
                             onClick={() => (props.ticket === key ? props.onTicketChange(null) : openTicket(key))}
+                            onKeyDown={(e) => rankByKey(e, key)}
                           >
                             <Show when={item().number}>{(number) => <span class="card-number">{number()} </span>}</Show>
                             {item().title}

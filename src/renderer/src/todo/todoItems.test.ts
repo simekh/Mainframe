@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { TaskView, TodoCard, TodoNote, TodoSource, TodoView } from '../../../shared/types';
 import {
-  commentedLine, endedLine, finishedTasks, reopenTaskId, sourcePlace, startsFromTicket, syncedAgo, syncedLine, todoItems, visibleItems,
+  commentedLine, endedLine, finishedTasks, rankBefore, reopenTaskId, sourcePlace, startsFromTicket, syncedAgo, syncedLine, todoItems, visibleItems,
 } from './todoItems';
 
 const card = (id: string, extra: Partial<TodoCard> = {}): TodoCard => ({
@@ -272,6 +272,25 @@ describe('commentedLine', () => {
     [24 * 3_600_000, '11 Nov'],
   ])('%i ms after a comment was written it reads %s', (since, want) => {
     expect(commentedLine(at, at + since, 'en-GB')).toBe(want);
+  });
+});
+
+describe('rankBefore', () => {
+  // b is hidden.
+  const all = ['a', 'b', 'c', 'd'];
+  const shown = ['a', 'c', 'd'];
+
+  it.each([
+    ['d', 0, 'a'],
+    ['d', 1, 'c'],
+    ['a', 1, 'd'],
+    ['a', 2, null],
+  ])('%s at place %i of the rows shown goes before %s', (id, to, want) => {
+    expect(rankBefore(all, shown, id, to)).toBe(want);
+  });
+
+  it('a card put last of the rows shown goes right after the one above it, over the hidden cards under that', () => {
+    expect(rankBefore(['a', 'b', 'c', 'd'], ['a', 'b'], 'a', 1)).toBe('c');
   });
 });
 
