@@ -365,6 +365,8 @@ export interface TodoView {
   /** Whether tools are confirmed or a list picked, so "Set up again" has something to forget. */
   setUp: boolean;
   sourceKind: 'agent' | 'trello';
+  /** The Trello list the project reads; null for the agent source. */
+  trello: TrelloPick | null;
   /** How often the panel polls a Trello list; null for the agent source. */
   pollMs: number | null;
   /** A quiet line under the source (offline, Trello busy); the list stays. */

@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, uti
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
-import type { AgentName, SyncModel, TaskCardRef, TaskView, TodoCard, TodoListRef, TodoSource, TrelloPick } from '../../shared/types';
+import type { AgentName, CardEdit, CardEditResult, LiveCard, SyncModel, TaskCardRef, TaskView, TodoCard, TodoListRef, TodoSource, TrelloPick } from '../../shared/types';
 import type { AgentInUse, AgentSetting } from '../agents/agent';
 import { ADAPTERS } from '../agents/adapters';
 import { syncArgv, syncSettings } from '../agents/claudeSync';
@@ -65,6 +65,13 @@ interface Call {
   fail(message: string, stdout?: string): void;
 }
 
+/** A write the fake Trello was asked for: its name and arguments. Held until the test settles it. */
+interface Write {
+  asked: unknown[];
+  land(result?: CardEditResult): void;
+  fail(err: Error): void;
+}
+
 /** A call of the fake Trello reader: the test settles it when it wants the read to end. */
 interface Read {
   pick: TrelloPick;
@@ -76,6 +83,9 @@ const PICK: TrelloPick = {
   boardId: 'b1', boardName: 'Sprint', boardUrl: 'https://trello.com/b/b1', listId: 'l1', listName: 'To do',
   inProgressListId: null, mineLabelIds: [], urgentLabelIds: [],
 };
+/** A Trello card's id, as the tracker's own cards above never have. */
+const HEX = '65f000000000000000000012';
+const LIVE: LiveCard = { id: HEX, title: 'Card', description: '', labels: [], checklists: [], comments: [], attachments: [] };
 const TRELLO_SOURCE: TodoSource = { kind: 'Trello', board: 'Sprint', list: 'To do', url: 'https://trello.com/b/b1' };
 
 function setup(todoFile?: string, agent: AgentInUse = CLAUDE) {
@@ -114,7 +124,17 @@ function setup(todoFile?: string, agent: AgentInUse = CLAUDE) {
 
   const clock = { now: NOW };
   const reads: Read[] = [];
+  const writes: Write[] = [];
+  const write = (...asked: unknown[]) =>
+    new Promise<never>((resolve, reject) =>
+      writes.push({ asked, land: (result = { kind: 'saved', card: LIVE }) => resolve(result as never), fail: reject }),
+    );
   const trello: TodoServiceDeps['trello'] = {
+    card: (id) => write('card', id),
+    edit: (_pick, id, edit) => write('edit', id, edit),
+    create: (_pick, made) => write('create', made),
+    toProgress: (_pick, id) => write('toProgress', id),
+    toList: (_pick, id, position, o) => write('toList', id, position, o),
     read: (pick) =>
       new Promise((resolve, reject) => reads.push({ pick, resolve: (cards = CARDS) => resolve({ source: TRELLO_SOURCE, cards }), fail: reject })),
     pollMs: () => 60_000,
@@ -214,6 +234,7 @@ function setup(todoFile?: string, agent: AgentInUse = CLAUDE) {
     calls,
     last: () => calls[calls.length - 1],
     reads,
+    writes,
     lastRead: () => reads[reads.length - 1],
     starts,
     control,
@@ -274,6 +295,7 @@ it("a first sync runs with no tools allowed, then asks the owner to confirm the 
     ask: { kind: 'tools', connector: 'Tracker', tools: TOOLS },
     setUp: false,
     sourceKind: 'agent',
+    trello: null,
     pollMs: null,
     notice: null,
   });
@@ -327,6 +349,7 @@ it('confirming keeps the tools and syncs with exactly those allowed; the cards, 
     ask: null,
     setUp: true,
     sourceKind: 'agent',
+    trello: null,
     pollMs: null,
     notice: null,
   };
@@ -999,7 +1022,7 @@ it('a Todo file from a newer Mainframe: the panel says so, and nothing syncs or 
   const message = t.service.view().error!;
 
   expect(message).toContain('newer Mainframe');
-  expect(t.service.view()).toEqual({ source: null, syncedAt: null, cards: [], notes: [], syncing: false, longSync: false, error: message, ask: null, setUp: false, sourceKind: 'agent', pollMs: null, notice: null });
+  expect(t.service.view()).toEqual({ source: null, syncedAt: null, cards: [], notes: [], syncing: false, longSync: false, error: message, ask: null, setUp: false, sourceKind: 'agent', trello: null, pollMs: null, notice: null });
 
   await expect(t.service.sync()).rejects.toThrow(message);
   expect(() => t.service.saveNote({ title: 'A note', text: '' })).toThrow(message);
@@ -1700,8 +1723,114 @@ it('resetSource forgets the pick', async () => {
   t.service.resetSource();
 
   expect(t.todo().trello).toBeUndefined();
-  expect(t.service.view()).toMatchObject({ sourceKind: 'agent', pollMs: null, setUp: false, cards: CARDS });
+  expect(t.service.view()).toMatchObject({ sourceKind: 'agent', trello: null, pollMs: null, setUp: false, cards: CARDS });
   void t.service.sync();
   expect(t.calls).toHaveLength(1);
   expect(t.reads).toHaveLength(1);
+});
+
+/** A service whose project reads the Trello list `pick`, with that list read once. */
+async function onTrello(pick: TrelloPick = PICK, cards: TodoCard[] = [card(HEX)]) {
+  const t = setup();
+  const first = t.service.useTrello(pick);
+  t.lastRead().resolve(cards);
+  await first;
+  t.reads.length = t.changes.length = 0;
+  return t;
+}
+
+const tick = (itemId: string): CardEdit => ({ kind: 'tick', itemId, done: true });
+
+it('writes run one at a time, in the order asked, and one that fails does not stop the next', async () => {
+  const t = await onTrello();
+  const edits = [tick('a'), tick('b'), tick('c')].map((edit) => t.service.editCard(HEX, edit));
+  const settled = Promise.allSettled(edits);
+  await flush();
+  expect(t.writes.map((w) => w.asked)).toEqual([['edit', HEX, tick('a')]]);
+  t.writes[0].land();
+  await flush();
+  t.writes[1].fail(new TrelloError('http', 'Trello answered 400: no'));
+  await flush();
+  t.writes[2].land();
+  await flush();
+  while (t.reads.length > 0) {
+    t.reads.shift()!.resolve();
+    await flush();
+  }
+  expect((await settled).map((r) => r.status)).toEqual(['fulfilled', 'rejected', 'fulfilled']);
+  expect(t.writes).toHaveLength(3);
+});
+
+it('an edit answers once the list is read again, also when that read fails', async () => {
+  const t = await onTrello();
+  let answered = false;
+  const edit = t.service.editCard(HEX, { kind: 'archive', on: true }).then((r) => ((answered = true), r));
+  await flush();
+  t.writes[0].land({ kind: 'saved', card: null });
+  await flush();
+  expect([t.reads.length, answered]).toEqual([1, false]);
+  t.lastRead().resolve([]);
+  expect(await edit).toEqual({ kind: 'saved', card: null });
+  expect(t.changes.at(-1)).toMatchObject({ cards: [], syncing: false });
+
+  const second = t.service.addCard({ title: 'New', description: '', at: 'top' });
+  await flush();
+  t.writes[1].land();
+  await flush();
+  t.lastRead().fail(new TrelloError('offline', 'x'));
+  await expect(second).resolves.toBeUndefined();
+});
+
+it('an edit that lands while the list is being read has it read again: that read may be older', async () => {
+  const t = await onTrello();
+  void t.service.sync({ quiet: true });
+  const edit = t.service.editCard(HEX, tick('a'));
+  await flush();
+  t.writes[0].land();
+  await flush();
+  expect(t.reads).toHaveLength(1);
+  t.reads[0].resolve([card(HEX)]);
+  await flush();
+  expect(t.reads).toHaveLength(2);
+  t.reads[1].resolve([card(HEX, { title: 'Newer' })]);
+  await edit;
+  expect(t.service.view().cards[0].title).toBe('Newer');
+});
+
+it('a conflict changed nothing, so nothing is read again', async () => {
+  const t = await onTrello();
+  const edit = t.service.editCard(HEX, { kind: 'text', field: 'title', value: 'Mine', base: 'Old' });
+  await flush();
+  t.writes[0].land({ kind: 'conflict', current: 'Theirs' });
+  expect(await edit).toEqual({ kind: 'conflict', current: 'Theirs' });
+  expect(t.reads).toEqual([]);
+});
+
+it.each([
+  [new TrelloError('offline', 'x'), "Can't reach Trello"],
+  [new TrelloError('busy', 'x'), 'Trello is busy; try again in a moment'],
+  [new TrelloError('auth', 'x'), 'Reconnect Trello in Settings'],
+  [new TrelloError('notFound', 'x'), 'Gone from Trello, or not yours to change'],
+  [new TrelloError('http', 'Trello answered 400: no'), 'Trello answered 400: no'],
+])('a Trello call that fails with %s says why', async (err, reason) => {
+  const t = await onTrello();
+  const edit = expect(t.service.editCard(HEX, tick('a'))).rejects.toThrow(reason);
+  const opened = expect(t.service.openCard(HEX)).rejects.toThrow(reason);
+  await flush();
+  t.writes[0].fail(err);
+  t.writes[1].fail(err);
+  await Promise.all([edit, opened]);
+});
+
+it('a card is edited only in a project that reads Trello, by a Trello id, and not once the project is closing', async () => {
+  const agents = setup();
+  await synced(agents);
+  await expect(agents.service.editCard(HEX, tick('a'))).rejects.toThrow("This project doesn't read its list from Trello");
+  await expect(agents.service.addCard({ title: 'New', description: '', at: 'top' })).rejects.toThrow("This project doesn't read its list from Trello");
+  const t = await onTrello();
+  await expect(t.service.editCard('../boards/b1', tick('a'))).rejects.toThrow('No Trello card ../boards/b1');
+  await expect(t.service.openCard('c1')).rejects.toThrow('No Trello card c1');
+  t.service.close();
+  await expect(t.service.editCard(HEX, tick('a'))).rejects.toThrow('The project is closing');
+  expect([...agents.writes, ...t.writes]).toEqual([]);
 });

@@ -1,14 +1,18 @@
 import type {
   AgentChoice,
   AgentName,
+  CardEdit,
+  CardEditResult,
   CheckResult,
   ChangedFile,
   DiscardPreview,
   ClipboardPaste,
   DiffView,
   ImageEntry,
+  LiveCard,
   ManagerView,
   ModelChoices,
+  NewCard,
   OpencodeChoices,
   TaskAttachment,
   TerminalText,
@@ -80,6 +84,9 @@ export const IPC = {
   putBackTask: 'todo:put-back',
   useTrello: 'todo:use-trello',
   pollTodo: 'todo:poll',
+  openCard: 'todo:open-card',
+  editCard: 'todo:edit-card',
+  addCard: 'todo:add-card',
   getTrello: 'trello:get',
   trelloChanged: 'trello:changed',
   connectTrello: 'trello:connect',
@@ -222,6 +229,12 @@ export interface MainframeApi {
   useTrello(dir: string, pick: TrelloPick): Promise<void>;
   /** The panel's timed read: a quiet sync, which shows no syncing. */
   pollTodo(dir: string): Promise<void>;
+  /** A card of the project's Trello list as it is now. */
+  openCard(dir: string, cardId: string): Promise<LiveCard>;
+  /** Makes one change to a Trello card; resolves once the list shows it, or with the text Trello has now when a save would overwrite it. */
+  editCard(dir: string, cardId: string, edit: CardEdit): Promise<CardEditResult>;
+  /** Adds a card to the project's Trello list; resolves once the list shows it. */
+  addCard(dir: string, card: NewCard): Promise<void>;
   /** The Trello calls are the whole app's, like Settings: one sign-in for every project. */
   getTrello(): Promise<TrelloConnection>;
   /** Every change to the Trello sign-in, with the whole view. */

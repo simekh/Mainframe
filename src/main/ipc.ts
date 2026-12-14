@@ -14,7 +14,7 @@ import type { SessionHost } from './pty/sessionHost';
 import type { AgentSettingPatch, AgentsInUse } from './setup/agentsInUse';
 import type { SetupFlow } from './setup/setupFlow';
 import type { TaskService } from './tasks/taskService';
-import { TRELLO_PICK } from './todo/todoSchema';
+import { CARD_EDIT, NEW_CARD, TRELLO_PICK } from './todo/todoSchema';
 import type { TodoService } from './todo/todoService';
 import type { TrelloApi } from './todo/trello/trelloApi';
 import type { TrelloAuth } from './todo/trello/trelloAuth';
@@ -307,6 +307,17 @@ export function registerIpc(
     // Only a Trello list is polled: an agent's run costs the owner, so only their Sync starts one.
     const todo = todoOf(dir);
     if (todo.view().sourceKind === 'trello') await todo.sync({ quiet: true });
+  });
+  ipcMain.handle(IPC.openCard, (_e, dir: string, cardId: string) => todoOf(dir).openCard(cardId));
+  ipcMain.handle(IPC.editCard, (_e, dir: string, cardId: string, raw: unknown) => {
+    const edit = CARD_EDIT.safeParse(raw);
+    if (!edit.success) throw new Error("That change can't be made");
+    return todoOf(dir).editCard(cardId, edit.data);
+  });
+  ipcMain.handle(IPC.addCard, (_e, dir: string, raw: unknown) => {
+    const card = NEW_CARD.safeParse(raw);
+    if (!card.success) throw new Error("That card can't be added");
+    return todoOf(dir).addCard(card.data);
   });
 
   // Logged, never thrown: it must not escape the PTY's exit callback or replace a spawn error.

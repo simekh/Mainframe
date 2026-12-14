@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import type { AgentName, TaskView, TodoAsk, TodoCard, TodoItemRef, TodoNote, TodoNoteDraft, TodoSource, TodoView, TrelloPick } from '../../shared/types';
+import type { AgentName, CardEdit, CardEditResult, LiveCard, NewCard, TaskView, TodoAsk, TodoCard, TodoItemRef, TodoNote, TodoNoteDraft, TodoSource, TodoView, TrelloPick } from '../../shared/types';
 import { cardKey, sameCard } from '../../shared/cardKey';
 import { cheapestKnown, type AgentAdapter, type AgentInUse, type AgentSetting, type SyncAdapter, type SyncRunSpec } from '../agents/agent';
 import { projectKey } from '../tasks/naming';
@@ -17,6 +17,23 @@ const LIST_GONE = 'This list is gone or you no longer have access. Set up again 
 const OFFLINE = 'Offline; showing the last copy';
 const TRELLO_BUSY = 'Trello is busy; retrying';
 const RECONNECT = 'Reconnect Trello in Settings';
+const NOT_TRELLO = "This project doesn't read its list from Trello";
+
+/** Why a call on one card failed, as its ticket or its task's card says it. */
+function cardProblem(err: unknown): string {
+  const kind = err instanceof TrelloError ? err.kind : null;
+  if (kind === 'offline') return "Can't reach Trello";
+  if (kind === 'busy') return 'Trello is busy; try again in a moment';
+  if (kind === 'auth') return RECONNECT;
+  if (kind === 'notFound') return 'Gone from Trello, or not yours to change';
+  return err instanceof Error ? err.message : String(err);
+}
+
+/** A card's id as Trello's own calls take it; null for another tracker's, which must never reach them. */
+function trelloId(id: string): string | null {
+  const key = cardKey(id);
+  return /^[0-9a-f]{24}$/i.test(key) ? key : null;
+}
 
 /** A card's description, then each checklist with its ticked and unticked items: empty when it has neither. */
 const cardText = ({ description, checklists }: TodoCard): string =>
@@ -27,11 +44,16 @@ const cardText = ({ description, checklists }: TodoCard): string =>
     .filter(Boolean)
     .join('\n\n');
 
-/** Reads a picked Trello list directly, for every Trello project. */
-export interface TrelloReader {
+/** Reads and changes a picked Trello list directly, for every Trello project. The card calls are `trelloCards`'. */
+export interface TrelloAccess {
   read(pick: TrelloPick): Promise<{ source: TodoSource; cards: TodoCard[] }>;
   /** How often the panel polls the list now. */
   pollMs(): number;
+  card(cardId: string): Promise<LiveCard>;
+  edit(pick: TrelloPick, cardId: string, edit: CardEdit): Promise<CardEditResult>;
+  create(pick: TrelloPick, card: NewCard): Promise<void>;
+  toProgress(pick: TrelloPick, cardId: string): Promise<void>;
+  toList(pick: TrelloPick, cardId: string, position: number, o: { onlyFromProgress: boolean }): Promise<void>;
 }
 
 export interface TodoServiceDeps {
@@ -52,7 +74,7 @@ export interface TodoServiceDeps {
   warn?: (msg: string) => void;
   /** Calls `fn` after `ms`; the function it returns cancels that. */
   setTimer?: (fn: () => void, ms: number) => () => void;
-  trello: TrelloReader;
+  trello: TrelloAccess;
 }
 
 export type SyncOutcome = { cards: number } | { ask: TodoAsk['kind'] } | { error: string };
@@ -90,6 +112,8 @@ export class TodoService {
   private reading: { outcome: Promise<SyncOutcome>; shown: boolean } | null = null;
   /** Bumped when the source changes or the project closes: a Trello read begun before then is dropped. */
   private generation = 0;
+  /** Settles once every write to Trello asked for so far has: the next waits for it, so they land in the order made. */
+  private writes: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly deps: TodoServiceDeps) {
     this.newId = deps.newId ?? randomUUID;
@@ -118,6 +142,7 @@ export class TodoService {
       ask: this.ask,
       setUp: readTools !== undefined || pickedList !== undefined || trello !== undefined,
       sourceKind: trello ? 'trello' : 'agent',
+      trello: trello ?? null,
       pollMs: trello ? this.deps.trello.pollMs() : null,
       notice: this.notice,
     };
@@ -182,6 +207,60 @@ export class TodoService {
     this.save({ ...kept, ...next });
     this.ask = this.error = this.notice = null;
     this.changed();
+  }
+
+  /** A card of the Trello list as it is now, for its ticket. */
+  async openCard(cardId: string): Promise<LiveCard> {
+    this.pickToWrite();
+    return this.deps.trello.card(this.idToWrite(cardId)).catch((err: unknown) => {
+      throw new Error(cardProblem(err));
+    });
+  }
+
+  /** Makes one change to a card, and answers once the list has been read again; a conflict changes nothing. */
+  async editCard(cardId: string, edit: CardEdit): Promise<CardEditResult> {
+    const pick = this.pickToWrite();
+    const id = this.idToWrite(cardId);
+    const result = await this.write(() => this.deps.trello.edit(pick, id, edit));
+    if (result.kind === 'saved') await this.readAgain();
+    return result;
+  }
+
+  /** Adds a card to the Trello list, and answers once the list has been read again. */
+  async addCard(card: NewCard): Promise<void> {
+    const pick = this.pickToWrite();
+    await this.write(() => this.deps.trello.create(pick, card));
+    await this.readAgain();
+  }
+
+  private pickToWrite(): TrelloPick {
+    if (this.closed) throw new Error('The project is closing');
+    if (!this.record.trello) throw new Error(NOT_TRELLO);
+    return this.record.trello;
+  }
+
+  private idToWrite(cardId: string): string {
+    const id = trelloId(cardId);
+    if (!id) throw new Error(`No Trello card ${cardId}`);
+    return id;
+  }
+
+  /** Runs a write once those asked for before it have settled; one that fails says why in plain words. */
+  private write<T>(run: () => Promise<T>): Promise<T> {
+    const done = this.writes.then(run).catch((err: unknown) => {
+      throw new Error(cardProblem(err));
+    });
+    this.writes = done.catch(() => {});
+    return done;
+  }
+
+  /**
+   * Reads the list again after a change to it, once a run or read already under way has ended: that one may have read
+   * it before the change. Its outcome; a project that is closing, or whose file is a newer Mainframe's, gives an error.
+   */
+  private async readAgain(): Promise<SyncOutcome> {
+    await (this.running?.outcome ?? this.reading?.outcome);
+    return this.sync({ quiet: true }).catch((err: Error) => ({ error: err.message }));
   }
 
   saveNote(note: TodoNoteDraft): TodoNote {
@@ -275,16 +354,8 @@ export class TodoService {
 
     // An error leaves an ordinary task on the board, which the owner deals with: no sync, no move.
     if (!(await this.deps.tasks.putBackCard(taskId))) return;
-    let listed = false;
-    try {
-      // A run or read already under way read the list before the card moved.
-      const underWay = this.running?.outcome ?? this.reading?.outcome;
-      if (underWay) await underWay;
-      const outcome = await this.sync();
-      listed = 'cards' in outcome && this.record.cards.some((c) => sameCard(c.id, card.id));
-    } catch {
-      // Not listed: the project is closing, or the file is a newer Mainframe's.
-    }
+    const outcome = await this.readAgain();
+    const listed = 'cards' in outcome && this.record.cards.some((c) => sameCard(c.id, card.id));
     if (listed) this.deps.tasks.markPutBack(taskId);
     else this.returnIfPaused(taskId, PUT_BACK_FAILED);
   }

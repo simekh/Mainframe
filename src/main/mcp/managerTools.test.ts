@@ -72,7 +72,7 @@ function setup(
       },
     },
     {
-      view: () => ({ source: null, syncedAt: null, cards: [], notes: [], syncing: false, longSync: false, error: null, ask: overrides.ask ?? null, setUp: false, sourceKind: 'agent', pollMs: null, notice: null }),
+      view: () => ({ source: null, syncedAt: null, cards: [], notes: [], syncing: false, longSync: false, error: null, ask: overrides.ask ?? null, setUp: false, sourceKind: 'agent', trello: null, pollMs: null, notice: null }),
       sync: async () => (calls.push('sync'), overrides.sync ? overrides.sync() : { cards: 0 }),
       startItem: async (item, opts) => {
         calls.push('startItem');

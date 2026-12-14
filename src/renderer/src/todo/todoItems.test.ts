@@ -29,6 +29,7 @@ const view = (extra: Partial<TodoView> = {}): TodoView => ({
   ask: null,
   setUp: true,
   sourceKind: 'agent',
+  trello: null,
   pollMs: null,
   notice: null,
   ...extra,

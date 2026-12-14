@@ -17,7 +17,7 @@ import {
   type OpenDialogOptions,
 } from 'electron';
 import { IPC } from '../shared/ipc';
-import { AGENT_NAMES, TRELLO_PORTS, type AgentName, type ImageEntry, type ProgramCheck, type TrelloPick } from '../shared/types';
+import { AGENT_NAMES, TRELLO_PORTS, type AgentName, type ImageEntry, type ProgramCheck } from '../shared/types';
 import { clearPasteFolder } from './clipboard';
 import { loadConfig, type AppConfig } from './config';
 import { copyMenuItems, editMenuItems } from './contextMenu';
@@ -42,9 +42,10 @@ import type { AppSettings } from './setup/settings';
 import { SetupFlow } from './setup/setupFlow';
 import { FINISH_CHECK_MS, TaskService } from './tasks/taskService';
 import { TaskRecords } from './tasks/taskStore';
-import { TodoService } from './todo/todoService';
+import { TodoService, type TrelloAccess } from './todo/todoService';
 import { TrelloApi } from './todo/trello/trelloApi';
 import { TrelloAuth, type TokenCrypt } from './todo/trello/trelloAuth';
+import { cardToList, cardToProgress, createCard, editCard, readCard } from './todo/trello/trelloCards';
 import { readList } from './todo/trello/trelloSource';
 import { UPDATE_EXIT_CODE, UpdateService } from './updates/updateService';
 import { isDevToolsKey, isSettingsKey, zoomKey } from './windowKeys';
@@ -356,7 +357,15 @@ async function start(
     plainTextOnly,
   });
   const trelloApi = new TrelloApi({ tokens: trelloAuth, base: apiBase });
-  const trelloReader = { read: (pick: TrelloPick) => readList(trelloApi, pick), pollMs: () => trelloApi.pollMs() };
+  const trello: TrelloAccess = {
+    read: (pick) => readList(trelloApi, pick),
+    pollMs: () => trelloApi.pollMs(),
+    card: (id) => readCard(trelloApi, id),
+    edit: (pick, id, edit) => editCard(trelloApi, pick, id, edit),
+    create: (pick, card) => createCard(trelloApi, pick, card),
+    toProgress: (pick, id) => cardToProgress(trelloApi, pick, id),
+    toList: (pick, id, position, o) => cardToList(trelloApi, pick, id, position, o),
+  };
 
   async function makeProject(dir: string): Promise<Project> {
     // Only while it is the project open on its folder: a closed one's last exits change nothing on screen.
@@ -390,7 +399,7 @@ async function start(
       saveAgentSetting: (name, patch) => agents.saveAgentSetting(name, patch),
       tasks: service,
       onChange: (view) => send(IPC.todoChanged, { dir, view }),
-      trello: trelloReader,
+      trello,
     });
     // The manager's tools, on this project's tasks and to-do list. Each launch carries this run's port and token to it.
     const mcp = await startMcpServer((server) => registerManagerTools(server, service, todo, (id) => manager.noteToolCall(id)));
