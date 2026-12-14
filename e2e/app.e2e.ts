@@ -16,13 +16,15 @@ async function clickOpenProject(app: ElectronApplication, page: Page): Promise<v
   }
 }
 
-// On 2026-11-20 a test passing this ran on the owner's real data folder and rewrote their tasks.
-test('a test app that names no data folder still runs in a temp one, never the real one', async () => {
-  const { app, dataDir } = await launchApp({ MAINFRAME_DATA_DIR: undefined });
-  // Real paths: on the Mac the temp folder is behind a symlink, on Windows it may be a short 8.3 name.
-  expect(realpathSync.native(await app.evaluate(({ app }) => app.getPath('userData')))).toBe(realpathSync.native(dataDir));
-  await app.close();
-});
+// On 2026-11-20 a test passing undefined ran on the owner's real data folder and rewrote their tasks.
+for (const named of [undefined, '']) {
+  test(`a test app whose data folder is ${named === '' ? 'empty' : 'undefined'} still runs in a temp one, never the real one or the checkout`, async () => {
+    const { app, dataDir } = await launchApp({ MAINFRAME_DATA_DIR: named });
+    // Real paths: on the Mac the temp folder is behind a symlink, on Windows it may be a short 8.3 name.
+    expect(realpathSync.native(await app.evaluate(({ app }) => app.getPath('userData')))).toBe(realpathSync.native(dataDir));
+    await app.close();
+  });
+}
 
 test('the window follows its system: the Mac keeps its menu and the room for its window buttons; Windows and Linux have neither', async () => {
   const { app, page } = await launchApp();

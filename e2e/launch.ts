@@ -89,7 +89,8 @@ export async function launchApp(
   projects: string | string[] = os.tmpdir(),
   o: { firstStart?: boolean; settings?: AppSettings } = {},
 ): Promise<{ app: ElectronApplication; page: Page; dataDir: string }> {
-  const dataDir = env.MAINFRAME_DATA_DIR ?? removeAfterTest(mkdtempSync(join(os.tmpdir(), 'mainframe-e2e-')));
+  // `||`: an empty one would put the folder's files in the checkout.
+  const dataDir = env.MAINFRAME_DATA_DIR || removeAfterTest(mkdtempSync(join(os.tmpdir(), 'mainframe-e2e-')));
   if (!o.firstStart) {
     writeOpenProjects(dataDir, typeof projects === 'string' ? [projects] : projects);
     writeSettings(dataDir, o.settings ?? { welcomeSeen: true });
