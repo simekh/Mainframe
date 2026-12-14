@@ -282,14 +282,14 @@ export async function fetchBase(projectDir: string): Promise<void> {
 }
 
 /**
- * The remote-tracking branches their remote no longer has, as `git log --exclude` takes them: all of a remote's when it
- * can't be reached, since nothing then says they are still there. Only asks: the refs stay, as pruning is the user's to do.
+ * The remote-tracking branches their remote no longer has, as `git log --exclude` takes them; all of a remote's when it
+ * can't be reached. The refs stay: pruning is the user's to do.
  */
 async function goneRemoteBranches(projectDir: string): Promise<string[]> {
   const remotes = (await git(projectDir, ['remote'])).split('\n').filter(Boolean);
   const gone = remotes.map(async (remote) => {
     try {
-      // In English, whatever the user's language: one ` * [would prune] origin/x` line for each.
+      // LC_ALL: the line is translated otherwise.
       const out = await askRemote(projectDir, ['remote', 'prune', '--dry-run', remote], { LC_ALL: 'C' });
       return [...out.matchAll(/^ \* \[would prune\] (.+)$/gm)].map((match) => match[1]);
     } catch {
