@@ -406,12 +406,7 @@ export default function TerminalView(props: {
     // Claude Code's fullscreen mode keeps its own selection and copies with OSC 52. Allowed only
     // right after the owner clicked or typed here, so replayed output never re-copies.
     const gesture = trackRecentGesture(container);
-    const osc52 = handleOsc52Writes(term, {
-      allowed: gesture.isRecent,
-      write: (text) => {
-        navigator.clipboard.writeText(text).catch((err: unknown) => console.warn('[terminal] OSC 52 copy failed', err));
-      },
-    });
+    const osc52 = handleOsc52Writes(term, { allowed: gesture.isRecent, write: api.copyText });
 
     // A size or line height chosen in Settings: the terminal fits again to its new cells, which resizes its session.
     // One off screen fits once it is shown again, as its container may be laid out for no pane meanwhile.
