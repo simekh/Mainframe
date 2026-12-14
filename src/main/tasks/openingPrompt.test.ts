@@ -106,6 +106,12 @@ it("a card Mainframe read itself carries its text as the brief, then the owner's
   );
 });
 
+it('a card Mainframe moved itself is said to be in progress, rather than asked for', () => {
+  const prompt = openingPrompt({ ...t, description: '', card: { ...READ_CARD, inProgress: true }, cardText: CARD_TEXT });
+  expect(prompt).toContain('for later changes. Mainframe has moved the card to the in-progress list.\n\n' + CARD_TEXT);
+  expect(prompt).not.toContain('mark the card as in progress');
+});
+
 it("a card Mainframe read with no text says it has no description, and has no owner's words when there are none", () => {
   const prompt = openingPrompt({ ...t, description: ' ', card: READ_CARD, cardText: '' });
   expect(prompt).toContain('if it says how.\n\nThe card has no description.\n\n' + tail);

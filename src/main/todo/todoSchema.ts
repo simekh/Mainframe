@@ -81,6 +81,7 @@ export const TASK_CARD_REF = z.object({
   position: z.number(),
   urgent: z.boolean(),
   text: z.string().optional(),
+  inProgress: z.boolean().optional(),
 }) satisfies z.ZodType<TaskCardRef>;
 
 /** What a sync run answers with: which of the four it is decides which fields it fills. */

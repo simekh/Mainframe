@@ -25,6 +25,8 @@ export default function TaskCard(props: {
   const glyph = () => glyphOf(props.task, props.session);
   const label = () => stateLabel(props.task, props.session);
   const activity = () => cardActivity(props.task, props.session);
+  /** What went wrong, on a card whose activity line has something else to say. */
+  const besides = () => (activity().kind !== 'problem' && !props.task.puttingBack ? props.task.problem : null);
   const ask = () => cardAsk(props.task, props.session, props.lane);
   const project = useProject();
   const selected = () => props.task.id === tasksOf(project.dir).selectedId;
@@ -125,6 +127,13 @@ export default function TaskCard(props: {
       >
         {activity().text}
       </p>
+      <Show when={besides()}>
+        {(problem) => (
+          <p class="card-activity problem" data-testid="task-problem" title={problem()}>
+            {problem()}
+          </p>
+        )}
+      </Show>
       <Show when={ask()}>
         {(row) => (
           <div class="card-ask">

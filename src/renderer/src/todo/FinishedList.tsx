@@ -62,6 +62,7 @@ export default function FinishedList(props: { tasks: TaskView[] }) {
                     {task.title}
                   </span>
                   <span class="finished-meta">{endedLine(task)}</span>
+                  <Show when={task.problem}>{(problem) => <span class="finished-problem">{problem()}</span>}</Show>
                   <Show when={failed()?.id === task.id ? failed()!.message : null}>
                     {(message) => (
                       <span class="finished-error" role="alert">

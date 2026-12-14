@@ -10,7 +10,7 @@ const noQuestions = (i: Instructions) =>
   `When the work is done and reviewed as ${i.requires}, finish the branch without asking me, even where your workflow would ask how: ` +
   `merge it, unless ${i.integrates} work another way, such as a pull request.`;
 
-type PromptCard = Pick<TaskCardRef, 'sourceKind' | 'number' | 'url' | 'labels'>;
+type PromptCard = Pick<TaskCardRef, 'sourceKind' | 'number' | 'url' | 'labels' | 'inProgress'>;
 
 /** What the prompt says of a task that is a card on the owner's to-do list. */
 const cardLine = ({ sourceKind, labels, url }: PromptCard) =>
@@ -34,7 +34,9 @@ function readCardParts(card: PromptCard, i: Instructions): string[] {
     cardLine(card),
     `Here is the card as Mainframe read it from ${sourceKind} when the task started; it is your brief. ` +
       `If you have a ${sourceKind} connector, you may read the live card for later changes. ` +
-      `Then mark the card as in progress the way ${i.again} says, if it says how.`,
+      (card.inProgress
+        ? 'Mainframe has moved the card to the in-progress list.'
+        : `Then mark the card as in progress the way ${i.again} says, if it says how.`),
   ];
 }
 

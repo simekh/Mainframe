@@ -84,6 +84,8 @@ function setup(gitOverrides: Partial<GitQueries> = {}, platform: NodeJS.Platform
   /** What the session host holds as each session's last report. */
   const statuses = new Map<string, ProgramStatus>();
   const changes: TaskView[][] = [];
+  /** The tasks said to have moved to Discarded. */
+  const discarded: TaskView[] = [];
   const warnings: string[] = [];
   let counter = 0;
   const newId = () => `00000000-0000-4000-8000-${String(++counter).padStart(12, '0')}`;
@@ -107,6 +109,7 @@ function setup(gitOverrides: Partial<GitQueries> = {}, platform: NodeJS.Platform
       kill: (id) => killed.push(id),
       status: (id) => statuses.get(id) ?? null,
       onChange: (tasks) => changes.push(tasks),
+      onDiscarded: (task) => discarded.push(task),
       newId,
       now: () => clock.now,
       warn: (msg) => warnings.push(msg),
@@ -119,7 +122,7 @@ function setup(gitOverrides: Partial<GitQueries> = {}, platform: NodeJS.Platform
     writeFileSync(join(taskDir(taskId), SESSION_START_FILE), JSON.stringify({ session_id: claudeSessionId, source: 'startup' }));
 
   return {
-    root, projectDir, dataDir, stateFile, make, service: make(), env, clock, agents, killed, statuses, changes, warnings, readState, taskDir, sessionStarted,
+    root, projectDir, dataDir, stateFile, make, service: make(), env, clock, agents, killed, statuses, changes, discarded, warnings, readState, taskDir, sessionStarted,
   };
 }
 
@@ -2924,6 +2927,41 @@ describe('closeWhenTurnOver', () => {
     expect(() => other.closeWhenTurnOver(view.id)).toThrow(`Unknown task ${view.id}`);
     expect(t.killed).toEqual([]);
   });
+});
+
+it('a discard, and a round that discards, each say so once; a round that finishes a task does not', async () => {
+  const t = roundSetup();
+  const byHand = await pausedTask(t, { title: 'By hand' });
+  const byRound = await pausedTask(t, { title: 'By a round' });
+  const merged = await pausedTask(t, { title: 'Merged' });
+  await t.service.discard(byHand.id);
+  t.states.set(byRound.branch, { branch: 'no-commits' });
+  t.states.set(merged.branch, MERGED);
+  t.clock.now = 1000 + EMPTY_DISCARD_MS;
+  await t.service.checkRound();
+
+  expect(t.discarded.map((v) => [v.title, v.place])).toEqual([['By hand', 'discarded'], ['By a round', 'discarded']]);
+  expect(t.service.list().find((v) => v.id === merged.id)!.place).toBe('finished');
+});
+
+it("a problem noted on a task shows on its card, running or ended, until its next launch", async () => {
+  const t = roundSetup();
+  const { view, sid } = await runningTask(t);
+  t.service.noteProblem(view.id, 'Could not move it');
+  expect(t.changes.at(-1)![0].problem).toBe('Could not move it');
+  t.service.close(view.id);
+  t.service.onSessionExit(sid);
+  await t.service.reopen(view.id);
+  expect(t.service.list()[0].problem).toBeNull();
+
+  t.service.close(view.id);
+  t.service.onSessionExit(t.service.list()[0].session!.id);
+  await t.service.checkRound();
+  await t.service.discard(view.id);
+  t.service.noteProblem(view.id, 'Could not move it back');
+  expect(t.service.list()[0]).toMatchObject({ place: 'discarded', problem: 'Could not move it back' });
+  // One that is gone has no card to say it on.
+  expect(() => t.service.noteProblem('gone', 'x')).not.toThrow();
 });
 
 describe('discard', () => {

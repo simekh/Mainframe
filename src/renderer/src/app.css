@@ -1489,6 +1489,13 @@ html[data-platform='darwin'] .setup-titlebar {
   color: color-mix(in srgb, var(--warning) 70%, var(--fg-subtle));
 }
 
+/* Why the card didn't follow its task: the owner's to act on, as on a paused card. */
+.finished-problem {
+  color: var(--warning);
+  font-size: 12px;
+  line-height: 16px;
+}
+
 .finished-error {
   color: var(--error);
   font-size: 12px;

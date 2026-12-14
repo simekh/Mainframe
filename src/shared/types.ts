@@ -228,7 +228,7 @@ export interface TaskView {
   merged: boolean;
   /** A Put back is under way for it, from its session to the sync after it: Reopen, Put back and Discard wait for it. */
   puttingBack: boolean;
-  /** Why Put back, or a removal of its worktree, failed, kept in memory until a reopen or a move clears it; null for none. */
+  /** Why Put back, a move of its card, or a removal of its worktree, failed, kept in memory until a reopen or a move clears it; null for none. */
   problem: string | null;
   /** The to-do card the task was started from; null for a task that wasn't. */
   card: TaskCardRef | null;
@@ -465,4 +465,6 @@ export interface TaskCardRef {
   urgent: boolean;
   /** The card's text, when Mainframe read the card itself: no connector the session may have holds it. */
   text?: string;
+  /** Mainframe moved the card to the in-progress list as the task started. */
+  inProgress?: boolean;
 }

@@ -57,6 +57,8 @@ export interface TaskServiceDeps {
   /** What a running session last reported, as the session host keeps it. */
   status(sessionId: string): ProgramStatus | null;
   onChange(tasks: TaskView[]): void;
+  /** A task has moved to Discarded, by hand or by a round. */
+  onDiscarded?(task: TaskView): void;
   newId?: () => string;
   now?: () => number;
   warn?: (msg: string) => void;
@@ -471,6 +473,13 @@ export class TaskService {
     this.commit();
   }
 
+  /** Says on a task's card, wherever it is, what went wrong outside its session. A task that is gone has none. */
+  noteProblem(taskId: string, problem: string): void {
+    if (!this.mine().some((t) => t.id === taskId)) return;
+    this.problems.set(taskId, problem);
+    this.deps.onChange(this.list());
+  }
+
   /**
    * A session runs, or is on its way, for the task, or a round is removing its worktree, or the project is closing or
    * the app quitting: a reopen then leaves the task as recorded, to carry on when the project next opens.
@@ -536,6 +545,7 @@ export class TaskService {
     task.endedAt = this.now();
     this.problems.delete(task.id);
     this.commit();
+    if (place === 'discarded') this.deps.onDiscarded?.(this.view(task));
   }
 
   private async addWorktree(task: TaskRecord, create: boolean): Promise<void> {
