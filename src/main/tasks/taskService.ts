@@ -80,9 +80,9 @@ export interface SessionReport {
   state: ProgramState | null;
   /** The `msg` of that report; null when it had none. */
   msg: string | null;
-  /** A running task the last round found had nothing to lose: its card is in the board's Done lane. */
+  /** A running task the last round found had nothing to lose. */
   merged: boolean;
-  /** Whether a merged one's last message asks the owner something; null when its agent can't say, and while it isn't merged. */
+  /** As TaskView's. */
   asks: boolean | null;
   /** The card the task was started from; null for a task that has none. */
   card: Pick<TaskCardRef, 'number' | 'url'> | null;
@@ -141,7 +141,7 @@ export class TaskService {
   private readonly launching = new Set<string>();
   /** Tasks start has recorded but not yet given a session: off the board and the manager's list until then. */
   private readonly starting = new Set<string>();
-  /** Running tasks the last round found had nothing to lose, with whether the last message asks something (TaskView's `asks`). */
+  /** Running tasks the last round found had nothing to lose, each with TaskView's `asks`. */
   private readonly merged = new Map<string, boolean | null>();
   /** Why Put back, or a removal of the worktree, failed for a task, until a reopen or a move clears it. */
   private readonly problems = new Map<string, string>();

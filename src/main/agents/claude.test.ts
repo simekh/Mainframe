@@ -118,20 +118,19 @@ it('mcpConfigJson is the entry claude --mcp-config takes for an HTTP server', ()
 });
 
 it("a task's SessionStart hook runs node with no shell", () => {
-  for (const settings of [hookSettings('/d/t1', NODE), hookSettings('/d/t1', NODE, [])]) {
-    const parsed = JSON.parse(settings);
-    expect(Object.keys(parsed)).toEqual(['hooks']);
-    expect(Object.keys(parsed.hooks)).toEqual(['SessionStart', 'Stop']);
-    expect(parsed.hooks.SessionStart).toHaveLength(1);
-    expect(parsed.hooks.SessionStart[0].hooks).toEqual([
-      { type: 'command', command: NODE, args: ['-e', expect.any(String), join('/d/t1', 'session-start.json')], timeout: 10 },
-    ]);
-  }
+  const parsed = JSON.parse(hookSettings('/d/t1', NODE));
+  expect(Object.keys(parsed)).toEqual(['hooks']);
+  expect(parsed.hooks.SessionStart).toHaveLength(1);
+  expect(parsed.hooks.SessionStart[0].hooks).toEqual([
+    { type: 'command', command: NODE, args: ['-e', expect.any(String), join('/d/t1', 'session-start.json')], timeout: 10 },
+  ]);
 });
 
 it('adds the allow rules it is given as permissions.allow, beside the hook', () => {
   const settings = JSON.parse(hookSettings('/d/m', NODE, ['mcp__mainframe__*']));
   expect(settings.permissions).toEqual({ allow: ['mcp__mainframe__*'] });
+  // Nobody reads the manager's last message, so nothing saves it.
+  expect(Object.keys(settings.hooks)).toEqual(['SessionStart']);
 });
 
 it("the node path is the hook's command as it is, spaces and all", () => {

@@ -121,7 +121,7 @@ function needNode(nodeBin: string | null): string {
 
 /** The file the SessionStart hook writes, in each task's folder and in the manager's. */
 export const SESSION_START_FILE = 'session-start.json';
-/** The file the Stop hook writes beside it as each turn ends, before Claude Code reports `done`. */
+/** The file a task's Stop hook writes beside it as each turn ends, before Claude Code reports `done`. */
 export const STOP_FILE = 'stop.json';
 
 /**
@@ -133,22 +133,26 @@ const SAVE_STDIN =
   "process.stdin.on('data',(d)=>c.push(d)).on('end',()=>{fs.writeFileSync(t+'.tmp',Buffer.concat(c));fs.renameSync(t+'.tmp',t)})";
 
 /**
- * The settings file of a session whose folder is `dir`: its SessionStart and Stop hooks, and `allow` as permission rules.
- * A hook runs `nodeBin` with its arguments, no shell, so nothing is quoted and a path may hold any character.
+ * The settings file of a session whose folder is `dir`: its SessionStart hook, and a task's Stop hook or, for the manager,
+ * `managerAllow` as permission rules. A hook runs `nodeBin` with its arguments, no shell, so nothing is quoted and a path
+ * may hold any character.
  */
-export function hookSettings(dir: string, nodeBin: string, allow: string[] = []): string {
-  const saveTo = (file: string) => [{ hooks: [{ type: 'command', command: nodeBin, args: ['-e', SAVE_STDIN, join(dir, file)], timeout: 10 }] }];
+export function hookSettings(dir: string, nodeBin: string, managerAllow?: string[]): string {
+  const saveTo = (file: string) => {
+    const hook = { type: 'command', command: nodeBin, args: ['-e', SAVE_STDIN, join(dir, file)], timeout: 10 };
+    return [{ hooks: [hook] }];
+  };
   return JSON.stringify({
-    hooks: { SessionStart: saveTo(SESSION_START_FILE), Stop: saveTo(STOP_FILE) },
-    ...(allow.length > 0 && { permissions: { allow } }),
+    hooks: { SessionStart: saveTo(SESSION_START_FILE), ...(!managerAllow && { Stop: saveTo(STOP_FILE) }) },
+    ...(managerAllow && { permissions: { allow: managerAllow } }),
   });
 }
 
 /** Writes `hookSettings` into the session's folder, making the folder if it has gone; returns the file's path. */
-export function writeHookSettings(dir: string, nodeBin: string, allow: string[] = []): string {
+export function writeHookSettings(dir: string, nodeBin: string, managerAllow?: string[]): string {
   mkdirSync(dir, { recursive: true });
   const settingsPath = join(dir, 'settings.json');
-  writeFileSync(settingsPath, hookSettings(dir, nodeBin, allow));
+  writeFileSync(settingsPath, hookSettings(dir, nodeBin, managerAllow));
   return settingsPath;
 }
 
@@ -193,8 +197,8 @@ const CODE = /```[\s\S]*?(?:```|$)|`[^`\n]*`/g;
 const QUESTION = /[？؟]|\?(?=$|[\s\p{P}])/u;
 
 /**
- * Whether the message the Stop hook last saved in `dir` asks something, anywhere in it: a question is often followed by
- * its choices or a recommendation. Null without one: no turn has ended, or the user's settings turn hooks off.
+ * Whether the message the Stop hook last saved in `dir` asks something, anywhere in it. Null without one: no turn has
+ * ended, or the user's settings turn hooks off.
  */
 function lastMessageAsks(dir: string): boolean | null {
   let message: unknown;

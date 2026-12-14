@@ -40,15 +40,15 @@ function standingOf(task: HasSession, s: SessionState | undefined): Standing {
 }
 
 /**
- * A running task the round found merged, once its turn is over without a question in its last message that Mainframe
- * knows of. A permission prompt or an error still needs the owner; a Put back's session closes itself.
+ * A running task the round found merged, its turn over, that isn't known to ask something. A permission prompt or an
+ * error still needs the owner; a Put back's session closes itself.
  */
 function finishable(task: TaskView, s: SessionState | undefined): boolean {
   const standing = standingOf(task, s);
   return task.merged && task.asks !== true && !task.puttingBack && (standing === 'done' || standing === 'waiting');
 }
 
-/** The table's lane, but Done for a merged task whose last message asks nothing. One whose agent can't say stays in Needs you. */
+/** The table's lane, but Done for a merged task known to ask nothing: one that may ask stays in Needs you, with Finish. */
 export function laneOf(task: TaskView, s: SessionState | undefined): Lane {
   return finishable(task, s) && task.asks === false ? 'done' : ROWS[standingOf(task, s)].lane;
 }
