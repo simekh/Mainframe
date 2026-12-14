@@ -4,6 +4,10 @@
 
 New: Edit your Trello cards in the Todo panel: add, change, comment, move, rank by drag and archive them.
 New: Pick an in-progress list for a Trello project, and Mainframe moves a card there when its task starts, and back on Put back or Discard.
+Fixed: A merged task goes to Done only when its last message asks you nothing; one that asks stays in Needs you, and so does an OpenCode or Codex task, whose messages Mainframe can't read.
+Fixed: Discard now lists commits whose pushed branch has been deleted on the server, instead of saying nothing would be lost.
+Fixed: Starting Mainframe with an empty MAINFRAME_DATA_DIR now stops with a message, instead of writing its files into the current folder.
+Fixed: Text you copy in Claude Code's fullscreen mode reaches the clipboard even when Mainframe's window isn't in front.
 Fixed: A task whose session already removed its worktree and branch moves to Finished at a restart or a Reopen, instead of coming back as a new, empty task.
 Fixed: A paused task whose branch holds no work of its own, with nothing uncommitted, now moves to Discarded by itself an hour after it closes, instead of staying in Paused.
 New: Attach images and files to a new task by pasting, dropping or picking them in the New task box; the session gets them with its brief.

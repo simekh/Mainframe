@@ -7,7 +7,7 @@ import { FolderLeftError, gitQueries, type GitQueries } from '../git';
 import { makeRepo } from '../testing/makeRepo';
 import type { AgentName, ChangedFile, FileDiff, ModelChoices, ProgramState, ProgramStatus, TaskCardRef, TaskGitState, TaskView } from '../../shared/types';
 import { NODE } from '../testing/lookups';
-import { hookSettings, reopenArgv, SESSION_START_FILE, startArgv } from '../agents/claude';
+import { hookSettings, reopenArgv, SESSION_START_FILE, startArgv, TURN_FILE } from '../agents/claude';
 import { isOpencodeSessionId, OPENCODE_ENV } from '../agents/opencode';
 import { ADAPTERS } from '../agents/adapters';
 import { ASK_AGAIN_PROMPT, continuePrompt, putBackPrompt, RESUME_PROMPT } from './carryOn';
@@ -1287,6 +1287,7 @@ it('reports lists every task oldest first: a running one with its last state and
       state: 'blocked',
       msg: 'Run rm -rf build?',
       merged: false,
+      asks: null,
       card: null,
       agent: 'claude',
     },
@@ -1304,6 +1305,7 @@ it('reports lists every task oldest first: a running one with its last state and
       state: null,
       msg: null,
       merged: false,
+      asks: null,
       card: { number: '#128', url: 'https://tracker.example/c/128' },
       agent: 'claude',
     },
@@ -2821,6 +2823,25 @@ it('a turn that ends idle starts a round too', async () => {
   await vi.waitFor(() => expect(t.service.list()[0].merged).toBe(true));
 });
 
+it.each([
+  ['asks something', 'claude', 'Pushed. Should I deploy it now?', true],
+  ['asks nothing', 'claude', 'Pushed.', false],
+  ["is its agent's own to know", 'opencode', null, null],
+] as [string, AgentName, string | null, boolean | null][])('the merged mark says whether the last message asks: one that %s', async (_what, agent, message, asks) => {
+  const t = roundSetup();
+  const view = await t.service.start({ ...NEW_TASK, agent });
+  const sid = view.session!.id;
+  if (agent === 'claude') t.sessionStarted(view.id, t.readState()[0].claudeSessionId);
+  t.states.set(view.branch, MERGED);
+  say(t, sid, 'working');
+  expect(t.service.list()[0].asks).toBeNull();
+
+  if (message !== null) writeFileSync(join(t.taskDir(view.id), TURN_FILE), JSON.stringify({ last_assistant_message: message }));
+  say(t, sid, 'done');
+  await vi.waitFor(() => expect(t.service.list()[0]).toMatchObject({ merged: true, asks }));
+  expect(t.service.reports()[0]).toMatchObject({ merged: true, asks });
+});
+
 it('reports say whether a running task is marked merged', async () => {
   const t = roundSetup();
   const merged = await runningTask(t, 'Merged');
@@ -2965,10 +2986,13 @@ it("a problem noted on a task shows on its card, running or ended, until its nex
 });
 
 describe('discard', () => {
-  it('discardPreview lists the uncommitted files and the unsaved commits', async () => {
-    const t = roundSetup();
+  it('discardPreview lists the uncommitted files and the unsaved commits, those the remotes no longer have too', async () => {
+    const t = roundSetup({
+      taskGitState: async (_dir, _branch, _path, o) => ({
+        branch: 'unmerged', tip: 'tip', uncommitted: ['a.ts', 'b.ts'], elsewhere: false, unsaved: o?.askRemotes ? ['abc1234 wip'] : [],
+      }),
+    });
     const view = await pausedTask(t);
-    t.states.set(view.branch, { uncommitted: ['a.ts', 'b.ts'], unsaved: ['abc1234 wip'] });
 
     await expect(t.service.discardPreview(view.id)).resolves.toEqual({ uncommitted: ['a.ts', 'b.ts'], unsaved: ['abc1234 wip'] });
   });

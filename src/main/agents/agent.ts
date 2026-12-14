@@ -115,6 +115,8 @@ export interface AgentAdapter {
    * (OpenCode, Codex) took the brief, which the task's own `began` says.
    */
   began(taskDir: string, task: { began?: boolean }): boolean;
+  /** TaskView's `asks`, from the chat's last message; only an agent that hands that over has it (Claude Code). */
+  asks?(taskDir: string): boolean | null;
   /** Forgets the conversation recorded in the task's folder, as one the agent no longer has; nothing for an agent that records none. */
   forgetChat(taskDir: string): void;
   /**

@@ -3,6 +3,7 @@ import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
 import { cleanUp, launchApp } from './launch';
+import { IPC } from '../src/shared/ipc';
 import { card, cardIn, closeTask, git, repo, report, run, screen, sendLine, startTask } from './tasks';
 
 test.afterEach(cleanUp);
@@ -213,9 +214,9 @@ test('a closed task whose branch is merged leaves Paused for Finished, its workt
   await app.close();
 });
 
-test('a running task whose branch is merged moves to Done when its turn ends, and Finish there sends it to Finished', async () => {
+test('a running task whose branch is merged stays in Needs you while it asks something, then moves to Done, and Finish there sends it to Finished', async () => {
   const main = repo();
-  const { app, page } = await launchApp({}, main);
+  const { app, page, dataDir } = await launchApp({}, main);
   const doneLane = page.locator('[data-testid=lane][data-lane=done]');
   const id = await startTask(page, 'Fix login');
 
@@ -229,9 +230,22 @@ test('a running task whose branch is merged moves to Done when its turn ends, an
   commitFile(worktree, 'login.txt');
   git('-C', main, 'merge', '--no-ff', '-m', 'Merge fix login', 'worktree-fix-login');
   git('-C', main, 'push', 'origin', 'HEAD');
-  await sendLine(page, id, report('working'));
-  await sendLine(page, id, report('done'));
+  /** A turn that ends on `message`, which Claude Code's Stop hook saves before it reports done. */
+  const endTurnOn = async (message: string) => {
+    await sendLine(page, id, report('working'));
+    await expect(cardIn(page, 'working', id)).toHaveCount(1);
+    writeFileSync(join(dataDir, 'tasks', id, 'turn.json'), JSON.stringify({ last_assistant_message: message }));
+    await sendLine(page, id, report('done'));
+  };
 
+  await endTurnOn('Merged and pushed. Should I deploy it?');
+  // The round has run and found it merged: the card stays for its question, not because the round is yet to come.
+  const merged = () => page.evaluate(async (dir) => (await window.mainframe.listTasks(dir))[0].merged, main);
+  await expect.poll(merged, { timeout: 15_000 }).toBe(true);
+  await expect(cardIn(page, 'needs-you', id).getByTestId('answer')).toBeVisible();
+  await expect(doneLane).toHaveCount(0);
+
+  await endTurnOn('Deployed.');
   await expect(cardIn(page, 'done', id)).toHaveCount(1, { timeout: 15_000 });
   await expect(cardIn(page, 'done', id).getByTestId('task-ask')).toHaveText(/Merged/);
   await expect(page.locator('[data-testid=lane][data-lane=needs-you] [data-testid=task-card]')).toHaveCount(0);
@@ -275,6 +289,47 @@ test('Discard asks first, lists what would be lost, and removes the worktree and
   await expect(card(page, id)).toHaveCount(0);
   expect(branchList(main, 'worktree-fix-login')).toBe('');
   expect(existsSync(worktree)).toBe(false);
+  await app.close();
+});
+
+test('an answer to a Discard that was cancelled does not fill the dialog opened after it', async () => {
+  const main = repo();
+  const { app, page } = await launchApp({}, main);
+  const id = await startTask(page, 'Fix login');
+  await closeTask(page, id);
+  const paused = cardIn(page, 'paused', id);
+  // Each ask waits until the test answers it.
+  await app.evaluate(({ ipcMain }, channel) => {
+    const asks: Array<(preview: unknown) => void> = [];
+    ipcMain.removeHandler(channel);
+    ipcMain.handle(channel, () => new Promise((resolve) => asks.push(resolve)));
+    (globalThis as Record<string, unknown>).discardAsks = asks;
+  }, IPC.discardPreview);
+  const answer = (ask: number, uncommitted: string[]) =>
+    app.evaluate((_electron, a) => {
+      const asks = (globalThis as Record<string, unknown>).discardAsks as Array<(preview: unknown) => void>;
+      asks[a.ask]({ uncommitted: a.uncommitted, unsaved: [] });
+    }, { ask, uncommitted });
+  const dialog = page.getByTestId('discard-dialog');
+  const open = async () => {
+    await paused.getByTestId('card-more').click();
+    await page.getByTestId('discard').click();
+    await expect(dialog).toContainText('Checking what would be lost…');
+  };
+  await open();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toHaveCount(0);
+  await open();
+  await answer(1, ['draft.txt']);
+  await expect(dialog.getByTestId('discard-file')).toHaveText(['draft.txt']);
+
+  await answer(0, []);
+  // A third ask, answered after the first: once the page has it, it has had the first too.
+  const third = page.evaluate(([dir, task]) => window.mainframe.discardPreview(dir, task), [main, id] as const);
+  await expect.poll(() => app.evaluate(() => ((globalThis as Record<string, unknown>).discardAsks as unknown[]).length)).toBe(3);
+  await answer(2, []);
+  await third;
+  await expect(dialog.getByTestId('discard-file')).toHaveText(['draft.txt']);
   await app.close();
 });
 

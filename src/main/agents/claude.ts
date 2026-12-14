@@ -121,9 +121,14 @@ function needNode(nodeBin: string | null): string {
 
 /** The file the SessionStart hook writes, in each task's folder and in the manager's. */
 export const SESSION_START_FILE = 'session-start.json';
+/**
+ * The file a task's hooks write beside it: UserPromptSubmit as a turn starts, then Stop, with the last message, as it ends,
+ * before Claude Code reports `done`. A turn the user interrupts runs no Stop hook, so no older message stands for it.
+ */
+export const TURN_FILE = 'turn.json';
 
 /**
- * Node's code for the SessionStart hook, run as `node -e <code> <file>` (the file is `process.argv[1]`): it saves stdin
+ * Node's code for the hooks, run as `node -e <code> <file>` (the file is `process.argv[1]`): it saves stdin
  * to the file whole, through a temp file and a rename, so the reader never sees half of it.
  */
 const SAVE_STDIN =
@@ -131,24 +136,29 @@ const SAVE_STDIN =
   "process.stdin.on('data',(d)=>c.push(d)).on('end',()=>{fs.writeFileSync(t+'.tmp',Buffer.concat(c));fs.renameSync(t+'.tmp',t)})";
 
 /**
- * The settings file of a session whose folder is `dir`: its SessionStart hook, and `allow` as permission rules. The hook
- * runs `nodeBin` with its arguments, no shell, so nothing is quoted and a path may hold any character.
+ * The settings file of a session whose folder is `dir`: its SessionStart hook, and a task's two for TURN_FILE or, for the
+ * manager, `managerAllow` as permission rules. A hook runs `nodeBin` with its arguments, no shell, so nothing is quoted and a path
+ * may hold any character.
  */
-export function hookSettings(dir: string, nodeBin: string, allow: string[] = []): string {
-  const hook = { type: 'command', command: nodeBin, args: ['-e', SAVE_STDIN, join(dir, SESSION_START_FILE)], timeout: 10 };
+export function hookSettings(dir: string, nodeBin: string, managerAllow?: string[]): string {
+  const saveTo = (file: string) => {
+    const hook = { type: 'command', command: nodeBin, args: ['-e', SAVE_STDIN, join(dir, file)], timeout: 10 };
+    return [{ hooks: [hook] }];
+  };
   return JSON.stringify({
     hooks: {
-      SessionStart: [{ hooks: [hook] }],
+      SessionStart: saveTo(SESSION_START_FILE),
+      ...(!managerAllow && { UserPromptSubmit: saveTo(TURN_FILE), Stop: saveTo(TURN_FILE) }),
     },
-    ...(allow.length > 0 && { permissions: { allow } }),
+    ...(managerAllow && { permissions: { allow: managerAllow } }),
   });
 }
 
 /** Writes `hookSettings` into the session's folder, making the folder if it has gone; returns the file's path. */
-export function writeHookSettings(dir: string, nodeBin: string, allow: string[] = []): string {
+export function writeHookSettings(dir: string, nodeBin: string, managerAllow?: string[]): string {
   mkdirSync(dir, { recursive: true });
   const settingsPath = join(dir, 'settings.json');
-  writeFileSync(settingsPath, hookSettings(dir, nodeBin, allow));
+  writeFileSync(settingsPath, hookSettings(dir, nodeBin, managerAllow));
   return settingsPath;
 }
 
@@ -185,6 +195,24 @@ export function readRecordedStart(dir: string): ReturnType<typeof readSessionSta
  */
 export function readRecordedSession(dir: string): string | null {
   return readRecordedStart(dir)?.id ?? null;
+}
+
+/** What holds question marks that ask nothing: a fenced block, also one left open, a code span, and a link up to its last letter, digit or slash. */
+const NOT_PROSE = [/^[ \t]*(```|~~~)[\s\S]*?(?:^[ \t]*\1|(?![\s\S]))/gm, /(?<!`)(`+)(?!`)[^\n]*?(?<!`)\1(?!`)/g, /https?:\/\/\S*[\p{L}\p{N}/]/gu];
+
+/**
+ * Whether the last message in `dir`'s TURN_FILE asks something, anywhere in it. Null without one: no turn has ended, the
+ * last one was interrupted, or the user's settings turn hooks off.
+ */
+function lastMessageAsks(dir: string): boolean | null {
+  let message: unknown;
+  try {
+    message = JSON.parse(readFileSync(join(dir, TURN_FILE), 'utf8'))?.last_assistant_message;
+  } catch {
+    return null;
+  }
+  if (typeof message !== 'string') return null;
+  return /[?？؟]/.test(NOT_PROSE.reduce((text, part) => text.replace(part, ''), message));
 }
 
 /** The `--mcp-config` entry that has `claude` call Mainframe's MCP server, as `mainframe`. */
@@ -297,6 +325,7 @@ export const claudeAgent: AgentAdapter = {
   recordedSession: readRecordedSession,
   chatKept,
   began: (taskDir) => readRecordedSession(taskDir) !== null,
+  asks: lastMessageAsks,
   forgetChat: (taskDir) => rmSync(join(taskDir, SESSION_START_FILE), { force: true }),
   // Claude Code's own record says which chat it was in; manager.json's saved id is not needed.
   managerChat: readResumableSession,

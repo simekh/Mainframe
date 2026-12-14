@@ -40,13 +40,17 @@ function standingOf(task: HasSession, s: SessionState | undefined): Standing {
 }
 
 /**
- * The table's lane, but Done for a running task the round found merged once its turn is over: its card says Merged and
- * offers Finish. A question, a permission prompt or an error still needs the owner; a Put back's session closes itself.
+ * A running task the round found merged, its turn over, that isn't known to ask something. A permission prompt or an
+ * error still needs the owner; a Put back's session closes itself.
  */
-export function laneOf(task: TaskView, s: SessionState | undefined): Lane {
+function finishable(task: TaskView, s: SessionState | undefined): boolean {
   const standing = standingOf(task, s);
-  if (task.merged && !task.puttingBack && (standing === 'done' || standing === 'waiting')) return 'done';
-  return ROWS[standing].lane;
+  return task.merged && task.asks !== true && !task.puttingBack && (standing === 'done' || standing === 'waiting');
+}
+
+/** The table's lane, but Done for a merged task known to ask nothing: one that may ask stays in Needs you, with Finish. */
+export function laneOf(task: TaskView, s: SessionState | undefined): Lane {
+  return finishable(task, s) && task.asks === false ? 'done' : ROWS[standingOf(task, s)].lane;
 }
 
 export const glyphOf = (task: HasSession, s: SessionState | undefined): Glyph => ROWS[standingOf(task, s)].glyph;
@@ -75,12 +79,12 @@ export function cardActivity(
   return { text: task.branch, kind: 'branch' };
 }
 
-/** What a card offers on its last row: Answer, Finish on a Done card, or a Paused card's three. */
+/** What a card offers on its last row: Answer, Finish on a merged card that isn't known to ask, or a Paused card's three. */
 export type CardAct = 'answer' | 'finish' | 'paused';
 
 /**
  * The card's last row, its label and what it offers; none in Working, where the session is busy, nor on a Paused card
- * while a Put back runs. A Done card says Merged and offers Finish.
+ * while a Put back runs. A merged card says Merged and offers Finish, in Done or in Needs you, unless it asks something.
  */
 export function cardAsk(
   task: TaskView,
@@ -88,7 +92,7 @@ export function cardAsk(
   lane: Lane,
 ): { text: string; tone: Tone; act: CardAct } | null {
   if (lane === 'working' || (lane === 'paused' && task.puttingBack)) return null;
-  if (lane === 'done') return { text: 'Merged', tone: 'success', act: 'finish' };
+  if (finishable(task, s)) return { text: 'Merged', tone: 'success', act: 'finish' };
   return { ...stateLabel(task, s), act: lane === 'paused' ? 'paused' : 'answer' };
 }
 

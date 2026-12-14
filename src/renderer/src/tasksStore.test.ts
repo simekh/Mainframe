@@ -18,6 +18,7 @@ const view = (id: string, place: TaskView['place']): TaskView => ({
   place,
   endedAt: place === null ? null : 6,
   merged: false,
+  asks: null,
   puttingBack: false,
   problem: null,
   card: null,

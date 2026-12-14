@@ -3,6 +3,11 @@
 2026-11-17. A small change. It builds on [the finished-tasks design](2026-11-16-mainframe-finished-tasks-design.md) and
 changes one thing in it: where a running, merged task's card sits.
 
+**Changed 2026-12-14 (#52):** Mainframe now reads the agent's last message, which the first non-goal below ruled out. A
+merged task ended its turn on "Should I deploy it?", which the agent reports as `done`, and its card sat in Done. A
+merged card now goes to Done only when that message asks nothing. Claude Code hands it over in its Stop hook; OpenCode
+and Codex don't, so their merged cards stay in Needs you, with Merged and Finish. *(The owner's decision.)*
+
 ## Why
 
 Needs you fills up with cards that need nothing from the owner. Two things cause it:

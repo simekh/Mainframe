@@ -117,20 +117,17 @@ it('mcpConfigJson is the entry claude --mcp-config takes for an HTTP server', ()
 });
 
 it("a task's SessionStart hook runs node with no shell", () => {
-  for (const settings of [hookSettings('/d/t1', NODE), hookSettings('/d/t1', NODE, [])]) {
-    const parsed = JSON.parse(settings);
-    expect(Object.keys(parsed)).toEqual(['hooks']);
-    expect(parsed.hooks.SessionStart).toHaveLength(1);
-    expect(parsed.hooks.SessionStart[0].hooks).toEqual([
-      { type: 'command', command: NODE, args: ['-e', expect.any(String), join('/d/t1', 'session-start.json')], timeout: 10 },
-    ]);
-  }
+  const parsed = JSON.parse(hookSettings('/d/t1', NODE));
+  expect(Object.keys(parsed)).toEqual(['hooks']);
+  expect(parsed.hooks.SessionStart).toHaveLength(1);
+  expect(parsed.hooks.SessionStart[0].hooks).toEqual([
+    { type: 'command', command: NODE, args: ['-e', expect.any(String), join('/d/t1', 'session-start.json')], timeout: 10 },
+  ]);
 });
 
 it('adds the allow rules it is given as permissions.allow, beside the hook', () => {
   const settings = JSON.parse(hookSettings('/d/m', NODE, ['mcp__mainframe__*']));
   expect(settings.permissions).toEqual({ allow: ['mcp__mainframe__*'] });
-  expect(Object.keys(settings.hooks)).toEqual(['SessionStart']);
 });
 
 it("the node path is the hook's command as it is, spaces and all", () => {
@@ -149,6 +146,46 @@ it('the hook command saves its input silently, also in a folder whose path has a
   expect(execFileSync(hook.command, hook.args, { input: second }).toString()).toBe('');
   expect(readFileSync(join(dir, 'session-start.json'), 'utf8')).toBe(second);
   expect(readdirSync(dir)).toEqual(['session-start.json']);
+});
+
+describe('whether the last message asks the owner something', () => {
+  /** What it is after Claude Code ran the task's hooks for these events, in order, with these inputs. */
+  const asks = (...events: ['UserPromptSubmit' | 'Stop', string][]): boolean | null => {
+    const dir = mkdtempSync(join(tmpdir(), 'mainframe-asks-'));
+    const { hooks } = JSON.parse(hookSettings(dir, process.execPath));
+    for (const [event, input] of events) execFileSync(hooks[event][0].hooks[0].command, hooks[event][0].hooks[0].args, { input });
+    return claudeAgent.asks!(dir);
+  };
+  const stop = (message: string): ['Stop', string] => ['Stop', JSON.stringify({ hook_event_name: 'Stop', last_assistant_message: message })];
+
+  it.each([
+    ['ends on a question', 'Pushed.\n\nShould I deploy `main` to dev now?', true],
+    ['asks in bold, then goes on', "**In this release or the next?** I'd wait.\n\nThe steps are in the plan.", true],
+    ['asks, then lists the answers', 'Which one?\n\n1. Now\n2. Later', true],
+    ['asks in full-width', '続けますか？はい、と答えてください。', true],
+    ['asks nothing', 'Merged and pushed. Nothing is left to do.', false],
+    ['has question marks only in code and links', 'Use `a ? b : c`, see https://example.com/?page=2.\n\n```js\nok ? 1 : 2\n```', false],
+    ['has one only in a fence left open', 'Run this:\n\n```js\nok ? 1 : 2', false],
+    ['asks after naming a fence in its text', 'I kept the ``` fence in the README. Should I deploy?', true],
+    ['asks with an emoji right after', 'Should I deploy?🚀', true],
+    ['asks about a link', 'Is it live at https://example.com?', true],
+  ])('a message that %s', (_what, message, expected) => {
+    expect(asks(stop(message))).toBe(expected);
+  });
+
+  it('is not known once a new prompt is sent, until that turn ends: an interrupted one runs no Stop hook', () => {
+    const prompt: ['UserPromptSubmit', string] = ['UserPromptSubmit', '{"hook_event_name":"UserPromptSubmit","prompt":"And the docs?"}'];
+    expect(asks(stop('Merged and pushed.'), prompt)).toBeNull();
+    expect(asks(stop('Merged and pushed.'), prompt, stop('Which docs?'))).toBe(true);
+  });
+
+  it.each([
+    ['no turn has ended', []],
+    ['the hook was handed no message', [['Stop', '{"hook_event_name":"Stop"}']]],
+    ['the file is not JSON', [['Stop', '{']]],
+  ] as [string, ['Stop', string][]][])('is not known when %s', (_what, events) => {
+    expect(asks(...events)).toBeNull();
+  });
 });
 
 it.each([

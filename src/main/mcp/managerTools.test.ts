@@ -29,6 +29,7 @@ const REPORT: SessionReport = {
   state: 'working',
   msg: null,
   merged: false,
+  asks: null,
   card: { number: '#128', url: 'https://tracker.example/c/128' },
   agent: 'claude',
 };

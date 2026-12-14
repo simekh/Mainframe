@@ -45,6 +45,14 @@ function readCodexBin(env: NodeJS.ProcessEnv): string | undefined {
   return raw;
 }
 
+/** Absolute: the session hooks and `--settings` need it so. */
+function readDataDir(env: NodeJS.ProcessEnv, defaultDataDir: string): string {
+  const raw = env.MAINFRAME_DATA_DIR;
+  // `resolve('')` is the current directory, which may be one of the user's projects.
+  if (raw === '') throw new Error('MAINFRAME_DATA_DIR must name a folder, got an empty value');
+  return resolve(raw ?? defaultDataDir);
+}
+
 function readBatchMs(env: NodeJS.ProcessEnv, key: string, fallback: number): number {
   const raw = env[key];
   if (raw === undefined) return fallback;
@@ -54,7 +62,6 @@ function readBatchMs(env: NodeJS.ProcessEnv, key: string, fallback: number): num
   return Number(raw);
 }
 
-/** The data folder comes back absolute: the session hooks and `--settings` need it so. */
 export function loadConfig(env: NodeJS.ProcessEnv, defaultDataDir: string): AppConfig {
   const e2e = env.MAINFRAME_E2E === '1';
   // A test app on the user's own data folder would run their projects with the stand-ins and rewrite their tasks.
@@ -63,7 +70,7 @@ export function loadConfig(env: NodeJS.ProcessEnv, defaultDataDir: string): AppC
     claudeBin: readClaudeBin(env),
     opencodeBin: readOpencodeBin(env),
     codexBin: readCodexBin(env),
-    dataDir: resolve(env.MAINFRAME_DATA_DIR ?? defaultDataDir),
+    dataDir: readDataDir(env, defaultDataDir),
     inputBatchMs: readBatchMs(env, 'MAINFRAME_INPUT_BATCH_MS', 0),
     outputBatchMs: readBatchMs(env, 'MAINFRAME_OUTPUT_BATCH_MS', 8),
     logOsc: env.MAINFRAME_LOG_OSC === '1',
