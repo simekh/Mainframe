@@ -121,11 +121,14 @@ function needNode(nodeBin: string | null): string {
 
 /** The file the SessionStart hook writes, in each task's folder and in the manager's. */
 export const SESSION_START_FILE = 'session-start.json';
-/** The file a task's Stop hook writes beside it as each turn ends, before Claude Code reports `done`. */
-export const STOP_FILE = 'stop.json';
+/**
+ * The file a task's hooks write beside it: UserPromptSubmit as a turn starts, then Stop, with the last message, as it ends,
+ * before Claude Code reports `done`. A turn the user interrupts runs no Stop hook, so no older message stands for it.
+ */
+export const TURN_FILE = 'turn.json';
 
 /**
- * Node's code for both hooks, run as `node -e <code> <file>` (the file is `process.argv[1]`): it saves stdin
+ * Node's code for the hooks, run as `node -e <code> <file>` (the file is `process.argv[1]`): it saves stdin
  * to the file whole, through a temp file and a rename, so the reader never sees half of it.
  */
 const SAVE_STDIN =
@@ -133,8 +136,8 @@ const SAVE_STDIN =
   "process.stdin.on('data',(d)=>c.push(d)).on('end',()=>{fs.writeFileSync(t+'.tmp',Buffer.concat(c));fs.renameSync(t+'.tmp',t)})";
 
 /**
- * The settings file of a session whose folder is `dir`: its SessionStart hook, and a task's Stop hook or, for the manager,
- * `managerAllow` as permission rules. A hook runs `nodeBin` with its arguments, no shell, so nothing is quoted and a path
+ * The settings file of a session whose folder is `dir`: its SessionStart hook, and a task's two for TURN_FILE or, for the
+ * manager, `managerAllow` as permission rules. A hook runs `nodeBin` with its arguments, no shell, so nothing is quoted and a path
  * may hold any character.
  */
 export function hookSettings(dir: string, nodeBin: string, managerAllow?: string[]): string {
@@ -143,7 +146,10 @@ export function hookSettings(dir: string, nodeBin: string, managerAllow?: string
     return [{ hooks: [hook] }];
   };
   return JSON.stringify({
-    hooks: { SessionStart: saveTo(SESSION_START_FILE), ...(!managerAllow && { Stop: saveTo(STOP_FILE) }) },
+    hooks: {
+      SessionStart: saveTo(SESSION_START_FILE),
+      ...(!managerAllow && { UserPromptSubmit: saveTo(TURN_FILE), Stop: saveTo(TURN_FILE) }),
+    },
     ...(managerAllow && { permissions: { allow: managerAllow } }),
   });
 }
@@ -191,23 +197,22 @@ export function readRecordedSession(dir: string): string | null {
   return readRecordedStart(dir)?.id ?? null;
 }
 
-/** Code, whose question marks ask nothing: a fenced block, also one left open, or an inline span. */
-const CODE = /```[\s\S]*?(?:```|$)|`[^`\n]*`/g;
-/** A question mark that ends a question: not one inside a link, which a letter or digit follows. */
-const QUESTION = /[？؟]|\?(?=$|[\s\p{P}])/u;
+/** What holds question marks that ask nothing: a fenced block, also one left open, a code span, and a link up to its last letter, digit or slash. */
+const NOT_PROSE = [/^[ \t]*(```|~~~)[\s\S]*?(?:^[ \t]*\1|(?![\s\S]))/gm, /(?<!`)(`+)(?!`)[^\n]*?(?<!`)\1(?!`)/g, /https?:\/\/\S*[\p{L}\p{N}/]/gu];
 
 /**
- * Whether the message the Stop hook last saved in `dir` asks something, anywhere in it. Null without one: no turn has
- * ended, or the user's settings turn hooks off.
+ * Whether the last message in `dir`'s TURN_FILE asks something, anywhere in it. Null without one: no turn has ended, the
+ * last one was interrupted, or the user's settings turn hooks off.
  */
 function lastMessageAsks(dir: string): boolean | null {
   let message: unknown;
   try {
-    message = JSON.parse(readFileSync(join(dir, STOP_FILE), 'utf8'))?.last_assistant_message;
+    message = JSON.parse(readFileSync(join(dir, TURN_FILE), 'utf8'))?.last_assistant_message;
   } catch {
     return null;
   }
-  return typeof message === 'string' ? QUESTION.test(message.replace(CODE, '')) : null;
+  if (typeof message !== 'string') return null;
+  return /[?？؟]/.test(NOT_PROSE.reduce((text, part) => text.replace(part, ''), message));
 }
 
 /** The `--mcp-config` entry that has `claude` call Mainframe's MCP server, as `mainframe`. */

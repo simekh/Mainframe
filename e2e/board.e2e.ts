@@ -233,7 +233,7 @@ test('a running task whose branch is merged stays in Needs you while it asks som
   const endTurnOn = async (message: string) => {
     await sendLine(page, id, report('working'));
     await expect(cardIn(page, 'working', id)).toHaveCount(1);
-    writeFileSync(join(dataDir, 'tasks', id, 'stop.json'), JSON.stringify({ last_assistant_message: message }));
+    writeFileSync(join(dataDir, 'tasks', id, 'turn.json'), JSON.stringify({ last_assistant_message: message }));
     await sendLine(page, id, report('done'));
   };
 

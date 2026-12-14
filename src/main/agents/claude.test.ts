@@ -21,7 +21,6 @@ import {
   reopenArgv,
   SESSION_START_FILE,
   startArgv,
-  STOP_FILE,
 } from './claude';
 import { ADAPTERS } from './adapters';
 
@@ -150,12 +149,14 @@ it('the hook command saves its input silently, also in a folder whose path has a
 });
 
 describe('whether the last message asks the owner something', () => {
-  const asks = (stop: string | null): boolean | null => {
+  /** What it is after Claude Code ran the task's hooks for these events, in order, with these inputs. */
+  const asks = (...events: ['UserPromptSubmit' | 'Stop', string][]): boolean | null => {
     const dir = mkdtempSync(join(tmpdir(), 'mainframe-asks-'));
-    const hook = JSON.parse(hookSettings(dir, process.execPath)).hooks.Stop[0].hooks[0];
-    if (stop !== null) execFileSync(hook.command, hook.args, { input: stop });
+    const { hooks } = JSON.parse(hookSettings(dir, process.execPath));
+    for (const [event, input] of events) execFileSync(hooks[event][0].hooks[0].command, hooks[event][0].hooks[0].args, { input });
     return claudeAgent.asks!(dir);
   };
+  const stop = (message: string): ['Stop', string] => ['Stop', JSON.stringify({ hook_event_name: 'Stop', last_assistant_message: message })];
 
   it.each([
     ['ends on a question', 'Pushed.\n\nShould I deploy `main` to dev now?', true],
@@ -164,16 +165,26 @@ describe('whether the last message asks the owner something', () => {
     ['asks in full-width', '続けますか？はい、と答えてください。', true],
     ['asks nothing', 'Merged and pushed. Nothing is left to do.', false],
     ['has question marks only in code and links', 'Use `a ? b : c`, see https://example.com/?page=2.\n\n```js\nok ? 1 : 2\n```', false],
+    ['has one only in a fence left open', 'Run this:\n\n```js\nok ? 1 : 2', false],
+    ['asks after naming a fence in its text', 'I kept the ``` fence in the README. Should I deploy?', true],
+    ['asks with an emoji right after', 'Should I deploy?🚀', true],
+    ['asks about a link', 'Is it live at https://example.com?', true],
   ])('a message that %s', (_what, message, expected) => {
-    expect(asks(JSON.stringify({ hook_event_name: 'Stop', last_assistant_message: message }))).toBe(expected);
+    expect(asks(stop(message))).toBe(expected);
+  });
+
+  it('is not known once a new prompt is sent, until that turn ends: an interrupted one runs no Stop hook', () => {
+    const prompt: ['UserPromptSubmit', string] = ['UserPromptSubmit', '{"hook_event_name":"UserPromptSubmit","prompt":"And the docs?"}'];
+    expect(asks(stop('Merged and pushed.'), prompt)).toBeNull();
+    expect(asks(stop('Merged and pushed.'), prompt, stop('Which docs?'))).toBe(true);
   });
 
   it.each([
-    ['no turn has ended', null],
-    ['the hook was handed no message', '{"hook_event_name":"Stop"}'],
-    ['the file is not JSON', '{'],
-  ])('is not known when %s', (_what, stop) => {
-    expect(asks(stop)).toBeNull();
+    ['no turn has ended', []],
+    ['the hook was handed no message', [['Stop', '{"hook_event_name":"Stop"}']]],
+    ['the file is not JSON', [['Stop', '{']]],
+  ] as [string, ['Stop', string][]][])('is not known when %s', (_what, events) => {
+    expect(asks(...events)).toBeNull();
   });
 });
 
