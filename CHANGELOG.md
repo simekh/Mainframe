@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+Fixed: A merged task that asks you something in its last message stays in Needs you, instead of moving to Done where the question was easy to miss.
 Fixed: Text you copy in Claude Code's fullscreen mode reaches the clipboard even when Mainframe's window isn't in front.
 Fixed: A task whose session already removed its worktree and branch moves to Finished at a restart or a Reopen, instead of coming back as a new, empty task.
 Fixed: A paused task whose branch holds no work of its own, with nothing uncommitted, now moves to Discarded by itself an hour after it closes, instead of staying in Paused.

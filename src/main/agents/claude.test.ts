@@ -21,6 +21,7 @@ import {
   reopenArgv,
   SESSION_START_FILE,
   startArgv,
+  STOP_FILE,
 } from './claude';
 import { ADAPTERS } from './adapters';
 
@@ -120,6 +121,7 @@ it("a task's SessionStart hook runs node with no shell", () => {
   for (const settings of [hookSettings('/d/t1', NODE), hookSettings('/d/t1', NODE, [])]) {
     const parsed = JSON.parse(settings);
     expect(Object.keys(parsed)).toEqual(['hooks']);
+    expect(Object.keys(parsed.hooks)).toEqual(['SessionStart', 'Stop']);
     expect(parsed.hooks.SessionStart).toHaveLength(1);
     expect(parsed.hooks.SessionStart[0].hooks).toEqual([
       { type: 'command', command: NODE, args: ['-e', expect.any(String), join('/d/t1', 'session-start.json')], timeout: 10 },
@@ -130,7 +132,6 @@ it("a task's SessionStart hook runs node with no shell", () => {
 it('adds the allow rules it is given as permissions.allow, beside the hook', () => {
   const settings = JSON.parse(hookSettings('/d/m', NODE, ['mcp__mainframe__*']));
   expect(settings.permissions).toEqual({ allow: ['mcp__mainframe__*'] });
-  expect(Object.keys(settings.hooks)).toEqual(['SessionStart']);
 });
 
 it("the node path is the hook's command as it is, spaces and all", () => {
@@ -149,6 +150,34 @@ it('the hook command saves its input silently, also in a folder whose path has a
   expect(execFileSync(hook.command, hook.args, { input: second }).toString()).toBe('');
   expect(readFileSync(join(dir, 'session-start.json'), 'utf8')).toBe(second);
   expect(readdirSync(dir)).toEqual(['session-start.json']);
+});
+
+describe('whether the last message asks the owner something', () => {
+  const asks = (stop: string | null): boolean | null => {
+    const dir = mkdtempSync(join(tmpdir(), 'mainframe-asks-'));
+    const hook = JSON.parse(hookSettings(dir, process.execPath)).hooks.Stop[0].hooks[0];
+    if (stop !== null) execFileSync(hook.command, hook.args, { input: stop });
+    return claudeAgent.asks!(dir);
+  };
+
+  it.each([
+    ['ends on a question', 'Pushed.\n\nShould I deploy `main` to dev now?', true],
+    ['asks in bold, then goes on', "**In this release or the next?** I'd wait.\n\nThe steps are in the plan.", true],
+    ['asks, then lists the answers', 'Which one?\n\n1. Now\n2. Later', true],
+    ['asks in full-width', '続けますか？はい、と答えてください。', true],
+    ['asks nothing', 'Merged and pushed. Nothing is left to do.', false],
+    ['has question marks only in code and links', 'Use `a ? b : c`, see https://example.com/?page=2.\n\n```js\nok ? 1 : 2\n```', false],
+  ])('a message that %s', (_what, message, expected) => {
+    expect(asks(JSON.stringify({ hook_event_name: 'Stop', last_assistant_message: message }))).toBe(expected);
+  });
+
+  it.each([
+    ['no turn has ended', null],
+    ['the hook was handed no message', '{"hook_event_name":"Stop"}'],
+    ['the file is not JSON', '{'],
+  ])('is not known when %s', (_what, stop) => {
+    expect(asks(stop)).toBeNull();
+  });
 });
 
 it.each([

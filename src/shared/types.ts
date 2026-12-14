@@ -226,6 +226,8 @@ export interface TaskView {
   endedAt: number | null;
   /** A running task the last round found had nothing to lose. */
   merged: boolean;
+  /** Whether a merged task's last message asks the owner something; null when its agent can't say, and while it isn't merged. */
+  asks: boolean | null;
   /** A Put back is under way for it, from its session to the sync after it: Reopen, Put back and Discard wait for it. */
   puttingBack: boolean;
   /** Why Put back, or a removal of its worktree, failed, kept in memory until a reopen or a move clears it; null for none. */

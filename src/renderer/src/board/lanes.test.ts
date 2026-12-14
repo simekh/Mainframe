@@ -15,6 +15,7 @@ const task = (over: Partial<TaskView> = {}): TaskView => ({
   place: null,
   endedAt: null,
   merged: false,
+  asks: null,
   puttingBack: false,
   problem: null,
   card: null,
@@ -148,8 +149,12 @@ describe('cardAsk', () => {
     expect(cardAsk(task({ merged: true }), state('blocked'), 'needs-you')).toEqual({ text: 'Needs input', tone: 'warn', act: 'answer' });
   });
 
-  it('a Done card says Merged and offers Finish', () => {
-    expect(cardAsk(task({ merged: true }), state('done'), 'done')).toEqual({ text: 'Merged', tone: 'success', act: 'finish' });
+  it.each([
+    ['a Done card', false, 'done', { text: 'Merged', tone: 'success', act: 'finish' }],
+    ["a merged card whose agent can't say whether it asks", null, 'needs-you', { text: 'Merged', tone: 'success', act: 'finish' }],
+    ['a merged card that asks', true, 'needs-you', { text: 'Finished its turn', tone: 'strong', act: 'answer' }],
+  ] as const)('%s offers what its last message leaves to do', (_what, asks, lane, ask) => {
+    expect(cardAsk(task({ merged: true, asks }), state('done'), lane)).toEqual(ask);
   });
 
   it('a Working card offers nothing, merged or not', () => {
@@ -181,11 +186,19 @@ describe('cardAge', () => {
 });
 
 describe('the Done lane', () => {
-  const merged = task({ merged: true });
+  const merged = task({ merged: true, asks: false });
 
   it('holds a merged running task whose turn is over', () => {
     expect(laneOf(merged, state('done'))).toBe('done');
     expect(laneOf(merged, state('idle'))).toBe('done');
+  });
+
+  it.each([
+    ['asks', true],
+    ["may ask, as its agent can't say", null],
+  ])('leaves a merged task whose last message %s in Needs you', (_what, asks) => {
+    expect(laneOf(task({ merged: true, asks }), state('done'))).toBe('needs-you');
+    expect(laneOf(task({ merged: true, asks }), state('idle'))).toBe('needs-you');
   });
 
   it('gives a merged task back when it works again, asks, stops, starts, or is being put back', () => {
@@ -194,12 +207,12 @@ describe('the Done lane', () => {
     expect(laneOf(merged, state('blocked', { kind: 'question' }))).toBe('needs-you');
     expect(laneOf(merged, state('blocked', { kind: 'permission' }))).toBe('needs-you');
     expect(laneOf(merged, state('error'))).toBe('needs-you');
-    expect(laneOf(task({ merged: true, puttingBack: true }), state('done'))).toBe('needs-you');
+    expect(laneOf(task({ merged: true, asks: false, puttingBack: true }), state('done'))).toBe('needs-you');
   });
 
   it('laneOrder puts Done cards in done, oldest first, and out of needs-you', () => {
     const open = (id: string, createdAt: number, isMerged: boolean) =>
-      task({ id, createdAt, merged: isMerged, session: { id: `s-${id}`, startedWithPrompt: true } });
+      task({ id, createdAt, merged: isMerged, asks: isMerged ? false : null, session: { id: `s-${id}`, startedWithPrompt: true } });
     const tasks = [open('newer', 2, true), open('unmerged', 3, false), open('older', 1, true)];
     const sessions = { 's-newer': state('done'), 's-unmerged': state('done'), 's-older': state('done') };
     const order = laneOrder(tasks, sessions);

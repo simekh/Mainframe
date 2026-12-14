@@ -213,9 +213,9 @@ test('a closed task whose branch is merged leaves Paused for Finished, its workt
   await app.close();
 });
 
-test('a running task whose branch is merged moves to Done when its turn ends, and Finish there sends it to Finished', async () => {
+test('a running task whose branch is merged stays in Needs you while it asks something, then moves to Done, and Finish there sends it to Finished', async () => {
   const main = repo();
-  const { app, page } = await launchApp({}, main);
+  const { app, page, dataDir } = await launchApp({}, main);
   const doneLane = page.locator('[data-testid=lane][data-lane=done]');
   const id = await startTask(page, 'Fix login');
 
@@ -229,9 +229,22 @@ test('a running task whose branch is merged moves to Done when its turn ends, an
   commitFile(worktree, 'login.txt');
   git('-C', main, 'merge', '--no-ff', '-m', 'Merge fix login', 'worktree-fix-login');
   git('-C', main, 'push', 'origin', 'HEAD');
-  await sendLine(page, id, report('working'));
-  await sendLine(page, id, report('done'));
+  /** A turn that ends on `message`, which Claude Code's Stop hook saves before it reports done. */
+  const endTurnOn = async (message: string) => {
+    await sendLine(page, id, report('working'));
+    await expect(cardIn(page, 'working', id)).toHaveCount(1);
+    writeFileSync(join(dataDir, 'tasks', id, 'stop.json'), JSON.stringify({ last_assistant_message: message }));
+    await sendLine(page, id, report('done'));
+  };
 
+  await endTurnOn('Merged and pushed. Should I deploy it?');
+  // The round has run and found it merged: the card stays for its question, not because the round is yet to come.
+  const merged = () => page.evaluate(async (dir) => (await window.mainframe.listTasks(dir))[0].merged, main);
+  await expect.poll(merged, { timeout: 15_000 }).toBe(true);
+  await expect(cardIn(page, 'needs-you', id).getByTestId('answer')).toBeVisible();
+  await expect(doneLane).toHaveCount(0);
+
+  await endTurnOn('Deployed.');
   await expect(cardIn(page, 'done', id)).toHaveCount(1, { timeout: 15_000 });
   await expect(cardIn(page, 'done', id).getByTestId('task-ask')).toHaveText(/Merged/);
   await expect(page.locator('[data-testid=lane][data-lane=needs-you] [data-testid=task-card]')).toHaveCount(0);

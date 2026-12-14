@@ -82,6 +82,8 @@ export interface SessionReport {
   msg: string | null;
   /** A running task the last round found had nothing to lose: its card is in the board's Done lane. */
   merged: boolean;
+  /** Whether a merged one's last message asks the owner something; null when its agent can't say, and while it isn't merged. */
+  asks: boolean | null;
   /** The card the task was started from; null for a task that has none. */
   card: Pick<TaskCardRef, 'number' | 'url'> | null;
   /** What kind of id `claudeSessionId` is. */
@@ -139,8 +141,8 @@ export class TaskService {
   private readonly launching = new Set<string>();
   /** Tasks start has recorded but not yet given a session: off the board and the manager's list until then. */
   private readonly starting = new Set<string>();
-  /** Running tasks the last round found had nothing to lose. */
-  private readonly merged = new Set<string>();
+  /** Running tasks the last round found had nothing to lose, with whether the last message asks something (TaskView's `asks`). */
+  private readonly merged = new Map<string, boolean | null>();
   /** Why Put back, or a removal of the worktree, failed for a task, until a reopen or a move clears it. */
   private readonly problems = new Map<string, string>();
   /** Tasks whose worktree and branch a round is removing: a reopen meanwhile would start a session in what goes. */
@@ -187,6 +189,7 @@ export class TaskService {
         state: status?.state ?? null,
         msg: status?.msg ?? null,
         merged: this.merged.has(task.id),
+        asks: this.merged.get(task.id) ?? null,
         card: task.card ? { number: task.card.number, url: task.card.url } : null,
         agent: agentOf(task),
       };
@@ -841,7 +844,7 @@ export class TaskService {
       // A session that went back to work while git was read may be adding to the branch: the next turn's end proves it.
       const mark = passed && !inTurn(this.deps.status(running.id)?.state ?? null);
       if (mark === this.merged.has(task.id)) return;
-      if (mark) this.merged.add(task.id);
+      if (mark) this.merged.set(task.id, ADAPTERS[agentOf(task)].asks?.(this.taskDir(task.id)) ?? null);
       else this.merged.delete(task.id);
       this.deps.onChange(this.list());
       return;
@@ -1143,6 +1146,7 @@ export class TaskService {
       place: task.place ?? null,
       endedAt: task.endedAt ?? null,
       merged: this.merged.has(task.id),
+      asks: this.merged.get(task.id) ?? null,
       puttingBack: this.puttingBack.has(task.id),
       problem: this.problems.get(task.id) ?? null,
       card: task.card ?? null,

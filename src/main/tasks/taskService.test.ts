@@ -7,7 +7,7 @@ import { FolderLeftError, gitQueries, type GitQueries } from '../git';
 import { makeRepo } from '../testing/makeRepo';
 import type { AgentName, ChangedFile, FileDiff, ModelChoices, ProgramState, ProgramStatus, TaskCardRef, TaskGitState, TaskView } from '../../shared/types';
 import { NODE } from '../testing/lookups';
-import { hookSettings, reopenArgv, SESSION_START_FILE, startArgv } from '../agents/claude';
+import { hookSettings, reopenArgv, SESSION_START_FILE, startArgv, STOP_FILE } from '../agents/claude';
 import { isOpencodeSessionId, OPENCODE_ENV } from '../agents/opencode';
 import { ADAPTERS } from '../agents/adapters';
 import { ASK_AGAIN_PROMPT, continuePrompt, putBackPrompt, RESUME_PROMPT } from './carryOn';
@@ -1284,6 +1284,7 @@ it('reports lists every task oldest first: a running one with its last state and
       state: 'blocked',
       msg: 'Run rm -rf build?',
       merged: false,
+      asks: null,
       card: null,
       agent: 'claude',
     },
@@ -1301,6 +1302,7 @@ it('reports lists every task oldest first: a running one with its last state and
       state: null,
       msg: null,
       merged: false,
+      asks: null,
       card: { number: '#128', url: 'https://tracker.example/c/128' },
       agent: 'claude',
     },
@@ -2816,6 +2818,26 @@ it('a turn that ends idle starts a round too', async () => {
 
   say(t, sid, 'idle');
   await vi.waitFor(() => expect(t.service.list()[0].merged).toBe(true));
+});
+
+it.each([
+  ['asks something', 'claude', 'Pushed. Should I deploy it now?', true],
+  ['asks nothing', 'claude', 'Pushed.', false],
+  ['is not known yet', 'claude', null, null],
+  ["is its agent's own to know", 'opencode', null, null],
+] as [string, AgentName, string | null, boolean | null][])('the merged mark says whether the last message asks: one that %s', async (_what, agent, message, asks) => {
+  const t = roundSetup();
+  const view = await t.service.start({ ...NEW_TASK, agent });
+  const sid = view.session!.id;
+  if (agent === 'claude') t.sessionStarted(view.id, t.readState()[0].claudeSessionId);
+  t.states.set(view.branch, MERGED);
+  say(t, sid, 'working');
+  expect(t.service.list()[0].asks).toBeNull();
+
+  if (message !== null) writeFileSync(join(t.taskDir(view.id), STOP_FILE), JSON.stringify({ last_assistant_message: message }));
+  say(t, sid, 'done');
+  await vi.waitFor(() => expect(t.service.list()[0]).toMatchObject({ merged: true, asks }));
+  expect(t.service.reports()[0]).toMatchObject({ merged: true, asks });
 });
 
 it('reports say whether a running task is marked merged', async () => {
