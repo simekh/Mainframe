@@ -190,4 +190,38 @@ describe('TrelloApi', () => {
     });
     expect(await kindOf(api.get('/x'))).toBe('offline');
   });
+
+  it("sends a write's body as JSON, with the token", async () => {
+    const { api, calls } = setup([json({ id: 'c' })]);
+    expect(await api.send('PUT', '/1/cards/c', { desc: 'a' })).toEqual({ id: 'c' });
+    expect(calls[0].url).toBe('https://api.test/1/cards/c');
+    expect(calls[0].init).toMatchObject({
+      method: 'PUT',
+      headers: { Authorization: 'Bearer tok1', 'content-type': 'application/json' },
+      body: '{"desc":"a"}',
+    });
+  });
+
+  it('refreshes once on a 401 and sends the write again', async () => {
+    const { api, calls } = setup([status(401), json({})]);
+    await api.send('POST', '/1/cards', { name: 'a' });
+    expect(calls.map((c) => [c.init?.method, c.init?.body])).toEqual([['POST', '{"name":"a"}'], ['POST', '{"name":"a"}']]);
+    expect(calls[1].init?.headers).toMatchObject({ Authorization: 'Bearer tok2' });
+  });
+
+  it('a write that gets no answer is sent once: it may have landed', async () => {
+    const { api, fetch } = setup([new TypeError('fetch failed')]);
+    expect(await kindOf(api.send('POST', '/1/cards', { name: 'a' }))).toBe('offline');
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['as text', 'invalid value for desc', 'Trello answered 400: invalid value for desc'],
+    ['as JSON', '{"message":"invalid value for desc","error":"BAD_REQUEST_ERROR"}', 'Trello answered 400: invalid value for desc'],
+    ['as a web page', '<!doctype html><p>Sorry</p>', 'Trello answered 400'],
+    ['at length', 'x'.repeat(500), `Trello answered 400: ${'x'.repeat(200)}`],
+  ])("a refused write carries Trello's own words, sent %s", async (_how, body, message) => {
+    const { api } = setup([new Response(body, { status: 400 })]);
+    await expect(api.send('PUT', '/1/cards/c', {})).rejects.toMatchObject({ kind: 'http', message });
+  });
 });
