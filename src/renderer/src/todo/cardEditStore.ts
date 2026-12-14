@@ -32,7 +32,8 @@ export interface CardDraft {
 
 /** A project's edits: those Trello has yet to answer, oldest first, the cards as their tickets last read them, and the notice. */
 interface Edits {
-  pending: { cardId: string; edit: CardEdit }[];
+  /** `done` settles with the edit's `submitEdit`. */
+  pending: { cardId: string; edit: CardEdit; done: Promise<unknown> }[];
   live: Record<string, LiveCard>;
   notice: EditNotice | null;
 }
@@ -87,6 +88,9 @@ export async function readLiveCard(dir: string, cardId: string): Promise<void> {
   if (isLatest() && todoOf(dir)) change(dir, ({ live }) => ({ live: { ...live, [cardId]: card } }));
 }
 
+/** A card, and what a notice calls it by. */
+type CardName = Pick<TodoCard, 'id' | 'number' | 'title'>;
+
 /** What an edit that failed was for, after "Couldn't". */
 function attempt(edit: CardEdit, name: string): string {
   switch (edit.kind) {
@@ -108,40 +112,72 @@ function attempt(edit: CardEdit, name: string): string {
 
 /**
  * Makes an edit: it shows at once, and stays until main has answered, which is after the list has been read again. One
- * that fails is dropped, so the card shows what Trello has, and says why. Never rejects.
+ * that doesn't land is dropped, so the card shows what Trello has, and says why. Never rejects.
  */
-export async function submitEdit(
+export function submitEdit(
   dir: string,
-  card: Pick<TodoCard, 'id' | 'number' | 'title'>,
+  card: CardName,
   edit: CardEdit,
 ): Promise<CardEditResult | { kind: 'failed' }> {
   const { id: cardId } = card;
   const name = card.number ?? `“${card.title}”`;
-  const entry = { cardId, edit };
   const notice: EditNotice | null =
     edit.kind === 'archive' && edit.on
       ? { cardId, text: `Archived ${name}`, undo: () => void submitEdit(dir, card, { kind: 'archive', on: false }) }
       : null;
   // Another card's Undo stays; a failure said before, or the archive this one undoes, goes.
   const keeps = (said: EditNotice | null) => (edit.kind === 'archive' || said && !said.undo ? null : said);
-  untrack(() => change(dir, (now) => ({ pending: [...now.pending, entry], notice: notice ?? keeps(now.notice) })));
-  if (notice) setTimeout(() => noticeOf(dir) === notice && dismissNotice(dir), UNDO_MS);
 
-  const result = await window.mainframe.editCard(dir, cardId, edit).catch((err: unknown) => ({ kind: 'failed' as const, reason: errorMessage(err) }));
-  // The project closed meanwhile.
-  if (!todoOf(dir)) return result;
-  change(dir, ({ pending, live, notice }) => {
-    const before = live[cardId];
-    // One that landed, though the card couldn't be read after it, shows as made.
-    const now = result.kind === 'saved' && before ? (result.card ?? editedCard(before, [edit])) : before;
-    if (now !== before) next(dir, cardId);
-    return {
-      pending: pending.filter((p) => p !== entry),
-      live: now ? { ...live, [cardId]: now } : live,
-      notice: result.kind === 'failed' ? { cardId, text: `Couldn't ${attempt(edit, name)}: ${result.reason}` } : notice,
-    };
-  });
-  return result;
+  const answer = async () => {
+    const result = await window.mainframe.editCard(dir, cardId, edit).catch((err: unknown) => ({ kind: 'failed' as const, reason: errorMessage(err) }));
+    // The project closed meanwhile.
+    if (!todoOf(dir)) return result;
+    const why = result.kind === 'failed' ? result.reason : result.kind === 'conflict' ? 'it has changed in Trello' : null;
+    change(dir, ({ pending, live, notice }) => {
+      const before = live[cardId];
+      // One that landed, though the card couldn't be read after it, shows as made.
+      const now = result.kind === 'saved' ? (result.card ?? (before && editedCard(before, [edit]))) : before;
+      if (now !== before) next(dir, cardId);
+      return {
+        pending: pending.filter((p) => p.done !== done),
+        live: now ? { ...live, [cardId]: now } : live,
+        notice: why === null ? notice : { cardId, text: `Couldn't ${attempt(edit, name)}: ${why}` },
+      };
+    });
+    return result;
+  };
+  const done = answer();
+  untrack(() => change(dir, (now) => ({ pending: [...now.pending, { cardId, edit, done }], notice: notice ?? keeps(now.notice) })));
+  if (notice) setTimeout(() => noticeOf(dir) === notice && dismissNotice(dir), UNDO_MS);
+  return done;
+}
+
+/** Saves what is typed as a card's title or description, if anything; false when it didn't land, and the draft is kept. */
+export async function saveText(dir: string, card: CardName, field: 'title' | 'description', overwrite = false): Promise<boolean> {
+  const draft = () => draftOf(dir, card.id)[field];
+  const keep = (next: TextDraft | undefined) => keepDraft(dir, card.id, { [field]: next });
+  const typed = draft();
+  if (!typed) return true;
+  const { base } = typed;
+  // As Trello will have it.
+  const value = field === 'title' ? typed.value.trim() : typed.value;
+  if (value === liveCard(dir, card.id)?.[field] || (value === base && !overwrite)) {
+    keep(undefined);
+    return true;
+  }
+  // What is typed on meanwhile starts from this save, so the next one doesn't take it for a change made in Trello.
+  keep({ base: value, value });
+  const { kind } = await submitEdit(dir, card, { kind: 'text', field, value, base, ...(overwrite && { overwrite }) });
+  const now = draft();
+  if (kind !== 'saved') keep({ value: now?.value ?? value, base, ...(kind === 'conflict' && { conflict: true }) });
+  else if (now?.value === value) keep(undefined);
+  return kind === 'saved';
+}
+
+/** Saves what is typed in a card's ticket and waits for its edits under way, so what reads the card next has them; false when a text didn't land. */
+export async function settleCard(dir: string, card: CardName): Promise<boolean> {
+  await Promise.all(of(dir).pending.flatMap((p) => (p.cardId === card.id ? [p.done] : [])));
+  return (await saveText(dir, card, 'title')) && saveText(dir, card, 'description');
 }
 
 /** A project that closed: what its tickets read and hold, and its notice, go. */

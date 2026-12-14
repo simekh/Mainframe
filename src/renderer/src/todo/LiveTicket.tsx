@@ -9,7 +9,7 @@ import { focusFirstItem, moveInMenu } from '../menu';
 import { openLinkLogged } from '../openLink';
 import { useProject } from '../projects/projectContext';
 import { isNew } from './cardEdits';
-import { draftOf, keepDraft, liveCard, pendingOf, readLiveCard, submitEdit, type TextDraft } from './cardEditStore';
+import { dismissNotice, draftOf, keepDraft, liveCard, noticeOf, pendingOf, readLiveCard, saveText, submitEdit, type TextDraft } from './cardEditStore';
 import Markdown from './MarkdownView';
 import { commentedLine } from './todoItems';
 import { todoOf } from './todoStore';
@@ -56,13 +56,13 @@ export default function LiveTicket(props: { card: TodoCard; copy: (why: string |
       () => setUnread(null),
       (err: unknown) => setUnread(errorMessage(err)),
     );
-  // As it opens, and with each read of the list, so what changes in Trello shows here too. An edit under way brings the
-  // card back itself.
+  // As it opens, and with each read of the list, so what changes in Trello shows here too. An edit under way brings a
+  // card already read back itself.
   createEffect(
     on(
       () => todoOf(dir)?.syncedAt,
       () => {
-        if (pendingOf(dir, id).length === 0) void read();
+        if (!liveCard(dir, id) || pendingOf(dir, id).length === 0) void read();
       },
     ),
   );
@@ -71,7 +71,7 @@ export default function LiveTicket(props: { card: TodoCard; copy: (why: string |
     <Show when={shown.card} fallback={props.copy(unread())}>
       {(card) => (
         <>
-          <TextField dir={dir} cardId={id} field="title" text={card().title} submit={submit} reload={read}>
+          <TextField dir={dir} card={props.card} field="title" text={card().title} reload={read}>
             {(edit, viewRef) => (
               <h3 class="ticket-title">
                 <button class="ticket-title-edit" aria-label="Edit title" title="Edit title" ref={viewRef} onMouseDown={keepFocus} onClick={edit}>
@@ -90,7 +90,7 @@ export default function LiveTicket(props: { card: TodoCard; copy: (why: string |
           <CardActions dir={dir} card={card()} submit={submit} link={props.link} />
           <Show when={unread()}>{(why) => <p class="ticket-synced">The card as last read. {why()}</p>}</Show>
 
-          <TextField dir={dir} cardId={id} field="description" text={card().description} submit={submit} reload={read}>
+          <TextField dir={dir} card={props.card} field="description" text={card().description} reload={read}>
             {(edit, viewRef) => (
               <div class="ticket-description">
                 <Show when={card().description}>
@@ -155,17 +155,22 @@ type Submit = (edit: CardEdit) => ReturnType<typeof submitEdit>;
  */
 function TextField(props: {
   dir: string;
-  cardId: string;
+  card: TodoCard;
   field: 'title' | 'description';
   text: string;
-  submit: Submit;
   reload(): void;
   children: (edit: () => void, viewRef: (el: HTMLButtonElement) => void) => JSX.Element;
 }) {
-  const { dir, cardId, field } = props;
+  const { dir, field } = props;
+  const cardId = props.card.id;
   const draft = () => draftOf(dir, cardId)[field];
   const keep = (next: TextDraft | undefined) => keepDraft(dir, cardId, { [field]: next });
-  const [editing, setEditing] = createSignal(draft() !== undefined);
+  /** Something was typed, or a save found another text: an editor only opened, or whose save is under way, has nothing to bring back. */
+  const typedIn = () => {
+    const typed = draft();
+    return typed !== undefined && (typed.value !== typed.base || typed.conflict === true);
+  };
+  const [editing, setEditing] = createSignal(typedIn());
   const [preview, setPreview] = createSignal(false);
   const name = field === 'title' ? 'Title' : 'Description';
   const inputId = createUniqueId();
@@ -173,7 +178,7 @@ function TextField(props: {
   let box: HTMLDivElement | undefined;
 
   const edit = () => {
-    if (!draft()) keep({ base: props.text, value: props.text });
+    if (!typedIn()) keep({ base: props.text, value: props.text });
     setPreview(false);
     setEditing(true);
   };
@@ -185,28 +190,15 @@ function TextField(props: {
   };
   const cancel = () => {
     keep(undefined);
+    // Why the last save didn't land goes with what it was for.
+    if (noticeOf(dir)?.cardId === cardId) dismissNotice(dir);
     leave();
   };
   const ready = () => field === 'description' || draft()?.value.trim() !== '';
   const save = async (overwrite = false) => {
-    const typed = draft();
-    if (!typed || !ready()) return;
-    const { base } = typed;
-    // As Trello will have it.
-    const value = field === 'title' ? typed.value.trim() : typed.value;
-    if (value === props.text) return cancel();
+    if (!ready()) return;
     leave();
-    // What is typed on meanwhile starts from this save, so the next one doesn't take it for a change made in Trello.
-    keep({ base: value, value });
-    const result = await props.submit({ kind: 'text', field, value, base, ...(overwrite && { overwrite }) });
-    const now = draft();
-    if (!now) return;
-    if (result.kind === 'saved') {
-      if (now.value === value) keep(undefined);
-      return;
-    }
-    keep({ value: now.value, base, ...(result.kind === 'conflict' && { conflict: true }) });
-    setEditing(true);
+    if (!(await saveText(dir, props.card, field, overwrite))) setEditing(true);
   };
   const reload = () => {
     cancel();

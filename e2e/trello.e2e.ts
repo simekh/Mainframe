@@ -517,6 +517,84 @@ test('a description being typed comes back when the ticket opens again', async (
   await ticket.getByTestId('text-cancel').click();
   await expect(ticket.locator('.md')).toContainText('finds nothing');
   expect(fake.card(12).desc).toBe(SEARCH.desc);
+
+  // One nothing was typed in doesn't.
+  await ticket.getByRole('button', { name: 'Edit description' }).click();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await openLive(page, 12);
+  await expect(field).toHaveCount(0);
+  await app.close();
+});
+
+test('a save that finds the text changed in Trello says so when its ticket has closed', async () => {
+  const fake = await startFakeTrello([shop()]);
+  const { app, page } = await launch(fake);
+  await setUpTrello(page, app, fake, { list: 'To do' });
+  const ticket = await openLive(page, 12);
+  await ticket.getByRole('button', { name: 'Edit title' }).click();
+  await ticket.getByLabel('Title').fill('Mine');
+  fake.set([shop([{ ...SEARCH, name: 'Theirs' }, EXPORT, REFUND])]);
+  // An edit ahead of it keeps the save waiting while the ticket closes.
+  const release = fake.holdNext();
+  await ticket.getByRole('checkbox', { name: 'A test covers it' }).click();
+  await ticket.getByLabel('Title').press('Enter');
+  await ticket.getByTestId('ticket-close').click();
+  await expect(ticket).toHaveCount(0);
+  release();
+  await expect(page.getByTestId('todo-toast')).toContainText("Couldn't save the title of #12: it has changed in Trello");
+  await openLive(page, 12);
+  await expect(ticket.getByLabel('Title')).toHaveValue('Mine');
+  await app.close();
+});
+
+test('a ticket opened while its card is being moved can be changed', async () => {
+  const fake = await startFakeTrello([shop()]);
+  const { app, page } = await launch(fake);
+  await setUpTrello(page, app, fake, { list: 'To do' });
+  const release = fake.holdNext();
+  await cardRow(page, 12).locator('.todo-open').focus();
+  await page.keyboard.press('Alt+ArrowDown');
+  await openLive(page, 12);
+  release();
+  await expect.poll(() => fake.list('To do')).toEqual([15, 12, 19]);
+  await app.close();
+});
+
+test("Start saves what is typed in the card's ticket first, and one Trello doesn't take starts nothing", async () => {
+  const fake = await startFakeTrello([shop()]);
+  const { app, page, dataDir } = await launch(fake, repo());
+  await setUpTrello(page, app, fake, { list: 'To do' });
+  const type = async (number: number, text: string) => {
+    const ticket = await openLive(page, number);
+    await ticket.getByRole('button', { name: 'Edit description' }).click();
+    await ticket.getByRole('textbox', { name: 'Description' }).fill(text);
+    return ticket;
+  };
+  const prompt = (i: number) => launches(dataDir)[i].args.join(' ');
+
+  const ticket = await type(12, 'Typed and not saved');
+  await ticket.getByTestId('ticket-start').click();
+  await expect.poll(() => launches(dataDir).length).toBe(1);
+  expect(prompt(0)).toContain('Typed and not saved');
+  expect(fake.card(12).desc).toBe('Typed and not saved');
+
+  // A save still under way is waited for.
+  await type(15, 'On its way');
+  const release = fake.holdNext();
+  await ticket.getByTestId('text-save').click();
+  await ticket.getByTestId('ticket-start').click();
+  release();
+  await expect.poll(() => launches(dataDir).length).toBe(2);
+  expect(prompt(1)).toContain('On its way');
+
+  await type(19, 'Refused');
+  fake.refuseNext('PUT', 400, 'invalid value for desc');
+  await ticket.getByTestId('ticket-start').click();
+  await expect(ticket.getByTestId('ticket-edit-error')).toContainText("Couldn't save the description of #19");
+  await expect(ticket.getByRole('textbox', { name: 'Description' })).toHaveValue('Refused');
+  await expect(ticket.getByTestId('ticket-start')).toBeEnabled();
+  expect(launches(dataDir)).toHaveLength(2);
   await app.close();
 });
 

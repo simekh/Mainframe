@@ -14,7 +14,7 @@ import { connectTrello, disconnectTrello, trelloConnection, trelloSignedIn } fro
 import { createRowDrag } from '../rowDrag';
 import { reopenTask, startTask, startTodoItem, tasksOf } from '../tasksStore';
 import { plainText } from './markdown';
-import { dismissNotice, listedCards, noticeOf, submitEdit } from './cardEditStore';
+import { dismissNotice, listedCards, noticeOf, settleCard, submitEdit } from './cardEditStore';
 import FinishedList from './FinishedList';
 import TicketPanel from './TicketPanel';
 import {
@@ -245,7 +245,12 @@ export default function TodoPanel(props: {
       if (item === 'new-note') {
         await startTask(project.dir, { title: o.note!.title, description: o.note!.text, noQuestions: o.noQuestions });
       } else {
-        // A note's edits are saved first, so its task starts from them.
+        // What is typed in the item's ticket is saved first, so its task starts from it. A card's that doesn't land starts
+        // nothing: its ticket says why, with what was typed.
+        if (item.kind === 'card' && !(await settleCard(project.dir, item))) {
+          if (props.ticket === null) openTicket(key, { warning: null, error: null });
+          return;
+        }
         if (o.note && item.note) await window.mainframe.saveTodoNote(project.dir, { id: item.note.id, ...o.note });
         await startTodoItem(project.dir, { item: { kind: item.kind, id: item.id }, noQuestions: o.noQuestions, ownersCard: o.ownersCard });
       }

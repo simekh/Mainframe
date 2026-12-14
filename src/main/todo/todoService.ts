@@ -67,7 +67,7 @@ export interface TodoServiceDeps {
   agent(): AgentInUse;
   /** Saves an agent's setting for every project, so the next `agent()` has it. */
   saveAgentSetting(name: AgentName, patch: Partial<AgentSetting>): void;
-  tasks: Pick<TaskService, 'start' | 'list' | 'reopen' | 'continueTask' | 'putBackCard' | 'markPutBack' | 'returnToBoard' | 'whilePuttingBack' | 'noteProblem'>;
+  tasks: Pick<TaskService, 'start' | 'list' | 'hasTaskFor' | 'reopen' | 'continueTask' | 'putBackCard' | 'markPutBack' | 'returnToBoard' | 'whilePuttingBack' | 'noteProblem'>;
   onChange(view: TodoView): void;
   run?: typeof runSync;
   newId?: () => string;
@@ -339,7 +339,7 @@ export class TodoService {
     const move = this.movable(card);
     if (!move) return;
     this.moveFor(id, async () => {
-      if (!this.taskOfCard(move.id)) await this.deps.trello.toList(move.pick, move.id, card!.position, { onlyFromProgress: true });
+      if (!this.deps.tasks.hasTaskFor(move.id)) await this.deps.trello.toList(move.pick, move.id, card!.position, { onlyFromProgress: true });
     });
   }
 
@@ -499,7 +499,7 @@ export class TodoService {
       return task;
     } catch (err) {
       // Another start may have taken the card meanwhile: it is that task's now.
-      if (!this.taskOfCard(id)) {
+      if (!this.deps.tasks.hasTaskFor(id)) {
         await this.write(() => this.deps.trello.toList(pick, id, position, { onlyFromProgress: true })).catch((moveErr: Error) =>
           (this.deps.warn ?? console.warn)(`Could not move the card of a task that did not start back to the to-do list: ${moveErr.message}`),
         );

@@ -231,7 +231,7 @@ export interface MainframeApi {
   pollTodo(dir: string): Promise<void>;
   /** A card of the project's Trello list as it is now. */
   openCard(dir: string, cardId: string): Promise<LiveCard>;
-  /** Makes one change to a Trello card; resolves once the list shows it, or with the text Trello has now when a save would overwrite it. */
+  /** Makes one change to a Trello card; resolves once the list shows it, or as a conflict, with nothing changed, when a save would overwrite a text changed in Trello since. */
   editCard(dir: string, cardId: string, edit: CardEdit): Promise<CardEditResult>;
   /** Adds a card to the project's Trello list; resolves once the list shows it. */
   addCard(dir: string, card: NewCard): Promise<void>;

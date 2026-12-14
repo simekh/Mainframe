@@ -516,6 +516,11 @@ export class TaskService {
     return task.place !== undefined && !this.busy(task);
   }
 
+  /** Whether a task has the card, discarded ones aside; also one whose start is still adding its worktree, which `list` leaves out. */
+  hasTaskFor(cardId: string): boolean {
+    return this.taskOfCard(cardId) !== undefined;
+  }
+
   /** The project's task for the card: a card has at most one that isn't discarded. */
   private taskOfCard(cardId: string): TaskRecord | undefined {
     return this.mine().find((t) => t.card && sameCard(t.card.id, cardId) && t.place !== 'discarded');

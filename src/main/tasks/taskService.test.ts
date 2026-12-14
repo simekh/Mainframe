@@ -438,6 +438,17 @@ it('two starts of a card at once start one task', async () => {
   expect(readState()).toHaveLength(1);
 });
 
+it('a card has its task from the start on, also while its worktree is still being made', async () => {
+  let added!: () => void;
+  const { service } = setup({ addWorktree: () => new Promise<void>((resolve) => (added = resolve)) });
+  const starting = service.start({ ...OPENCODE_TASK, card: CARD });
+  await new Promise((resolve) => setImmediate(resolve));
+  expect([service.list(), service.hasTaskFor(CARD.id), service.hasTaskFor('c129')]).toEqual([[], true, false]);
+  added();
+  await starting;
+  expect(service.hasTaskFor(CARD.id)).toBe(true);
+});
+
 it("a task of another card, or of another project, doesn't refuse a start", async () => {
   const { root, stateFile, service, make } = setup();
   await service.start({ ...NEW_TASK, card: CARD });

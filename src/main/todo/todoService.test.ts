@@ -141,7 +141,11 @@ function setup(todoFile?: string, agent: AgentInUse = CLAUDE) {
   };
 
   const starts: Parameters<TaskService['start']>[0][] = [];
-  const control = { startFails: null as Error | null };
+  const control = {
+    startFails: null as Error | null,
+    /** The card of a task whose start is still under way: the list leaves that task out. */
+    starting: null as string | null,
+  };
   /** What the fake task service was asked, other than start, in order. */
   const taskCalls: unknown[][] = [];
   /** The tasks `list` returns; a test sets them. */
@@ -160,6 +164,7 @@ function setup(todoFile?: string, agent: AgentInUse = CLAUDE) {
       return TASK;
     },
     list: () => taskViews,
+    hasTaskFor: (cardId) => control.starting === cardId || taskViews.some((v) => v.card?.id === cardId && v.place !== 'discarded'),
     continueTask: async (taskId) => {
       taskCalls.push(['continueTask', taskId]);
       return putBackHooks.continued(taskViews.find((v) => v.id === taskId)!);
@@ -1886,7 +1891,8 @@ it('a start that fails after the card moved puts it back in its place, unless an
 
   const second = expect(start(t)).rejects.toThrow('no agent');
   await flush();
-  t.taskViews.push(taskView({ session: RUNNING }));
+  // Its worktree may still be being made, so the list doesn't have it yet.
+  t.control.starting = HEX;
   t.writes[2].land();
   await second;
   expect(t.writes).toHaveLength(3);
