@@ -19,7 +19,7 @@ import {
   taskGitState,
   worktreeBranchNames,
 } from './git';
-import { makeRepo } from './testing/makeRepo';
+import { cloneRepo, makeRepo } from './testing/makeRepo';
 
 const cleanup: string[] = [];
 
@@ -530,6 +530,68 @@ it('taskGitState is unmerged for a branch with commits not on the base, and list
   });
   git(main, 'push', 'origin', branch);
   expect(await taskGitState(main, branch, wt)).toEqual({ branch: 'unmerged', tip: expect.any(String), uncommitted: [], elsewhere: false, unsaved: [] });
+});
+
+it('taskGitState, asking the remotes, lists commits whose every remote branch is gone on the server, and leaves the local refs alone', async () => {
+  const { origin, main } = repo();
+  const { branch, wt } = taskBranch(main);
+  commitFile(wt, 'a.txt', 'a\n');
+  // Pushed under its own name and another, as a session may.
+  git(main, 'push', 'origin', branch, `${branch}:feat/a`);
+  git(main, 'config', 'fetch.prune', 'true');
+  const unsaved = async () => (await taskGitState(main, branch, wt, { askRemotes: true })).unsaved;
+
+  git(origin, 'branch', '-D', branch);
+  expect(await unsaved()).toEqual([]);
+  git(origin, 'branch', '-D', 'feat/a');
+  expect(await unsaved()).toEqual(['add a.txt']);
+  expect(out(main, 'branch', '-r')).toContain('origin/feat/a');
+});
+
+it.each([
+  { how: 'merged into the default branch', merge: (other: string, pushed: string) => git(other, 'merge', '--no-ff', '-m', 'merge', pushed), into: 'stage' },
+  {
+    how: 'squash-merged into the default branch',
+    merge: (other: string, pushed: string) => {
+      git(other, 'merge', '--squash', pushed);
+      git(other, 'commit', '-m', 'squash');
+    },
+    into: 'stage',
+  },
+  { how: 'merged into another branch', merge: (other: string, pushed: string) => git(other, 'merge', '--no-ff', '-m', 'merge', pushed), into: 'develop' },
+])('taskGitState, asking the remotes, counts commits $how on the server as saved, though their branch there is gone and nothing was fetched', async ({ merge, into }) => {
+  const { origin, main } = repo();
+  git(main, 'push', 'origin', 'stage:develop');
+  const { branch, wt } = taskBranch(main);
+  commitFile(wt, 'a.txt', 'a\n');
+  git(main, 'push', 'origin', branch);
+  const other = join(dirname(main), 'other');
+  cloneRepo(origin, other);
+  git(other, 'checkout', into);
+  commitFile(other, 'o.txt', 'o\n');
+  merge(other, `origin/${branch}`);
+  git(other, 'push', 'origin', into, `:${branch}`);
+  expect((await taskGitState(main, branch, wt, { askRemotes: true })).unsaved).toEqual([]);
+});
+
+it('taskGitState, asking the remotes, reports what was written in the worktree while they answered', async () => {
+  const { main } = repo();
+  const { branch, wt } = taskBranch(main);
+  commitFile(wt, 'a.txt', 'a\n');
+  git(main, 'push', 'origin', branch);
+  const late = join(wt, 'late.txt').replaceAll('\\', '/');
+  // Git runs this through a shell to reach a remote that is a folder.
+  git(main, 'config', 'remote.origin.uploadpack', `echo late > '${late}'; git-upload-pack`);
+  expect((await taskGitState(main, branch, wt, { askRemotes: true })).uncommitted).toEqual(['late.txt']);
+});
+
+it('taskGitState, asking a remote that cannot be reached, lists the commits only that remote has', async () => {
+  const { origin, main } = repo();
+  const { branch, wt } = taskBranch(main);
+  commitFile(wt, 'a.txt', 'a\n');
+  git(main, 'push', 'origin', branch);
+  rmSync(origin, { recursive: true, force: true });
+  expect((await taskGitState(main, branch, wt, { askRemotes: true })).unsaved).toEqual(['add a.txt']);
 });
 
 it('taskGitState lists uncommitted and untracked files, not ignored ones', async () => {

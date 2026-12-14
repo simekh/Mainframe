@@ -3,6 +3,7 @@ import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
 import { cleanUp, launchApp } from './launch';
+import { IPC } from '../src/shared/ipc';
 import { card, cardIn, closeTask, git, repo, report, run, screen, sendLine, startTask } from './tasks';
 
 test.afterEach(cleanUp);
@@ -288,6 +289,47 @@ test('Discard asks first, lists what would be lost, and removes the worktree and
   await expect(card(page, id)).toHaveCount(0);
   expect(branchList(main, 'worktree-fix-login')).toBe('');
   expect(existsSync(worktree)).toBe(false);
+  await app.close();
+});
+
+test('an answer to a Discard that was cancelled does not fill the dialog opened after it', async () => {
+  const main = repo();
+  const { app, page } = await launchApp({}, main);
+  const id = await startTask(page, 'Fix login');
+  await closeTask(page, id);
+  const paused = cardIn(page, 'paused', id);
+  // Each ask waits until the test answers it.
+  await app.evaluate(({ ipcMain }, channel) => {
+    const asks: Array<(preview: unknown) => void> = [];
+    ipcMain.removeHandler(channel);
+    ipcMain.handle(channel, () => new Promise((resolve) => asks.push(resolve)));
+    (globalThis as Record<string, unknown>).discardAsks = asks;
+  }, IPC.discardPreview);
+  const answer = (ask: number, uncommitted: string[]) =>
+    app.evaluate((_electron, a) => {
+      const asks = (globalThis as Record<string, unknown>).discardAsks as Array<(preview: unknown) => void>;
+      asks[a.ask]({ uncommitted: a.uncommitted, unsaved: [] });
+    }, { ask, uncommitted });
+  const dialog = page.getByTestId('discard-dialog');
+  const open = async () => {
+    await paused.getByTestId('card-more').click();
+    await page.getByTestId('discard').click();
+    await expect(dialog).toContainText('Checking what would be lost…');
+  };
+  await open();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toHaveCount(0);
+  await open();
+  await answer(1, ['draft.txt']);
+  await expect(dialog.getByTestId('discard-file')).toHaveText(['draft.txt']);
+
+  await answer(0, []);
+  // A third ask, answered after the first: once the page has it, it has had the first too.
+  const third = page.evaluate(([dir, task]) => window.mainframe.discardPreview(dir, task), [main, id] as const);
+  await expect.poll(() => app.evaluate(() => ((globalThis as Record<string, unknown>).discardAsks as unknown[]).length)).toBe(3);
+  await answer(2, []);
+  await third;
+  await expect(dialog.getByTestId('discard-file')).toHaveText(['draft.txt']);
   await app.close();
 });
 

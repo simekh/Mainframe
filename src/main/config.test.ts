@@ -58,7 +58,7 @@ describe('loadConfig', () => {
   });
 
   it.each([
-    ['MAINFRAME_CLAUDE_BIN', ''],
+    ['MAINFRAME_CLAUDE_BIN', ''], ['MAINFRAME_DATA_DIR', ''],
     ['MAINFRAME_INPUT_BATCH_MS', '-1'], ['MAINFRAME_INPUT_BATCH_MS', '51'], ['MAINFRAME_OUTPUT_BATCH_MS', '2.5'],
   ])('rejects %s=%s and names the variable', (key, value) => {
     expect(() => loadConfig({ [key]: value }, '/data')).toThrow(key);
