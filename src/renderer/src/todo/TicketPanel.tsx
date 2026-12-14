@@ -9,7 +9,7 @@ import ResumeIcon from '../panel/ResumeIcon';
 import { useProject } from '../projects/projectContext';
 import { isFocused } from '../projects/projectsStore';
 import { trelloSignedIn } from '../settings/trelloStore';
-import { dismissNotice, noticeOf } from './cardEditStore';
+import { addingTo, dismissNotice, noticeOf, submitNewCard } from './cardEditStore';
 import LiveTicket from './LiveTicket';
 import Markdown from './MarkdownView';
 import { reopenTaskId, syncedAgo, type StartOptions, type TodoItem } from './todoItems';
@@ -66,16 +66,16 @@ export default function TicketPanel(props: {
     const syncedAt = view()?.syncedAt;
     return syncedAt ? `The card as of the last sync, ${syncedAgo(syncedAt, now())}` : null;
   };
-  // Why the last change to this card failed: said here, over the footer, wherever in the card the change was made.
+  // The ticket's key, for its draft and its notice: it is mounted for one item.
+  const key = props.item === 'new-note' ? 'new-note' : props.item.key;
+  // Why the last change to this card, or the new card, failed: said here, over the footer, wherever it was made.
   const editError = () => {
     const notice = noticeOf(project.dir);
-    return notice && !notice.undo && notice.cardId === card()?.id ? notice.text : null;
+    return notice && !notice.undo && notice.ticket === key ? notice.text : null;
   };
   // Seen here, it doesn't show again at the panel's foot.
   onCleanup(() => editError() !== null && dismissNotice(project.dir));
 
-  // The ticket's key, for its draft: it is mounted for one item.
-  const key = props.item === 'new-note' ? 'new-note' : props.item.key;
   const draft = isNote() ? noteDraft(project.dir, key) : undefined;
   const [title, setTitle] = createSignal(draft?.title ?? note()?.title ?? '');
   const [text, setText] = createSignal(draft?.text ?? note()?.text ?? '');
@@ -113,24 +113,18 @@ export default function TicketPanel(props: {
   // Another project's Quick Add may be open beside this one, and radios of one name are one group in the whole window.
   const ids = createUniqueId();
   const addsCard = () => offersTrello() && inTrello();
-  const [adding, setAdding] = createSignal(false);
+  // Kept with the project: a Quick Add closed and opened again while its card is on the way shows that, and can't add it twice.
+  const adding = () => props.item === 'new-note' && addingTo(project.dir) !== null;
   let gone = false;
   onCleanup(() => (gone = true));
+  // Closed meanwhile, another ticket may be open.
+  const closeOnceAdded = (add: Promise<boolean>) => void add.then((added) => added && !gone && props.onClose());
   const addCard = () => {
     setNoteError(null);
-    setAdding(true);
-    window.mainframe
-      .addCard(project.dir, { title: title(), description: text(), at: at() })
-      .then(
-        () => {
-          keepNoteDraft(project.dir, key, null);
-          // Closed meanwhile, another ticket may be open.
-          if (!gone) props.onClose();
-        },
-        (err: unknown) => setNoteError(errorMessage(err)),
-      )
-      .finally(() => setAdding(false));
+    closeOnceAdded(submitNewCard(project.dir, { title: title(), description: text(), at: at() }));
   };
+  const onItsWay = props.item === 'new-note' && addingTo(project.dir);
+  if (onItsWay) closeOnceAdded(onItsWay);
   const remove = (id: string) => {
     setNoteError(null);
     window.mainframe.deleteTodoNote(project.dir, id).then(

@@ -1,15 +1,16 @@
 import { createSignal, untrack } from 'solid-js';
-import type { CardEdit, CardEditResult, LiveCard, TodoCard } from '../../../shared/types';
+import { editedCard, editedList } from '../../../shared/cardEdits';
+import type { CardEdit, CardEditResult, LiveCard, NewCard, TodoCard } from '../../../shared/types';
 import { errorMessage } from '../bridgeError';
-import { editedCard, editedList } from './cardEdits';
-import { todoOf } from './todoStore';
+import { keepNoteDraft, todoOf } from './todoStore';
 
 /** How long an archive can be undone, from its click. */
 const UNDO_MS = 6000;
 
-/** What the last edit has to say: an archive, with its Undo, at the foot of the panel; or why one failed, in its card's ticket while that is open. */
+/** What the last edit has to say: an archive, with its Undo, at the foot of the panel; or why one failed, in its ticket while that is open. */
 export interface EditNotice {
-  cardId: string;
+  /** The ticket it is about: a card's, or the new todo's. */
+  ticket: string;
   text: string;
   undo?: () => void;
 }
@@ -36,9 +37,11 @@ interface Edits {
   pending: { cardId: string; edit: CardEdit; done: Promise<unknown> }[];
   live: Record<string, LiveCard>;
   notice: EditNotice | null;
+  /** The new card on its way to Trello; resolves with whether it got there. */
+  adding: Promise<boolean> | null;
 }
 
-const NONE: Edits = { pending: [], live: {}, notice: null };
+const NONE: Edits = { pending: [], live: {}, notice: null, adding: null };
 
 /** By project folder. Plain data, replaced whole at each change, and gone with its project. */
 const [store, setStore] = createSignal<Record<string, Edits>>({});
@@ -69,6 +72,8 @@ export function keepDraft(dir: string, cardId: string, draft: CardDraft): void {
   setDrafts({ ...drafts(), [dir]: { ...drafts()[dir], [cardId]: { ...draftOf(dir, cardId), ...draft } } });
 }
 
+/** A card's ticket, as the panel's rows key it. */
+export const ticketOf = (cardId: string) => `card:${cardId}`;
 export const noticeOf = (dir: string): EditNotice | null => of(dir).notice;
 export const dismissNotice = (dir: string): void => change(dir, () => ({ notice: null }));
 
@@ -123,7 +128,7 @@ export function submitEdit(
   const name = card.number ?? `“${card.title}”`;
   const notice: EditNotice | null =
     edit.kind === 'archive' && edit.on
-      ? { cardId, text: `Archived ${name}`, undo: () => void submitEdit(dir, card, { kind: 'archive', on: false }) }
+      ? { ticket: ticketOf(cardId), text: `Archived ${name}`, undo: () => void submitEdit(dir, card, { kind: 'archive', on: false }) }
       : null;
   // Another card's Undo stays; a failure said before, or the archive this one undoes, goes.
   const keeps = (said: EditNotice | null) => (edit.kind === 'archive' || said && !said.undo ? null : said);
@@ -141,7 +146,7 @@ export function submitEdit(
       return {
         pending: pending.filter((p) => p.done !== done),
         live: now ? { ...live, [cardId]: now } : live,
-        notice: why === null ? notice : { cardId, text: `Couldn't ${attempt(edit, name)}: ${why}` },
+        notice: why === null ? notice : { ticket: ticketOf(cardId), text: `Couldn't ${attempt(edit, name)}: ${why}` },
       };
     });
     return result;
@@ -150,6 +155,25 @@ export function submitEdit(
   untrack(() => change(dir, (now) => ({ pending: [...now.pending, { cardId, edit, done }], notice: notice ?? keeps(now.notice) })));
   if (notice) setTimeout(() => noticeOf(dir) === notice && dismissNotice(dir), UNDO_MS);
   return done;
+}
+
+export const addingTo = (dir: string): Promise<boolean> | null => of(dir).adding;
+/** Adds the new todo to the Trello list; false when it didn't get there, and the notice says why. Never rejects. */
+export function submitNewCard(dir: string, card: NewCard): Promise<boolean> {
+  const add = async () => {
+    const why = await window.mainframe.addCard(dir, card).then(() => null, errorMessage);
+    // The project closed meanwhile.
+    if (!todoOf(dir)) return false;
+    if (why === null) keepNoteDraft(dir, 'new-note', null);
+    change(dir, ({ notice }) => ({
+      adding: null,
+      notice: why === null ? notice : { ticket: 'new-note', text: `Couldn't add “${card.title.trim()}”: ${why}` },
+    }));
+    return why === null;
+  };
+  const adding = add();
+  change(dir, ({ notice }) => ({ adding, notice: notice?.ticket === 'new-note' ? null : notice }));
+  return adding;
 }
 
 /** Saves what is typed as a card's title or description, if anything; false when it didn't land, and the draft is kept. */

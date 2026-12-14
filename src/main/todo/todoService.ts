@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
+import { editedList } from '../../shared/cardEdits';
 import type { AgentName, CardEdit, CardEditResult, LiveCard, NewCard, TaskCardRef, TaskView, TodoAsk, TodoCard, TodoItemRef, TodoNote, TodoNoteDraft, TodoSource, TodoView, TrelloPick } from '../../shared/types';
 import { cardKey, sameCard } from '../../shared/cardKey';
 import { cheapestKnown, type AgentAdapter, type AgentInUse, type AgentSetting, type SyncAdapter, type SyncRunSpec } from '../agents/agent';
@@ -115,6 +116,8 @@ export class TodoService {
   private generation = 0;
   /** Settles once every write to Trello asked for so far has: the next waits for it, so they land in the order made. */
   private writes: Promise<unknown> = Promise.resolve();
+  /** The starts under way that move their card first. */
+  private readonly moving = new Set<Promise<TaskView>>();
 
   constructor(private readonly deps: TodoServiceDeps) {
     this.newId = deps.newId ?? randomUUID;
@@ -222,8 +225,17 @@ export class TodoService {
     const pick = this.pickToWrite();
     const id = this.idToWrite(cardId);
     const result = await this.write(() => this.deps.trello.edit(pick, id, edit));
-    if (result.kind === 'saved') await this.readAgain();
+    if (result.kind === 'saved' && !('cards' in (await this.readAgain()))) this.showMade(id, edit, result.card);
     return result;
+  }
+
+  /** Makes an edit Trello has on the last copy of the list, which couldn't be read again: a start takes its card from there. */
+  private showMade(cardId: string, edit: CardEdit, live: LiveCard | null): void {
+    if (this.closed || !this.record.trello) return;
+    const checklists = live?.checklists.map(({ name, items }) => ({ name, items: items.map(({ text, done }) => ({ text, done })) }));
+    const cards = editedList(this.record.cards, [{ cardId, edit }]);
+    this.save({ ...this.record, cards: checklists ? cards.map((c) => (c.id === cardId ? { ...c, checklists } : c)) : cards });
+    this.changed();
   }
 
   /** Adds a card to the Trello list, and answers once the list has been read again. */
@@ -254,12 +266,20 @@ export class TodoService {
     return done;
   }
 
+  /** Once the writes asked for have settled, and the starts whose card has moved, which may move it back: a quit waits for it. */
+  async settled(): Promise<void> {
+    await Promise.allSettled(this.moving);
+    await this.writes;
+  }
+
   /**
    * Reads the list again after a change to it, once a run or read already under way has ended: that one may have read
    * it before the change. Its outcome; a project that is closing, or whose file is a newer Mainframe's, gives an error.
+   * So does one that has left Trello meanwhile, unless `byAgent`: an agent's run costs the owner, so none starts unasked.
    */
-  private async readAgain(): Promise<SyncOutcome> {
+  private async readAgain(byAgent = false): Promise<SyncOutcome> {
     await (this.running?.outcome ?? this.reading?.outcome);
+    if (!byAgent && !this.record.trello) return { error: NOT_TRELLO };
     return this.sync({ quiet: true }).catch((err: Error) => ({ error: err.message }));
   }
 
@@ -411,7 +431,7 @@ export class TodoService {
       // An error leaves an ordinary task on the board, which the owner deals with: no sync, no move.
       return;
     }
-    const outcome = await this.readAgain();
+    const outcome = await this.readAgain(move === null);
     const listed = 'cards' in outcome && this.record.cards.some((c) => sameCard(c.id, card.id));
     if (listed) this.deps.tasks.markPutBack(taskId);
     else this.returnIfPaused(taskId, PUT_BACK_FAILED);
@@ -461,7 +481,10 @@ export class TodoService {
         });
       // A start the card's own task will refuse moves nothing.
       const move = own ? null : this.movable(card);
-      return move ? this.startInProgress(move, position, start) : start(false);
+      if (!move) return start(false);
+      const starting = this.startInProgress(move, position, start).finally(() => this.moving.delete(starting));
+      this.moving.add(starting);
+      return starting;
     }
 
     this.writable();

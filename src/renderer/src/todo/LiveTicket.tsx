@@ -1,5 +1,6 @@
 import { createComputed, createEffect, createSignal, createUniqueId, For, type JSX, on, onMount, Show } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
+import { isNew } from '../../../shared/cardEdits';
 import { httpUrl } from '../../../shared/httpUrl';
 import { labelName } from '../../../shared/labelName';
 import type { CardEdit, LiveCard, TodoCard, TrelloBoardChoices } from '../../../shared/types';
@@ -8,8 +9,7 @@ import { errorMessage } from '../bridgeError';
 import { focusFirstItem, moveInMenu } from '../menu';
 import { openLinkLogged } from '../openLink';
 import { useProject } from '../projects/projectContext';
-import { isNew } from './cardEdits';
-import { dismissNotice, draftOf, keepDraft, liveCard, noticeOf, pendingOf, readLiveCard, saveText, submitEdit, type TextDraft } from './cardEditStore';
+import { dismissNotice, draftOf, keepDraft, liveCard, noticeOf, pendingOf, readLiveCard, saveText, submitEdit, ticketOf, type TextDraft } from './cardEditStore';
 import Markdown from './MarkdownView';
 import { commentedLine } from './todoItems';
 import { todoOf } from './todoStore';
@@ -191,7 +191,7 @@ function TextField(props: {
   const cancel = () => {
     keep(undefined);
     // Why the last save didn't land goes with what it was for.
-    if (noticeOf(dir)?.cardId === cardId) dismissNotice(dir);
+    if (noticeOf(dir)?.ticket === ticketOf(cardId)) dismissNotice(dir);
     leave();
   };
   const ready = () => field === 'description' || draft()?.value.trim() !== '';

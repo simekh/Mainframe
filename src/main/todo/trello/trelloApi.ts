@@ -22,8 +22,7 @@ const MAX_POLL_MS = 600_000;
 const LOW_BUDGET = 0.3;
 const FIRST_PAUSE_MS = 10_000;
 const MAX_PAUSE_MS = 120_000;
-/** Short enough for a Start, which waits while its card moves. */
-const REQUEST_TIMEOUT_MS = 10_000;
+export const REQUEST_TIMEOUT_MS = 30_000;
 
 /** What an error's body says, cut short: Trello answers with plain text, or JSON with a `message`; a web page says nothing. */
 function reasonIn(body: string): string {
@@ -111,13 +110,16 @@ export class TrelloApi {
   private async fetchOnce(path: string, init: { method?: string; body?: string }, token: string): Promise<Response> {
     let response: Response;
     try {
-      // A timeout rejects as a fetch that can't reach Trello does.
+      // A timeout rejects as a fetch that can't reach Trello does, with an error of its own.
       response = await this.doFetch(`${this.base}${path}`, {
         ...init,
         headers: { Authorization: `Bearer ${token}`, ...(init.body !== undefined && { 'content-type': 'application/json' }) },
         signal: AbortSignal.timeout(this.timeoutMs),
       });
-    } catch {
+    } catch (err) {
+      if (init.method && err instanceof Error && err.name === 'TimeoutError') {
+        throw new TrelloError('http', "Trello didn't answer in time. It may have made the change, so look in Trello before you try again");
+      }
       throw new TrelloError('offline', "Can't reach Trello");
     }
     this.readRateHeaders(response);

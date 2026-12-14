@@ -325,7 +325,8 @@ async function start(
   onQuitBegins(win, beginQuit);
   // Once the window has closed, the quit waits a moment for the sessions beginQuit hung up on: node-pty
   // aborts the app when a session's exit comes in as the app goes (node-pty issue 904). Held after the
-  // window has gone, so it can't start a session meanwhile. A Windows shutdown can't be held up.
+  // window has gone, so it can't start a session meanwhile. It waits for the changes on their way to Trello too, whose
+  // cards show them as made. A Windows shutdown can't be held up.
   let waited = false;
   app.on('will-quit', (event) => {
     if (waited) return;
@@ -333,7 +334,9 @@ async function start(
     // Quit again once Electron is done with this will-quit: an app.quit() made while it runs does nothing,
     // and with no session running the wait is over at once. An update ends with the code that has
     // start.mjs take it, after the same wait, so its sessions are recorded and ended as on Quit.
-    void host.whenAllEnded(QUIT_WAIT_MS).then(() =>
+    const written = Promise.all(projects.list().map(({ dir }) => projects.get(dir)?.todo.settled()));
+    const overdue = new Promise((resolve) => setTimeout(resolve, QUIT_WAIT_MS));
+    void Promise.all([host.whenAllEnded(QUIT_WAIT_MS), Promise.race([written, overdue])]).then(() =>
       setImmediate(() => {
         waited = true;
         if (updating) app.exit(UPDATE_EXIT_CODE);

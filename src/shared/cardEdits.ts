@@ -1,5 +1,5 @@
-import { labelName } from '../../../shared/labelName';
-import type { CardEdit, LiveCard, TodoCard } from '../../../shared/types';
+import { labelName } from './labelName';
+import type { CardEdit, LiveCard, TodoCard } from './types';
 
 /** An item, a checklist or a comment Trello has not given an id yet: shown, with nothing on it to change. */
 const newId = (n: number) => `new:${n}`;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { CardEdit, LiveCard, TodoCard } from '../../../shared/types';
+import type { CardEdit, LiveCard, TodoCard } from './types';
 import { editedCard, editedList } from './cardEdits';
 
 const UI = { id: 'l1', name: 'UI', color: 'green' };

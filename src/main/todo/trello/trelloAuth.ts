@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import type { TrelloConnection } from '../../../shared/types';
 import { writeJsonAtomic } from '../../tasks/taskStore';
 import { openLoopback, PortsBusyError, type Loopback } from './oauthLoopback';
-import { TrelloError, type TrelloTokens } from './trelloApi';
+import { REQUEST_TIMEOUT_MS, TrelloError, type TrelloTokens } from './trelloApi';
 
 /** Mainframe's public OAuth client: it has no secret, so the id is not one either. */
 export const TRELLO_CLIENT_ID = '0o0bnFVq8ZOZ7mywBIx6P6GBwgbNmQDz';
@@ -11,8 +11,6 @@ export const TRELLO_CLIENT_ID = '0o0bnFVq8ZOZ7mywBIx6P6GBwgbNmQDz';
 const SCOPES = 'read:member:trello read:board:trello write:board:trello offline_access';
 const REFRESH_MARGIN_MS = 60_000;
 const DEFAULT_TIMEOUT_MS = 5 * 60_000;
-/** Longer than a card's call waits: a refresh token works once, so an answer given up on could end the sign-in. */
-const REQUEST_TIMEOUT_MS = 30_000;
 
 /** Encryption for the stored tokens; null keeps them in memory only. */
 export interface TokenCrypt {

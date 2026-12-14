@@ -297,7 +297,7 @@ export default function TodoPanel(props: {
   };
   const panelNotice = () => {
     const notice = noticeOf(project.dir);
-    return notice && !notice.undo && props.ticket === `card:${notice.cardId}` ? null : notice;
+    return notice && !notice.undo && props.ticket === notice.ticket ? null : notice;
   };
   const toolsAsk = () => {
     const ask = view()?.ask;

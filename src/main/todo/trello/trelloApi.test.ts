@@ -176,7 +176,7 @@ describe('TrelloApi', () => {
     expect(err).toMatchObject({ kind, message });
   });
 
-  it('a request that gets no answer in time is offline', async () => {
+  it('a read that gets no answer in time is offline; a write may have landed, and says so', async () => {
     // Answers only by honouring the abort signal.
     const hang = vi.fn(
       (_input: string | URL | Request, init?: RequestInit) =>
@@ -189,6 +189,7 @@ describe('TrelloApi', () => {
       timeoutMs: 20,
     });
     expect(await kindOf(api.get('/x'))).toBe('offline');
+    await expect(api.send('POST', '/1/cards', { name: 'a' })).rejects.toThrow("Trello didn't answer in time");
   });
 
   it("sends a write's body as JSON, with the token", async () => {

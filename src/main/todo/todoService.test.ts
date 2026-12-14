@@ -1789,6 +1789,53 @@ it('an edit answers once the list is read again, also when that read fails', asy
   await expect(second).resolves.toBeUndefined();
 });
 
+it('an edit that landed shows in the list though it could not be read again, and a start has it', async () => {
+  const t = await onTrello(PICK, [card(HEX), card('65f000000000000000000013')]);
+  const landsUnread = async (edit: CardEdit, live: LiveCard | null) => {
+    const done = t.service.editCard(HEX, edit);
+    await flush();
+    t.writes.at(-1)!.land({ kind: 'saved', card: live });
+    await flush();
+    t.lastRead().fail(new TrelloError('busy', 'x'));
+    await done;
+  };
+  const checklists = [{ id: 'k1', name: 'Steps', items: [{ id: 'i1', text: 'One', done: true }] }];
+  await landsUnread({ kind: 'text', field: 'description', value: 'Newer', base: '' }, { ...LIVE, description: 'Newer', checklists });
+  expect(t.service.view().cards[0]).toMatchObject({ description: 'Newer', checklists: [{ name: 'Steps', items: [{ text: 'One', done: true }] }] });
+  await start(t);
+  expect(t.starts[0].card!.text).toContain('Newer');
+
+  await landsUnread({ kind: 'archive', on: true }, null);
+  expect(t.service.view().cards.map((c) => c.id)).toEqual(['65f000000000000000000013']);
+});
+
+it("a write that ends after the project left Trello starts none of the agent's syncs", async () => {
+  const t = await onTrello();
+  const edit = t.service.editCard(HEX, tick('a'));
+  await flush();
+  t.service.resetSource();
+  t.writes[0].land();
+  await edit;
+  expect([t.calls, t.reads]).toEqual([[], []]);
+});
+
+it('settled waits for the writes asked for, and for a start whose card has moved, with its move back', async () => {
+  const t = await onTrello(MOVING);
+  let settled = false;
+  t.control.startFails = new Error('Mainframe is quitting');
+  const starting = expect(start(t)).rejects.toThrow('Mainframe is quitting');
+  t.service.close();
+  void t.service.settled().then(() => (settled = true));
+  await flush();
+  t.writes[0].land();
+  await flush();
+  expect([t.writes[1].asked[0], settled]).toEqual(['toList', false]);
+  t.writes[1].land();
+  await starting;
+  await flush();
+  expect(settled).toBe(true);
+});
+
 it('an edit that lands while the list is being read has it read again: that read may be older', async () => {
   const t = await onTrello();
   void t.service.sync({ quiet: true });

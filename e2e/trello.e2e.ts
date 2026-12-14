@@ -428,6 +428,12 @@ test('an edit Trello refuses rolls back and says why, and what was typed stays',
   await box.click();
   await expect(ticket.getByTestId('ticket-edit-error')).toHaveText("Couldn't change the checklists of #12: Trello answered 400: invalid value");
   await expect(box).not.toBeChecked();
+  // Seen, the reason goes with the ticket.
+  await page.keyboard.press('Escape');
+  await expect(ticket).toHaveCount(0);
+  await openLive(page, 12);
+  await expect(ticket.getByTestId('ticket-edit-error')).toHaveCount(0);
+  await expect(page.getByTestId('todo-toast')).toHaveCount(0);
 
   await ticket.getByRole('button', { name: 'Edit description' }).click();
   fake.refuseNext('PUT', 400, 'invalid value for desc');
@@ -703,13 +709,62 @@ test('a card Trello refuses keeps what was typed and says why', async () => {
   await ticket.getByRole('textbox', { name: 'Title' }).fill('Sort by price');
   fake.refuseNext('POST', 400, 'invalid value for desc');
   await ticket.getByTestId('card-add').click();
-  await expect(ticket.getByRole('alert')).toHaveText('Trello answered 400: invalid value for desc');
+  await expect(ticket.getByRole('alert')).toHaveText('Couldn\'t add “Sort by price”: Trello answered 400: invalid value for desc');
   await expect(ticket.getByRole('textbox', { name: 'Title' })).toHaveValue('Sort by price');
   expect(fake.list('To do')).toEqual([12, 15, 19]);
   await ticket.getByTestId('card-add').click();
   await expect(ticket).toHaveCount(0);
   await expect.poll(() => fake.list('To do')).toEqual([22, 12, 15, 19]);
   await app.close();
+});
+
+test('a card still being added when Quick Add closes is added once, and says when Trello refuses it', async () => {
+  const fake = await startFakeTrello([shop()]);
+  const { app, page } = await launch(fake);
+  await setUpTrello(page, app, fake, { list: 'To do' });
+  const ticket = page.getByTestId('ticket-panel');
+  const open = page.getByTestId('todo-add-note');
+  const add = ticket.getByTestId('card-add');
+  const addAndClose = async () => {
+    await open.click();
+    await ticket.getByRole('textbox', { name: 'Title' }).fill('Sort by price');
+    const release = fake.holdNext();
+    await add.click();
+    await page.keyboard.press('Escape');
+    await expect(ticket).toHaveCount(0);
+    return release;
+  };
+
+  const release = await addAndClose();
+  await open.click();
+  await expect(add).toHaveText('Adding…');
+  await expect(add).toBeDisabled();
+  release();
+  await expect(ticket).toHaveCount(0);
+  await expect.poll(() => fake.list('To do')).toEqual([22, 12, 15, 19]);
+
+  fake.refuseNext('POST', 400, 'invalid value');
+  (await addAndClose())();
+  await expect(page.getByTestId('todo-toast')).toContainText('Couldn\'t add “Sort by price”: Trello answered 400: invalid value');
+  await app.close();
+});
+
+test('a change still on its way to Trello when Mainframe quits gets there', async () => {
+  const fake = await startFakeTrello([shop()]);
+  const { app, page } = await launch(fake);
+  await setUpTrello(page, app, fake, { list: 'To do' });
+  const ticket = await openLive(page, 12);
+  const release = fake.holdNext();
+  await ticket.getByRole('checkbox', { name: 'A test covers it' }).click();
+  await ticket.getByRole('textbox', { name: 'Comment' }).fill('Last words');
+  await ticket.getByTestId('comment-send').click();
+  await expect(ticket.getByTestId('card-comment')).toContainText('Last words');
+  const closed = app.close();
+  // The window has gone and the quit is waiting.
+  await new Promise((resolve) => setTimeout(resolve, 700));
+  release();
+  await closed;
+  expect(fake.card(12).comments).toEqual(['Last words']);
 });
 
 const listed = (page: Page) => page.getByTestId('todo-item').evaluateAll((rows) => rows.map((row) => row.textContent!.match(/#(\d+)/)?.[1] ?? 'note'));
