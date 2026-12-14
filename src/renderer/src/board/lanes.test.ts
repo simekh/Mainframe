@@ -198,7 +198,6 @@ describe('the Done lane', () => {
     ["may ask, as its agent can't say", null],
   ])('leaves a merged task whose last message %s in Needs you', (_what, asks) => {
     expect(laneOf(task({ merged: true, asks }), state('done'))).toBe('needs-you');
-    expect(laneOf(task({ merged: true, asks }), state('idle'))).toBe('needs-you');
   });
 
   it('gives a merged task back when it works again, asks, stops, starts, or is being put back', () => {

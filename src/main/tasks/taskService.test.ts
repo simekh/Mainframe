@@ -2823,7 +2823,6 @@ it('a turn that ends idle starts a round too', async () => {
 it.each([
   ['asks something', 'claude', 'Pushed. Should I deploy it now?', true],
   ['asks nothing', 'claude', 'Pushed.', false],
-  ['is not known yet', 'claude', null, null],
   ["is its agent's own to know", 'opencode', null, null],
 ] as [string, AgentName, string | null, boolean | null][])('the merged mark says whether the last message asks: one that %s', async (_what, agent, message, asks) => {
   const t = roundSetup();

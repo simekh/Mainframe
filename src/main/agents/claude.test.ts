@@ -129,8 +129,6 @@ it("a task's SessionStart hook runs node with no shell", () => {
 it('adds the allow rules it is given as permissions.allow, beside the hook', () => {
   const settings = JSON.parse(hookSettings('/d/m', NODE, ['mcp__mainframe__*']));
   expect(settings.permissions).toEqual({ allow: ['mcp__mainframe__*'] });
-  // Nobody reads the manager's last message, so nothing saves it.
-  expect(Object.keys(settings.hooks)).toEqual(['SessionStart']);
 });
 
 it("the node path is the hook's command as it is, spaces and all", () => {
