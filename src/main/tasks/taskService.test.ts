@@ -2927,10 +2927,13 @@ describe('closeWhenTurnOver', () => {
 });
 
 describe('discard', () => {
-  it('discardPreview lists the uncommitted files and the unsaved commits', async () => {
-    const t = roundSetup();
+  it('discardPreview lists the uncommitted files and the unsaved commits, those the remotes no longer have too', async () => {
+    const t = roundSetup({
+      taskGitState: async (_dir, _branch, _path, o) => ({
+        branch: 'unmerged', tip: 'tip', uncommitted: ['a.ts', 'b.ts'], elsewhere: false, unsaved: o?.askRemotes ? ['abc1234 wip'] : [],
+      }),
+    });
     const view = await pausedTask(t);
-    t.states.set(view.branch, { uncommitted: ['a.ts', 'b.ts'], unsaved: ['abc1234 wip'] });
 
     await expect(t.service.discardPreview(view.id)).resolves.toEqual({ uncommitted: ['a.ts', 'b.ts'], unsaved: ['abc1234 wip'] });
   });
