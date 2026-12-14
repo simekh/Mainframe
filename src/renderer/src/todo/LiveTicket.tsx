@@ -1,6 +1,7 @@
-import { createComputed, createEffect, createSignal, createUniqueId, For, type JSX, on, onMount, Show, untrack } from 'solid-js';
+import { createComputed, createEffect, createSignal, createUniqueId, For, type JSX, on, onMount, Show } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
 import { httpUrl } from '../../../shared/httpUrl';
+import { labelName } from '../../../shared/labelName';
 import type { CardEdit, LiveCard, TodoCard, TrelloBoardChoices } from '../../../shared/types';
 import { now } from '../board/ageClock';
 import { errorMessage } from '../bridgeError';
@@ -15,20 +16,21 @@ import { todoOf } from './todoStore';
 
 const keepFocus = (e: MouseEvent) => e.preventDefault();
 
-/** Enter and Esc in a field of the ticket. The Esc goes no further, as it would close the ticket too: a native listener (`on:keydown`). */
-const fieldKeys = (o: { save(): void; leave(): void; saves?: (e: KeyboardEvent) => boolean }) => (e: KeyboardEvent) => {
+/**
+ * Enter and Esc in a field of the ticket; in one of several lines Enter is a new line, and saves with Cmd or Ctrl. The
+ * Esc goes no further, as it would close the ticket too: a native listener (`on:keydown`).
+ */
+const fieldKeys = (o: { save(): void; leave(): void; multiline?: true }) => (e: KeyboardEvent) => {
   // The Enter or Esc that ends an input method's composition is its own.
   if (e.isComposing) return;
   if (e.key === 'Escape') {
     e.stopPropagation();
     o.leave();
-  } else if (e.key === 'Enter' && (o.saves?.(e) ?? true)) {
+  } else if (e.key === 'Enter' && (!o.multiline || e.metaKey || e.ctrlKey)) {
     e.preventDefault();
     o.save();
   }
 };
-/** In a field of several lines Enter is a new line. */
-const withModifier = (e: KeyboardEvent) => e.metaKey || e.ctrlKey;
 
 /**
  * A Trello card as it is now, to change in place: each change shows at once and goes to Trello. Until the card has been
@@ -60,7 +62,7 @@ export default function LiveTicket(props: { card: TodoCard; copy: (why: string |
     on(
       () => todoOf(dir)?.syncedAt,
       () => {
-        if (untrack(() => pendingOf(dir, id).length === 0)) void read();
+        if (pendingOf(dir, id).length === 0) void read();
       },
     ),
   );
@@ -82,7 +84,7 @@ export default function LiveTicket(props: { card: TodoCard; copy: (why: string |
 
           <Show when={card().labels.length > 0}>
             <div class="ticket-meta">
-              <For each={card().labels}>{(label) => <span class="todo-label">{label.name || label.color}</span>}</For>
+              <For each={card().labels}>{(label) => <span class="todo-label">{labelName(label)}</span>}</For>
             </div>
           </Show>
           <CardActions dir={dir} card={card()} submit={submit} link={props.link} />
@@ -189,7 +191,9 @@ function TextField(props: {
   const save = async (overwrite = false) => {
     const typed = draft();
     if (!typed || !ready()) return;
-    const { base, value } = typed;
+    const { base } = typed;
+    // As Trello will have it.
+    const value = field === 'title' ? typed.value.trim() : typed.value;
     if (value === props.text) return cancel();
     leave();
     // What is typed on meanwhile starts from this save, so the next one doesn't take it for a change made in Trello.
@@ -201,7 +205,7 @@ function TextField(props: {
       if (now.value === value) keep(undefined);
       return;
     }
-    keep({ value: now.value, base, ...(result.kind === 'conflict' && { conflict: result.current }) });
+    keep({ value: now.value, base, ...(result.kind === 'conflict' && { conflict: true }) });
     setEditing(true);
   };
   const reload = () => {
@@ -243,18 +247,18 @@ function TextField(props: {
                 class="ticket-description-field"
                 value={typed().value}
                 onInput={(e) => type(e.currentTarget.value)}
-                on:keydown={fieldKeys({ save: () => void save(), leave, saves: withModifier })}
+                on:keydown={fieldKeys({ save: () => void save(), leave, multiline: true })}
               />
             </Show>
           </Show>
-          <Show when={typed().conflict !== undefined}>
+          <Show when={typed().conflict}>
             <p class="ticket-conflict" data-testid="text-conflict" role="alert">
               Changed in Trello since you opened it. Overwrite it with yours, or reload and lose yours?
             </p>
           </Show>
           <div class="ticket-note-actions">
             <Show
-              when={typed().conflict === undefined}
+              when={!typed().conflict}
               fallback={
                 <>
                   <button class="btn" onMouseDown={keepFocus} onClick={() => void save(true)}>
@@ -297,13 +301,13 @@ function CardActions(props: { dir: string; card: LiveCard; submit: Submit; link:
     window.mainframe.trelloBoardChoices(board).then(setChoices, (err: unknown) => setError(errorMessage(err)));
   };
   const has = (labelId: string) => props.card.labels.some((l) => l.id === labelId);
-  const waiting = () => <p class="ticket-menu-note">{error() ?? 'Reading the board…'}</p>;
+  /** In place of a menu's items: why there are `none`. */
+  const note = (none: string) => <p class="ticket-menu-note">{choices() ? none : (error() ?? 'Reading the board…')}</p>;
 
   return (
     <div class="ticket-tools">
       <Menu name="Labels" testId="card-labels" onOpen={load}>
-        {/* A label with neither a name nor a colour can't be told apart, so it isn't offered. */}
-        <For each={choices()?.labels.filter((l) => l.name || l.color)} fallback={choices() ? <p class="ticket-menu-note">No labels on this board</p> : waiting()}>
+        <For each={choices()?.labels.filter(labelName)} fallback={note('No labels on this board')}>
           {(label) => (
             <button
               role="menuitemcheckbox"
@@ -312,16 +316,13 @@ function CardActions(props: { dir: string; card: LiveCard; submit: Submit; link:
               onMouseDown={keepFocus}
               onClick={() => void props.submit({ kind: 'label', label, on: !has(label.id) })}
             >
-              {label.name || label.color}
+              {labelName(label)}
             </button>
           )}
         </For>
       </Menu>
       <Menu name="Move to" testId="card-move" onOpen={load}>
-        <For
-          each={choices()?.lists.filter((l) => l.id !== pick()?.listId)}
-          fallback={choices() ? <p class="ticket-menu-note">No other list on this board</p> : waiting()}
-        >
+        <For each={choices()?.lists.filter((l) => l.id !== pick()?.listId)} fallback={note('No other list on this board')}>
           {(list) => (
             <button role="menuitem" class="card-menu-item" onMouseDown={keepFocus} onClick={() => void props.submit({ kind: 'move', listId: list.id })}>
               {list.name}
@@ -487,7 +488,7 @@ function Comments(props: { dir: string; cardId: string; comments: LiveCard['comm
           aria-label="Comment"
           value={typed()}
           onInput={(e) => type(e.currentTarget.value)}
-          on:keydown={fieldKeys({ save: () => void send(), leave: () => field.blur(), saves: withModifier })}
+          on:keydown={fieldKeys({ save: () => void send(), leave: () => field.blur(), multiline: true })}
         />
         <Show when={typed().trim()}>
           <div class="ticket-note-actions">

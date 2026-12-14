@@ -147,6 +147,17 @@ export async function dragBy(page: Page, testId: string, dx: number): Promise<vo
   await page.mouse.up();
 }
 
+/** Drags a list's row up or down by `dy` from near its top left, and lets go unless `hold`; resolves with where it was pressed. */
+export async function dragRow(page: Page, row: Locator, dy: number, o: { hold?: boolean } = {}): Promise<{ x: number; y: number }> {
+  const r = (await row.boundingBox())!;
+  const [x, y] = [r.x + 20, r.y + 14];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + dy, { steps: 8 });
+  if (!o.hold) await page.mouse.up();
+  return { x, y };
+}
+
 /** The row along the window's top: every panel and strip starts under it. */
 export const ROW_HEIGHT = 46;
 

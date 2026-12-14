@@ -1,12 +1,12 @@
 import * as z from 'zod/v4';
-import type { TodoCard, TodoSource, TrelloBoardChoices, TrelloBoardRef, TrelloPick } from '../../../shared/types';
-import { TODO_CARD } from '../todoSchema';
+import { labelName } from '../../../shared/labelName';
+import type { TodoCard, TodoSource, TrelloBoardChoices, TrelloBoardRef, TrelloLabel, TrelloPick } from '../../../shared/types';
+import { TODO_CARD, TRELLO_LABEL } from '../todoSchema';
 import { TrelloError, type TrelloApi } from './trelloApi';
 
 type Api = Pick<TrelloApi, 'get'>;
 
-export const LABELS = z.array(z.object({ id: z.string(), name: z.string(), color: z.string().nullable() }));
-type RawLabel = z.infer<typeof LABELS>[number];
+export const LABELS = z.array(TRELLO_LABEL);
 const LISTS = z.array(z.object({ id: z.string(), name: z.string(), pos: z.number() }));
 const BOARDS = z.array(z.object({ id: z.string(), name: z.string(), url: z.string() }));
 
@@ -17,7 +17,7 @@ interface RawCard {
   desc: string;
   pos: number;
   shortUrl: string;
-  labels?: RawLabel[];
+  labels?: TrelloLabel[];
   checklists?: {
     name: string;
     pos: number;
@@ -35,7 +35,7 @@ function toCard(raw: RawCard, pick: TrelloPick): TodoCard {
     number: `#${raw.idShort}`,
     title: raw.name,
     description: raw.desc,
-    labels: labels.flatMap((l) => l.name || l.color || []),
+    labels: labels.flatMap((l) => labelName(l) || []),
     checklists: (raw.checklists ?? []).sort(byPos).map((list) => ({
       name: list.name,
       items: (list.checkItems ?? []).sort(byPos).map((i) => ({ text: i.name, done: i.state === 'complete' })),

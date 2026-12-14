@@ -299,7 +299,6 @@ it("a first sync runs with no tools allowed, then asks the owner to confirm the 
     error: null,
     ask: { kind: 'tools', connector: 'Tracker', tools: TOOLS },
     setUp: false,
-    sourceKind: 'agent',
     trello: null,
     pollMs: null,
     notice: null,
@@ -353,7 +352,6 @@ it('confirming keeps the tools and syncs with exactly those allowed; the cards, 
     error: null,
     ask: null,
     setUp: true,
-    sourceKind: 'agent',
     trello: null,
     pollMs: null,
     notice: null,
@@ -1027,7 +1025,7 @@ it('a Todo file from a newer Mainframe: the panel says so, and nothing syncs or 
   const message = t.service.view().error!;
 
   expect(message).toContain('newer Mainframe');
-  expect(t.service.view()).toEqual({ source: null, syncedAt: null, cards: [], notes: [], syncing: false, longSync: false, error: message, ask: null, setUp: false, sourceKind: 'agent', trello: null, pollMs: null, notice: null });
+  expect(t.service.view()).toEqual({ source: null, syncedAt: null, cards: [], notes: [], syncing: false, longSync: false, error: message, ask: null, setUp: false, trello: null, pollMs: null, notice: null });
 
   await expect(t.service.sync()).rejects.toThrow(message);
   expect(() => t.service.saveNote({ title: 'A note', text: '' })).toThrow(message);
@@ -1498,7 +1496,7 @@ it('with a Trello pick, sync reads Trello and runs no agent', async () => {
 
   expect(t.reads.map((r) => r.pick)).toEqual([PICK]);
   expect(t.calls).toEqual([]);
-  const view = { source: TRELLO_SOURCE, cards: CARDS, syncedAt: NOW, sourceKind: 'trello', pollMs: 60_000, setUp: true, error: null, notice: null };
+  const view = { source: TRELLO_SOURCE, cards: CARDS, syncedAt: NOW, trello: PICK, pollMs: 60_000, setUp: true, error: null, notice: null };
   expect(t.service.view()).toMatchObject(view);
   expect(t.todo()).toMatchObject({ trello: PICK, source: TRELLO_SOURCE, cards: CARDS, syncedAt: NOW });
   expect(t.make().view()).toMatchObject(view);
@@ -1572,7 +1570,7 @@ it('drops a read that finished after the source changed', async () => {
   reset.service.resetSource();
   reset.lastRead().resolve([card('c9')]);
   expect(await resetRead).toEqual({ error: SYNC_STOPPED });
-  expect(reset.service.view()).toMatchObject({ cards: CARDS, syncing: false, sourceKind: 'agent' });
+  expect(reset.service.view()).toMatchObject({ cards: CARDS, syncing: false, trello: null });
 
   // Another list picked mid-read: only the new list's read counts.
   const other = setup();
@@ -1647,7 +1645,7 @@ it('a gone list says so and keeps the cards', async () => {
   t.lastRead().fail(new TrelloError('notFound', 'Trello answered 404'));
 
   expect(await gone).toEqual({ error: GONE });
-  expect(t.service.view()).toMatchObject({ error: GONE, notice: null, cards: CARDS, sourceKind: 'trello', syncing: false });
+  expect(t.service.view()).toMatchObject({ error: GONE, notice: null, cards: CARDS, trello: PICK, syncing: false });
   expect(t.todo().trello).toEqual(PICK);
 
   // Picking again clears it before the read.
@@ -1718,7 +1716,7 @@ it("useTrello forgets the agent's tools and list", async () => {
   expect(t.todo().readTools).toBeUndefined();
   expect(t.todo().pickedList).toBeUndefined();
   expect(t.todo().trello).toEqual(PICK);
-  expect(t.service.view()).toMatchObject({ ask: null, error: null, syncing: true, sourceKind: 'trello' });
+  expect(t.service.view()).toMatchObject({ ask: null, error: null, syncing: true, trello: PICK });
 });
 
 it('resetSource forgets the pick', async () => {
@@ -1728,7 +1726,7 @@ it('resetSource forgets the pick', async () => {
   t.service.resetSource();
 
   expect(t.todo().trello).toBeUndefined();
-  expect(t.service.view()).toMatchObject({ sourceKind: 'agent', trello: null, pollMs: null, setUp: false, cards: CARDS });
+  expect(t.service.view()).toMatchObject({ trello: null, pollMs: null, setUp: false, cards: CARDS });
   void t.service.sync();
   expect(t.calls).toHaveLength(1);
   expect(t.reads).toHaveLength(1);
@@ -1806,8 +1804,8 @@ it('a conflict changed nothing, so nothing is read again', async () => {
   const t = await onTrello();
   const edit = t.service.editCard(HEX, { kind: 'text', field: 'title', value: 'Mine', base: 'Old' });
   await flush();
-  t.writes[0].land({ kind: 'conflict', current: 'Theirs' });
-  expect(await edit).toEqual({ kind: 'conflict', current: 'Theirs' });
+  t.writes[0].land({ kind: 'conflict' });
+  expect(await edit).toEqual({ kind: 'conflict' });
   expect(t.reads).toEqual([]);
 });
 

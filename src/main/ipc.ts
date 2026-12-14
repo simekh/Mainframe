@@ -306,7 +306,7 @@ export function registerIpc(
   ipcMain.handle(IPC.pollTodo, async (_e, dir: string) => {
     // Only a Trello list is polled: an agent's run costs the owner, so only their Sync starts one.
     const todo = todoOf(dir);
-    if (todo.view().sourceKind === 'trello') await todo.sync({ quiet: true });
+    if (todo.view().trello) await todo.sync({ quiet: true });
   });
   ipcMain.handle(IPC.openCard, (_e, dir: string, cardId: string) => todoOf(dir).openCard(cardId));
   ipcMain.handle(IPC.editCard, (_e, dir: string, cardId: string, raw: unknown) => {

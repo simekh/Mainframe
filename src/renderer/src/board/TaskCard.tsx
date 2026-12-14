@@ -7,7 +7,7 @@ import type { SessionState } from '../taskModel';
 import { useProject } from '../projects/projectContext';
 import { closeTask, isSuggesting, putBackTask, reopenTask, select, tasksOf } from '../tasksStore';
 import { focusCardWhenShown } from './cardMoves';
-import { cardActivity, cardAge, cardAsk, glyphOf, stateLabel, type Lane } from './lanes';
+import { cardActivity, cardAge, cardAsk, glyphOf, problemBeside, stateLabel, type Lane } from './lanes';
 import StatusGlyph from './StatusGlyph';
 
 // Cards and their buttons don't take focus on click, so typing stays in the terminal.
@@ -26,8 +26,6 @@ export default function TaskCard(props: {
   const glyph = () => glyphOf(props.task, props.session);
   const label = () => stateLabel(props.task, props.session);
   const activity = () => cardActivity(props.task, props.session);
-  /** What went wrong, on a card whose activity line has something else to say. */
-  const besides = () => (activity().kind !== 'problem' && !props.task.puttingBack ? props.task.problem : null);
   const ask = () => cardAsk(props.task, props.session, props.lane);
   const project = useProject();
   const selected = () => props.task.id === tasksOf(project.dir).selectedId;
@@ -113,7 +111,7 @@ export default function TaskCard(props: {
       >
         {activity().text}
       </p>
-      <Show when={besides()}>
+      <Show when={problemBeside(props.task, props.session)}>
         {(problem) => (
           <p class="card-activity problem" data-testid="task-problem" title={problem()}>
             {problem()}

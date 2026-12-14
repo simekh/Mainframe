@@ -69,7 +69,7 @@ export default function TicketPanel(props: {
   // Why the last change to this card failed: said here, over the footer, wherever in the card the change was made.
   const editError = () => {
     const notice = noticeOf(project.dir);
-    return notice?.failed && notice.cardId === card()?.id ? notice.text : null;
+    return notice && !notice.undo && notice.cardId === card()?.id ? notice.text : null;
   };
   // Seen here, it doesn't show again at the panel's foot.
   onCleanup(() => editError() !== null && dismissNotice(project.dir));
@@ -107,7 +107,7 @@ export default function TicketPanel(props: {
     );
   };
   // On a Trello project signed in to, the new todo is a card on its list unless the owner keeps it here.
-  const offersTrello = () => props.item === 'new-note' && view()?.sourceKind === 'trello' && trelloSignedIn();
+  const offersTrello = () => props.item === 'new-note' && view()?.trello != null && trelloSignedIn();
   const [inTrello, setInTrello] = createSignal(true);
   const [at, setAt] = createSignal<NewCard['at']>('top');
   // Another project's Quick Add may be open beside this one, and radios of one name are one group in the whole window.
@@ -196,13 +196,13 @@ export default function TicketPanel(props: {
                 <textarea value={text()} readOnly={adding()} onInput={(e) => setText(e.currentTarget.value)} />
               </label>
               <Show when={offersTrello()}>
-                <div class="ticket-choices" role="radiogroup" aria-label="Where it goes">
+                <div class="nt-agents" role="radiogroup" aria-label="Where it goes">
                   <Choice name={`where-${ids}`} label="Add to Trello" on={inTrello()} pick={() => setInTrello(true)} />
                   <Choice name={`where-${ids}`} label="Keep in Mainframe" on={!inTrello()} pick={() => setInTrello(false)} />
                 </div>
               </Show>
               <Show when={addsCard()}>
-                <div class="ticket-choices" role="radiogroup" aria-label="Place on the list">
+                <div class="nt-agents" role="radiogroup" aria-label="Place on the list">
                   <Choice name={`place-${ids}`} label="Top of the list" on={at() === 'top'} pick={() => setAt('top')} />
                   <Choice name={`place-${ids}`} label="Bottom" on={at() === 'bottom'} pick={() => setAt('bottom')} />
                 </div>
@@ -258,7 +258,7 @@ export default function TicketPanel(props: {
           }
         >
           {(c) => (
-            <Show when={view()?.sourceKind === 'trello'} fallback={<CardCopy card={c()} link={cardLink()} note={syncedNote()} />}>
+            <Show when={view()?.trello} fallback={<CardCopy card={c()} link={cardLink()} note={syncedNote()} />}>
               <LiveTicket
                 card={c()}
                 link={cardLink()}
@@ -359,7 +359,7 @@ export default function TicketPanel(props: {
 
 function Choice(props: { name: string; label: string; on: boolean; pick(): void }) {
   return (
-    <label>
+    <label class="nt-agent">
       <input type="radio" name={props.name} checked={props.on} onChange={() => props.pick()} />
       {props.label}
     </label>

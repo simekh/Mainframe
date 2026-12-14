@@ -1,3 +1,4 @@
+import { labelName } from '../../../shared/labelName';
 import type { CardEdit, LiveCard, TodoCard } from '../../../shared/types';
 
 /** An item, a checklist or a comment Trello has not given an id yet: shown, with nothing on it to change. */
@@ -13,7 +14,7 @@ const inItems = (card: LiveCard, change: (items: Checklist['items']) => Checklis
 function applied(card: LiveCard, edit: CardEdit): LiveCard {
   switch (edit.kind) {
     case 'text':
-      return { ...card, [edit.field]: edit.field === 'title' ? edit.value.trim() : edit.value };
+      return { ...card, [edit.field]: edit.value };
     case 'label': {
       const has = card.labels.some((l) => l.id === edit.label.id);
       if (has === edit.on) return card;
@@ -55,10 +56,10 @@ export function editedList(cards: TodoCard[], edits: { cardId: string; edit: Car
     const change = (to: (card: TodoCard) => TodoCard) => (list = list.map((c) => (c.id === cardId ? to(c) : c)));
     switch (edit.kind) {
       case 'text':
-        change((c) => ({ ...c, [edit.field]: edit.field === 'title' ? edit.value.trim() : edit.value }));
+        change((c) => ({ ...c, [edit.field]: edit.value }));
         break;
       case 'label': {
-        const name = edit.label.name || (edit.label.color ?? '');
+        const name = labelName(edit.label);
         change((c) => ({ ...c, labels: [...c.labels.filter((l) => l !== name), ...(edit.on ? [name] : [])] }));
         break;
       }

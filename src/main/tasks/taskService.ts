@@ -58,7 +58,7 @@ export interface TaskServiceDeps {
   status(sessionId: string): ProgramStatus | null;
   onChange(tasks: TaskView[]): void;
   /** A task has moved to Discarded, by hand or by a round. */
-  onDiscarded?(task: TaskView): void;
+  onDiscarded(task: TaskView): void;
   newId?: () => string;
   now?: () => number;
   warn?: (msg: string) => void;
@@ -548,7 +548,7 @@ export class TaskService {
     task.endedAt = this.now();
     this.problems.delete(task.id);
     this.commit();
-    if (place === 'discarded') this.deps.onDiscarded?.(this.view(task));
+    if (place === 'discarded') this.deps.onDiscarded(this.view(task));
   }
 
   private async addWorktree(task: TaskRecord, create: boolean): Promise<void> {

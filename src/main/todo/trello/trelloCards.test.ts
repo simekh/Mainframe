@@ -109,7 +109,7 @@ describe('editCard', () => {
     ['description', 'Body'],
   ] as const)('a %s changed in Trello since the edit began is a conflict, and nothing is written', async (field, current) => {
     const api = fakeApi();
-    expect(await editCard(api, pick, 'c1', { kind: 'text', field, value: 'Mine', base: 'Older' })).toEqual({ kind: 'conflict', current });
+    expect(await editCard(api, pick, 'c1', { kind: 'text', field, value: 'Mine', base: 'Older' })).toEqual({ kind: 'conflict' });
     expect(api.writes).toEqual([]);
   });
 

@@ -85,29 +85,32 @@ function posAt(others: { pos: number }[], at: number): Pos {
   return (others[at - 1].pos + others[at].pos) / 2;
 }
 
+/** After an edit that changes where the card is, not what its ticket shows. */
+const MOVED: CardEditResult = { kind: 'saved', card: null };
+
 /** Makes one change. A text Trello has changed since the edit began is a conflict, and nothing is written. */
 export async function editCard(api: Api, pick: TrelloPick, cardId: string, edit: CardEdit): Promise<CardEditResult> {
   const path = cardPath(cardId);
+  const itemPath = (itemId: string) => `${path}/checkItem/${encodeURIComponent(itemId)}`;
   switch (edit.kind) {
     case 'move':
       await api.send('PUT', path, { idList: edit.listId, pos: 'top' });
-      return { kind: 'saved', card: null };
+      return MOVED;
     case 'archive':
       await api.send('PUT', path, { closed: edit.on });
-      return { kind: 'saved', card: null };
+      return MOVED;
     case 'rank': {
       const others = await othersOnList(api, pick, cardId);
       const at = edit.beforeId === null ? others.length : others.findIndex((c) => c.id === edit.beforeId);
       if (at < 0) throw new Error('The list has changed in Trello');
       await api.send('PUT', path, { pos: posAt(others, at) });
-      return { kind: 'saved', card: null };
+      return MOVED;
     }
     case 'text': {
       const value = edit.field === 'title' ? titleOf(edit.value) : edit.value;
       if (!edit.overwrite) {
-        const now = await readCard(api, cardId);
-        const current = now[edit.field];
-        if (current !== edit.base && current !== value) return { kind: 'conflict', current };
+        const current = (await readCard(api, cardId))[edit.field];
+        if (current !== edit.base && current !== value) return { kind: 'conflict' };
       }
       await api.send('PUT', path, edit.field === 'title' ? { name: value } : { desc: value });
       break;
@@ -117,13 +120,13 @@ export async function editCard(api: Api, pick: TrelloPick, cardId: string, edit:
       else await api.send('DELETE', `${path}/idLabels/${encodeURIComponent(edit.label.id)}`);
       break;
     case 'tick':
-      await api.send('PUT', `${path}/checkItem/${encodeURIComponent(edit.itemId)}`, { state: edit.done ? 'complete' : 'incomplete' });
+      await api.send('PUT', itemPath(edit.itemId), { state: edit.done ? 'complete' : 'incomplete' });
       break;
     case 'renameItem':
-      await api.send('PUT', `${path}/checkItem/${encodeURIComponent(edit.itemId)}`, { name: edit.text });
+      await api.send('PUT', itemPath(edit.itemId), { name: edit.text });
       break;
     case 'removeItem':
-      await api.send('DELETE', `${path}/checkItem/${encodeURIComponent(edit.itemId)}`);
+      await api.send('DELETE', itemPath(edit.itemId));
       break;
     case 'addItem':
       await api.send('POST', `/1/checklists/${encodeURIComponent(edit.checklistId)}/checkItems`, { name: edit.text, pos: 'bottom' });

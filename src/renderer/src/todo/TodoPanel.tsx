@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, createUniqueId, For, Match, onCleanup, Show, Switch, untrack } from 'solid-js';
 import { httpUrl } from '../../../shared/httpUrl';
-import type { CardEditResult, StartCheck, SyncModel } from '../../../shared/types';
+import type { StartCheck, SyncModel } from '../../../shared/types';
 import { now } from '../board/ageClock';
 import { aheadOf } from '../board/StartCheckWarning';
 import { errorMessage } from '../bridgeError';
@@ -292,7 +292,7 @@ export default function TodoPanel(props: {
   };
   const panelNotice = () => {
     const notice = noticeOf(project.dir);
-    return notice?.failed && props.ticket === `card:${notice.cardId}` ? null : notice;
+    return notice && !notice.undo && props.ticket === `card:${notice.cardId}` ? null : notice;
   };
   const toolsAsk = () => {
     const ask = view()?.ask;
@@ -319,15 +319,15 @@ export default function TodoPanel(props: {
     resetTodoSource(project.dir);
     setSetup('agent');
   };
-  const trello = () => view()?.sourceKind === 'trello';
+  const trello = () => view()?.trello != null;
   // The Trello cards rank by a drag, or Alt+Up and Alt+Down; the todos kept in Mainframe, under them, stay as they are.
   const ranked = createMemo(() =>
     props.state === 'open' && tab() === 'todo' && trello() && trelloSignedIn() ? shownItems().filter((i) => i.kind === 'card') : [],
   );
-  const rank = async (key: string, to: number): Promise<CardEditResult | { kind: 'failed' } | null> => {
+  const rank = (key: string, to: number) => {
     const shown = ranked();
     const from = shown.findIndex((i) => i.key === key);
-    if (from < 0 || to < 0 || to >= shown.length || to === from) return null;
+    if (from < 0 || to < 0 || to >= shown.length || to === from) return;
     const { card } = shown[from];
     const beforeId = rankBefore(listedCards(project.dir).map((c) => c.id), shown.map((i) => i.id), card!.id, to);
     return submitEdit(project.dir, card!, { kind: 'rank', beforeId });
@@ -347,8 +347,8 @@ export default function TodoPanel(props: {
     if (e.repeat) return;
     const button = e.currentTarget;
     // Moving its row drops the focus from it, there and, refused, back.
-    void rank(key, at + step).then((done) => {
-      if (done?.kind === 'failed' && document.activeElement === document.body) button.focus();
+    void rank(key, at + step)?.then((done) => {
+      if (done.kind === 'failed' && document.activeElement === document.body) button.focus();
     });
     queueMicrotask(() => button.focus());
   };
@@ -798,22 +798,24 @@ export default function TodoPanel(props: {
                 {(notice) => (
                   <div
                     class="todo-toast"
-                    classList={{ failed: notice().failed }}
+                    classList={{ failed: !notice().undo }}
                     data-testid="todo-toast"
-                    role={notice().failed ? 'alert' : 'status'}
+                    role={notice().undo ? 'status' : 'alert'}
                   >
                     <p>{notice().text}</p>
-                    <Show when={notice().undo}>
+                    <Show
+                      when={notice().undo}
+                      fallback={
+                        <button class="card-act" data-testid="todo-toast-dismiss" onMouseDown={keepFocus} onClick={() => dismissNotice(project.dir)}>
+                          Dismiss
+                        </button>
+                      }
+                    >
                       {(undo) => (
                         <button class="card-act" data-testid="todo-undo" onMouseDown={keepFocus} onClick={() => undo()()}>
                           Undo
                         </button>
                       )}
-                    </Show>
-                    <Show when={notice().failed}>
-                      <button class="card-act" data-testid="todo-toast-dismiss" onMouseDown={keepFocus} onClick={() => dismissNotice(project.dir)}>
-                        Dismiss
-                      </button>
                     </Show>
                   </div>
                 )}

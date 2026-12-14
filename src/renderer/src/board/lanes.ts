@@ -79,6 +79,10 @@ export function cardActivity(
   return { text: task.branch, kind: 'branch' };
 }
 
+/** What went wrong, on a card whose activity line has something else to say. */
+export const problemBeside = (task: TaskView, s: SessionState | undefined): string | null =>
+  cardActivity(task, s).kind === 'problem' || task.puttingBack ? null : task.problem;
+
 /** What a card offers on its last row: Answer, Finish on a merged card that isn't known to ask, or a Paused card's three. */
 export type CardAct = 'answer' | 'finish' | 'paused';
 

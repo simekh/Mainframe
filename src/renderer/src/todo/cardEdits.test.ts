@@ -18,7 +18,7 @@ const [ONE, TWO] = LIVE.checklists[0].items;
 
 describe('editedCard', () => {
   it.each<[CardEdit, Partial<LiveCard>]>([
-    [{ kind: 'text', field: 'title', value: ' New ', base: 'Title' }, { title: 'New' }],
+    [{ kind: 'text', field: 'title', value: 'New', base: 'Title' }, { title: 'New' }],
     [{ kind: 'text', field: 'description', value: 'New', base: 'Body' }, { description: 'New' }],
     [{ kind: 'label', label: RED, on: true }, { labels: [UI, RED] }],
     [{ kind: 'label', label: UI, on: true }, {}],

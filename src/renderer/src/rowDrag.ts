@@ -1,5 +1,4 @@
-import { createEffect, createSignal, on } from 'solid-js';
-import { dropIndex, shiftOf } from './projects/railOrder';
+import { createEffect, createMemo, createSignal, on } from 'solid-js';
 
 /** How far a press on a row moves before it is a drag and no longer a click. */
 const DRAG_THRESHOLD = 4;
@@ -14,6 +13,22 @@ interface Drag {
   to: number;
   dy: number;
   slot: number;
+}
+
+/**
+ * Where the row at `from` lands once dragged by `dy`: past each row whose middle its leading edge has passed. The edge
+ * rather than its own middle, which in rows of unlike heights may never get as far as the last row's.
+ */
+export function dropIndex(rows: readonly { top: number; bottom: number }[], from: number, dy: number): number {
+  const { top, bottom } = rows[from];
+  return rows.filter((row, i) => i !== from && (row.top + row.bottom) / 2 < (i < from ? top : bottom) + dy).length;
+}
+
+/** Which way another row slides while the row at `from` hovers over the slot at `to`: up (-1), down (1) or not at all. */
+export function shiftOf(i: number, from: number, to: number): -1 | 0 | 1 {
+  if (from < i && i <= to) return -1;
+  if (to <= i && i < from) return 1;
+  return 0;
 }
 
 /** Swallows the click that ends a drag, wherever the pointer was let go, so it presses nothing. */
@@ -44,7 +59,8 @@ export function createRowDrag(o: {
   /** Ends the press under way, if any, without moving its row. */
   let letGo: (() => void) | undefined;
   // The list going, or a row coming or going, leaves nothing the drag measured true.
-  createEffect(on(() => o.keys().join('\n'), () => letGo?.(), { defer: true }));
+  // By value: the list is built anew at each change to a card, its rows the same.
+  createEffect(on(createMemo(() => o.keys().join('\n')), () => letGo?.(), { defer: true }));
 
   const press = (e: PointerEvent & { currentTarget: HTMLElement }, key: string) => {
     if (e.button !== 0 || !o.keys().includes(key) || (e.target as Element).closest(o.ignore)) return;

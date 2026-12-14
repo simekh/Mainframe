@@ -27,7 +27,7 @@ export interface FakeTrello {
   /** The next API request (not the sign-in's) answers `status` with `headers`, once. */
   respondNext(status: number, headers?: Record<string, string>): void;
   /** The next write sent with `method` is refused with `status` and `message`, once; every other request goes on. */
-  refuseNext(method: 'POST' | 'PUT' | 'DELETE', status: number, message?: string): void;
+  refuseNext(method: 'POST' | 'PUT', status: number, message: string): void;
   /** The next write waits, made and answered only once the returned function is called. */
   holdNext(): () => void;
   /** The numbers of a list's cards, in order, after the app's writes. */
@@ -322,7 +322,7 @@ export async function startFakeTrello(state: FakeBoard[]): Promise<FakeTrello> {
     requests,
     set: (state) => void (boards = keep(state)),
     respondNext: (status, headers = {}) => void (next = { status, headers }),
-    refuseNext: (method, status, message = `answered ${status} by the test`) => void (refuse = { method, status, message }),
+    refuseNext: (method, status, message) => void (refuse = { method, status, message }),
     holdNext: () => {
       let release!: () => void;
       held = new Promise((resolve) => (release = resolve));

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { cleanUp, launchApp, setWindowWidth } from './launch';
 import {
-  box, closePaneKey, launches, managerLaunches, projectPane as pane, railRow as row, report, repo, rowButton, screen, sendLine,
+  box, closePaneKey, dragRow, launches, managerLaunches, projectPane as pane, railRow as row, report, repo, rowButton, screen, sendLine,
   startIn,
 } from './tasks';
 
@@ -216,14 +216,7 @@ test('Alt+Up and Alt+Down on a row move its project in the list, Cmd+1 follows, 
 test('dragging a row moves its project in the list; a short press is still a click, and a drag focuses nothing', async () => {
   const [a, b, c] = [repo(), repo(), repo()];
   const { app, page, dataDir } = await launchApp({}, [a, b, c]);
-  const drag = async (dir: string, dy: number) => {
-    const r = await boxOf(row(page, dir).getByTestId('rail-show'));
-    const [x, y] = [r.x + 20, r.y + r.height / 2];
-    await page.mouse.move(x, y);
-    await page.mouse.down();
-    await page.mouse.move(x, y + dy, { steps: 8 });
-    await page.mouse.up();
-  };
+  const drag = (dir: string, dy: number) => dragRow(page, row(page, dir).getByTestId('rail-show'), dy);
   await expect(row(page, a)).toHaveAttribute('data-focused', 'true');
 
   // c to the top: the focus stays on a.
@@ -268,14 +261,7 @@ test('a drag lets go of the row, moving nothing, when the list goes, a project c
   const [a, b, c] = [repo(), repo(), repo()];
   const { app, page, dataDir } = await launchApp({}, [a, b, c]);
   const dragging = page.locator('[data-testid=rail-project][data-dragging=true]');
-  const press = async (dir: string, dy: number) => {
-    const r = await boxOf(row(page, dir).getByTestId('rail-show'));
-    const [x, y] = [r.x + 20, r.y + r.height / 2];
-    await page.mouse.move(x, y);
-    await page.mouse.down();
-    await page.mouse.move(x, y + dy, { steps: 4 });
-    return { x, y };
-  };
+  const press = (dir: string, dy: number) => dragRow(page, row(page, dir).getByTestId('rail-show'), dy, { hold: true });
   const rowStep = (await boxOf(row(page, b))).y - (await boxOf(row(page, a))).y;
 
   // Turned off mid-drag, from the keyboard: letting go afterwards moves nothing.

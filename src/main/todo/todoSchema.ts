@@ -2,7 +2,7 @@
 // file under plain Node, which cannot resolve a relative import without its extension. Types are erased, so they may
 // come from anywhere.
 import * as z from 'zod/v4';
-import type { CardEdit, NewCard, TaskCardRef, TodoCard, TodoListRef, TodoNote, TodoSource, TrelloPick } from '../../shared/types';
+import type { CardEdit, NewCard, TaskCardRef, TodoCard, TodoListRef, TodoNote, TodoSource, TrelloLabel, TrelloPick } from '../../shared/types';
 
 // No `.min`, `.max` or `.regex` anywhere here: the JSON Schema of SYNC_ANSWER goes to `claude -p --json-schema`,
 // which may reject the keywords they add. Each `satisfies` keeps a schema in step with its type.
@@ -55,10 +55,12 @@ export const TRELLO_PICK = z.object({
   urgentLabelIds: z.array(z.string()),
 }) satisfies z.ZodType<TrelloPick>;
 
+export const TRELLO_LABEL = z.object({ id: z.string(), name: z.string(), color: z.string().nullable() }) satisfies z.ZodType<TrelloLabel>;
+
 /** What the page may ask to change on a Trello card. */
 export const CARD_EDIT = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('text'), field: z.enum(['title', 'description']), value: z.string(), base: z.string(), overwrite: z.boolean().optional() }),
-  z.object({ kind: z.literal('label'), label: z.object({ id: z.string(), name: z.string(), color: z.string().nullable() }), on: z.boolean() }),
+  z.object({ kind: z.literal('label'), label: TRELLO_LABEL, on: z.boolean() }),
   z.object({ kind: z.literal('tick'), itemId: z.string(), done: z.boolean() }),
   z.object({ kind: z.literal('renameItem'), itemId: z.string(), text: z.string() }),
   z.object({ kind: z.literal('removeItem'), itemId: z.string() }),

@@ -366,7 +366,6 @@ export interface TodoView {
   ask: TodoAsk | null;
   /** Whether tools are confirmed or a list picked, so "Set up again" has something to forget. */
   setUp: boolean;
-  sourceKind: 'agent' | 'trello';
   /** The Trello list the project reads; null for the agent source. */
   trello: TrelloPick | null;
   /** How often the panel polls a Trello list; null for the agent source. */
@@ -448,7 +447,7 @@ export type CardEdit =
   | { kind: 'archive'; on: boolean };
 
 /** `card`: read again after an edit its ticket shows; null after one that only moves or archives it, and when it couldn't be read. */
-export type CardEditResult = { kind: 'saved'; card: LiveCard | null } | { kind: 'conflict'; current: string };
+export type CardEditResult = { kind: 'saved'; card: LiveCard | null } | { kind: 'conflict' };
 
 /** A card Quick Add makes, at the top or the bottom of the project's to-do list. */
 export interface NewCard {

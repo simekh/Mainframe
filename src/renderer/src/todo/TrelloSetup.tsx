@@ -1,4 +1,5 @@
 import { createSignal, createUniqueId, For, onMount, Show } from 'solid-js';
+import { labelName } from '../../../shared/labelName';
 import type { TrelloBoardChoices, TrelloBoardRef, TrelloPick } from '../../../shared/types';
 import { errorMessage } from '../bridgeError';
 import { connectTrello, disconnectTrello, trelloConnection, trelloSignedIn } from '../settings/trelloStore';
@@ -98,12 +99,7 @@ function PickList(props: { onUse(pick: TrelloPick): void; onCancel(): void }) {
     );
   }
 
-  // A label with neither a name nor a colour can't be told apart, so it isn't offered.
-  const labels = () =>
-    (choices()?.labels ?? []).flatMap((l) => {
-      const text = l.name || l.color;
-      return text ? [{ id: l.id, text }] : [];
-    });
+  const labels = () => (choices()?.labels ?? []).map((l) => ({ id: l.id, text: labelName(l) })).filter((l) => l.text);
 
   function use() {
     const board = boards()?.find((b) => b.id === boardId());

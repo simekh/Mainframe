@@ -1842,7 +1842,7 @@ html[data-platform='darwin'] .setup-titlebar {
 }
 
 /* Drawn as the source's boxes, those that can't be ticked here too rather than greyed: ticked in green when done. */
-.ticket-checklist input,
+.ticket-checklist input[type='checkbox'],
 .md-task > input {
   flex: none;
   appearance: none;
@@ -1853,7 +1853,7 @@ html[data-platform='darwin'] .setup-titlebar {
   border-radius: 3px;
 }
 
-.ticket-checklist input:checked,
+.ticket-checklist input[type='checkbox']:checked,
 .md-task > input:checked {
   border-color: var(--success);
   background: var(--success)
@@ -2011,11 +2011,9 @@ html[data-platform='darwin'] .setup-titlebar {
 }
 
 /* A field the width of the text it adds or renames: bare until it is typed in. */
-.ticket-panel input.ticket-line {
-  appearance: auto;
+.ticket-line {
   flex: none;
   width: 100%;
-  height: auto;
   margin: 0;
   padding: 2px 0;
   border: 0;
@@ -2028,22 +2026,22 @@ html[data-platform='darwin'] .setup-titlebar {
 }
 
 /* In a checklist it starts where the items' text does. */
-.ticket-panel .ticket-checklist.live > input.ticket-line {
+.ticket-checklist.live > .ticket-line {
   padding-left: 21px;
 }
 
-.ticket-panel .ticket-checklist.live li > input.ticket-line {
+.ticket-checklist.live li > .ticket-line {
   flex: 1;
   width: auto;
   min-width: 0;
   padding: 0 4px;
 }
 
-.ticket-panel input.ticket-line:hover {
+.ticket-line:hover {
   border-bottom-color: var(--border-subtle);
 }
 
-.ticket-panel input.ticket-line:focus {
+.ticket-line:focus {
   border-bottom-color: var(--border-focus);
 }
 
@@ -4056,22 +4054,19 @@ kbd {
 }
 
 /* The agent pick, and where Quick Add's todo goes: quiet radios on one line, set like the checkbox below them. */
-.nt-agents,
-.ticket-choices {
+.nt-agents {
   display: flex;
   flex-wrap: wrap;
   gap: 6px 18px;
 }
 
-.nt-agent,
-.ticket-choices label {
+.nt-agent {
   display: inline-flex;
   align-items: center;
   gap: 7px;
 }
 
-.nt-agent input,
-.ticket-choices input {
+.nt-agent input {
   margin: 0;
   width: 15px;
   height: 15px;

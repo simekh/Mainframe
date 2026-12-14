@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { test, expect, type ElectronApplication, type Locator, type Page } from '@playwright/test';
 import { closeFakeTrellos, FAKE_USERNAME, fakeCardId, fakeId, startFakeTrello, type FakeBoard, type FakeCard, type FakeTrello } from './fakeTrello';
 import { cleanUp, launchApp, removeAfterTest } from './launch';
-import { card, cardIn, closeTask, ids, launches, openedLinks, projectPane as pane, railRow, repo, syncLaunches } from './tasks';
+import { card, cardIn, closeTask, dragRow, ids, launches, openedLinks, projectPane as pane, railRow, repo, syncLaunches } from './tasks';
 
 test.afterEach(async () => {
   await cleanUp();
@@ -636,16 +636,6 @@ test('a card Trello refuses keeps what was typed and says why', async () => {
 
 const listed = (page: Page) => page.getByTestId('todo-item').evaluateAll((rows) => rows.map((row) => row.textContent!.match(/#(\d+)/)?.[1] ?? 'note'));
 
-/** Drags a row of the list by `dy`, and lets go unless `hold`. */
-async function dragRow(page: Page, row: Locator, dy: number, hold = false): Promise<void> {
-  const r = (await row.boundingBox())!;
-  const [x, y] = [r.x + 20, r.y + 14];
-  await page.mouse.move(x, y);
-  await page.mouse.down();
-  await page.mouse.move(x, y + dy, { steps: 8 });
-  if (!hold) await page.mouse.up();
-}
-
 test('a card dragged, and one moved with Alt+Up and Alt+Down, take that place in Trello', async () => {
   const fake = await startFakeTrello([shop()]);
   const { app, page } = await launch(fake);
@@ -703,7 +693,7 @@ test('a card dragged to the edge of a long list scrolls it', async () => {
   await expect(page.getByTestId('todo-item')).toHaveCount(40);
   const first = cardRow(page, 1);
   const list = (await page.locator('.todo-scroll').boundingBox())!;
-  await dragRow(page, first, list.y + list.height - 4 - (await first.boundingBox())!.y - 14, true);
+  await dragRow(page, first, list.y + list.height - 4 - (await first.boundingBox())!.y - 14, { hold: true });
   await expect.poll(() => page.locator('.todo-scroll').evaluate((el) => el.scrollTop + el.clientHeight >= el.scrollHeight - 1), { timeout: 15_000 }).toBe(true);
   await page.mouse.up();
   await expect.poll(() => fake.list('To do').at(-1)).toBe(1);

@@ -23,7 +23,7 @@ const LOW_BUDGET = 0.3;
 const FIRST_PAUSE_MS = 10_000;
 const MAX_PAUSE_MS = 120_000;
 /** Short enough for a Start, which waits while its card moves. */
-export const REQUEST_TIMEOUT_MS = 10_000;
+const REQUEST_TIMEOUT_MS = 10_000;
 
 /** What an error's body says, cut short: Trello answers with plain text, or JSON with a `message`; a web page says nothing. */
 function reasonIn(body: string): string {
@@ -69,7 +69,7 @@ export class TrelloApi {
   }
 
   /** A write, its parameters in a JSON body: a description is too long for the address. Never sent again when no answer comes, as it may have landed. */
-  send<T>(method: 'POST' | 'PUT' | 'DELETE', path: string, body?: Record<string, unknown>): Promise<T> {
+  send(method: 'POST' | 'PUT' | 'DELETE', path: string, body?: Record<string, unknown>): Promise<unknown> {
     return this.request(path, { method, ...(body && { body: JSON.stringify(body) }) });
   }
 

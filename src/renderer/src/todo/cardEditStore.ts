@@ -7,11 +7,10 @@ import { todoOf } from './todoStore';
 /** How long an archive can be undone, from its click. */
 const UNDO_MS = 6000;
 
-/** What the last edit has to say: in its card's open ticket when it failed, else at the foot of the panel. */
+/** What the last edit has to say: an archive, with its Undo, at the foot of the panel; or why one failed, in its card's ticket while that is open. */
 export interface EditNotice {
   cardId: string;
   text: string;
-  failed: boolean;
   undo?: () => void;
 }
 
@@ -20,8 +19,8 @@ export interface TextDraft {
   /** The text it started from. */
   base: string;
   value: string;
-  /** What Trello has now, when a save found it changed since: the owner overwrites it or reloads. */
-  conflict?: string;
+  /** A save found the text changed in Trello since: the owner overwrites it or reloads. */
+  conflict?: true;
 }
 
 /** What is typed in a card's ticket and not saved. It comes back when the ticket opens again, until Mainframe quits or the project closes. */
@@ -31,15 +30,14 @@ export interface CardDraft {
   comment?: string;
 }
 
-/** A project's edits: those Trello has yet to answer, oldest first, the cards as their tickets last read them, what is typed in those, and the notice. */
+/** A project's edits: those Trello has yet to answer, oldest first, the cards as their tickets last read them, and the notice. */
 interface Edits {
   pending: { cardId: string; edit: CardEdit }[];
   live: Record<string, LiveCard>;
-  drafts: Record<string, CardDraft>;
   notice: EditNotice | null;
 }
 
-const NONE: Edits = { pending: [], live: {}, drafts: {}, notice: null };
+const NONE: Edits = { pending: [], live: {}, notice: null };
 
 /** By project folder. Plain data, replaced whole at each change, and gone with its project. */
 const [store, setStore] = createSignal<Record<string, Edits>>({});
@@ -61,10 +59,14 @@ export function liveCard(dir: string, cardId: string): LiveCard | undefined {
 export const pendingOf = (dir: string, cardId: string): CardEdit[] =>
   of(dir).pending.flatMap((p) => (p.cardId === cardId ? [p.edit] : []));
 
-export const draftOf = (dir: string, cardId: string): CardDraft => of(dir).drafts[cardId] ?? {};
-/** Changes what is typed in the card's ticket; undefined forgets a part. */
-export const keepDraft = (dir: string, cardId: string, draft: CardDraft): void =>
-  change(dir, ({ drafts }) => ({ drafts: { ...drafts, [cardId]: { ...drafts[cardId], ...draft } } }));
+/** By project folder and card; apart from the edits, as it changes with each key typed. */
+const [drafts, setDrafts] = createSignal<Record<string, Record<string, CardDraft>>>({});
+export const draftOf = (dir: string, cardId: string): CardDraft => drafts()[dir]?.[cardId] ?? {};
+/** Changes what is typed in the card's ticket; undefined forgets a part. Not for a project that has closed. */
+export function keepDraft(dir: string, cardId: string, draft: CardDraft): void {
+  if (!todoOf(dir)) return;
+  setDrafts({ ...drafts(), [dir]: { ...drafts()[dir], [cardId]: { ...draftOf(dir, cardId), ...draft } } });
+}
 
 export const noticeOf = (dir: string): EditNotice | null => of(dir).notice;
 export const dismissNotice = (dir: string): void => change(dir, () => ({ notice: null }));
@@ -81,9 +83,7 @@ function next(dir: string, cardId: string): () => boolean {
 /** Reads a card for its ticket; rejects with why it can't be read. */
 export async function readLiveCard(dir: string, cardId: string): Promise<void> {
   const isLatest = next(dir, cardId);
-  const card = await window.mainframe.openCard(dir, cardId).catch((err: unknown) => {
-    throw new Error(errorMessage(err));
-  });
+  const card = await window.mainframe.openCard(dir, cardId);
   if (isLatest() && todoOf(dir)) change(dir, ({ live }) => ({ live: { ...live, [cardId]: card } }));
 }
 
@@ -120,10 +120,10 @@ export async function submitEdit(
   const entry = { cardId, edit };
   const notice: EditNotice | null =
     edit.kind === 'archive' && edit.on
-      ? { cardId, text: `Archived ${name}`, failed: false, undo: () => void submitEdit(dir, card, { kind: 'archive', on: false }) }
+      ? { cardId, text: `Archived ${name}`, undo: () => void submitEdit(dir, card, { kind: 'archive', on: false }) }
       : null;
   // Another card's Undo stays; a failure said before, or the archive this one undoes, goes.
-  const keeps = (said: EditNotice | null) => (edit.kind === 'archive' || said?.failed ? null : said);
+  const keeps = (said: EditNotice | null) => (edit.kind === 'archive' || said && !said.undo ? null : said);
   untrack(() => change(dir, (now) => ({ pending: [...now.pending, entry], notice: notice ?? keeps(now.notice) })));
   if (notice) setTimeout(() => noticeOf(dir) === notice && dismissNotice(dir), UNDO_MS);
 
@@ -138,7 +138,7 @@ export async function submitEdit(
     return {
       pending: pending.filter((p) => p !== entry),
       live: now ? { ...live, [cardId]: now } : live,
-      notice: result.kind === 'failed' ? { cardId, text: `Couldn't ${attempt(edit, name)}: ${result.reason}`, failed: true } : notice,
+      notice: result.kind === 'failed' ? { cardId, text: `Couldn't ${attempt(edit, name)}: ${result.reason}` } : notice,
     };
   });
   return result;
@@ -146,6 +146,8 @@ export async function submitEdit(
 
 /** A project that closed: what its tickets read and hold, and its notice, go. */
 export function forgetCardEdits(dir: string): void {
-  const { [dir]: _, ...rest } = store();
-  setStore(rest);
+  const { [dir]: _, ...edits } = store();
+  setStore(edits);
+  const { [dir]: __, ...typed } = drafts();
+  setDrafts(typed);
 }

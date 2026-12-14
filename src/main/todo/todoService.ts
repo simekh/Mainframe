@@ -142,7 +142,6 @@ export class TodoService {
       error: this.error,
       ask: this.ask,
       setUp: readTools !== undefined || pickedList !== undefined || trello !== undefined,
-      sourceKind: trello ? 'trello' : 'agent',
       trello: trello ?? null,
       pollMs: trello ? this.deps.trello.pollMs() : null,
       notice: this.notice,
@@ -408,8 +407,10 @@ export class TodoService {
     const move = this.movable(card);
     if (move) {
       await this.write(() => this.deps.trello.toList(move.pick, move.id, card.position, { onlyFromProgress: false }));
+    } else if (!(await this.deps.tasks.putBackCard(taskId))) {
       // An error leaves an ordinary task on the board, which the owner deals with: no sync, no move.
-    } else if (!(await this.deps.tasks.putBackCard(taskId))) return;
+      return;
+    }
     const outcome = await this.readAgain();
     const listed = 'cards' in outcome && this.record.cards.some((c) => sameCard(c.id, card.id));
     if (listed) this.deps.tasks.markPutBack(taskId);
@@ -423,8 +424,7 @@ export class TodoService {
    * never do. A note leaves the list once its task has started. A card whose task was put back or finished, and a
    * put-back task's note, continue that task instead.
    *
-   * Where Mainframe moves cards itself, the card is in progress before its task starts, so the session is told so. One
-   * that can't be moved starts all the same; one whose start then fails goes back.
+   * Where Mainframe moves cards itself, the card is in progress before its task starts, so the session is told so.
    */
   async startItem(item: TodoItemRef, opts: { noQuestions: boolean; brief?: string; ownersCard?: boolean }): Promise<TaskView> {
     if (item.kind === 'card') {
@@ -441,45 +441,27 @@ export class TodoService {
       }
       const own = this.taskOfCard(card.id);
       if (own?.place === 'putBack' || own?.place === 'finished') return this.continueTask(own.id);
+      const start = (inProgress: boolean) =>
+        this.deps.tasks.start({
+          title: card.title,
+          description: opts.brief ?? '',
+          noQuestions: opts.noQuestions,
+          card: {
+            sourceKind: source.kind,
+            id: card.id,
+            number: card.number,
+            url: card.url,
+            labels: card.labels,
+            position,
+            urgent: card.urgent,
+            // Read directly, the card is in no connector the session may have: its prompts carry its text.
+            ...(this.record.trello && { text: cardText(card) }),
+            ...(inProgress && { inProgress }),
+          },
+        });
       // A start the card's own task will refuse moves nothing.
       const move = own ? null : this.movable(card);
-      let notMoved: string | null = null;
-      if (move) {
-        await this.write(() => this.deps.trello.toProgress(move.pick, move.id)).catch((err: Error) => (notMoved = err.message));
-      }
-      const inProgress = move !== null && notMoved === null;
-      const started = this.deps.tasks.start({
-        title: card.title,
-        description: opts.brief ?? '',
-        noQuestions: opts.noQuestions,
-        card: {
-          sourceKind: source.kind,
-          id: card.id,
-          number: card.number,
-          url: card.url,
-          labels: card.labels,
-          position,
-          urgent: card.urgent,
-          // Read directly, the card is in no connector the session may have: its prompts carry its text.
-          ...(this.record.trello && { text: cardText(card) }),
-          ...(inProgress && { inProgress }),
-        },
-      });
-      try {
-        const task = await started;
-        if (notMoved !== null) this.deps.tasks.noteProblem(task.id, `${NOT_MOVED}: ${notMoved}`);
-        if (inProgress) void this.readAgain();
-        return task;
-      } catch (err) {
-        // Another start may have taken the card meanwhile: it is that task's now.
-        if (move && inProgress && !this.taskOfCard(card.id)) {
-          await this.write(() => this.deps.trello.toList(move.pick, move.id, position, { onlyFromProgress: true })).catch((moveErr: Error) =>
-            (this.deps.warn ?? console.warn)(`Could not move the card of a task that did not start back to the to-do list: ${moveErr.message}`),
-          );
-          await this.readAgain();
-        }
-        throw err;
-      }
+      return move ? this.startInProgress(move, position, start) : start(false);
     }
 
     this.writable();
@@ -494,6 +476,37 @@ export class TodoService {
     const task = await this.deps.tasks.start({ title: note.title, description: note.text, noQuestions: opts.noQuestions });
     this.removeNote(note.id);
     return task;
+  }
+
+  /** Moves a card to the in-progress list, then starts its task. One that can't be moved starts all the same; one whose start fails goes back. */
+  private async startInProgress(
+    { pick, id }: { pick: TrelloPick; id: string },
+    position: number,
+    start: (inProgress: boolean) => Promise<TaskView>,
+  ): Promise<TaskView> {
+    const problem = await this.write(() => this.deps.trello.toProgress(pick, id)).then(
+      () => null,
+      (err: Error) => err.message,
+    );
+    if (problem !== null) {
+      const task = await start(false);
+      this.deps.tasks.noteProblem(task.id, `${NOT_MOVED}: ${problem}`);
+      return task;
+    }
+    try {
+      const task = await start(true);
+      void this.readAgain();
+      return task;
+    } catch (err) {
+      // Another start may have taken the card meanwhile: it is that task's now.
+      if (!this.taskOfCard(id)) {
+        await this.write(() => this.deps.trello.toList(pick, id, position, { onlyFromProgress: true })).catch((moveErr: Error) =>
+          (this.deps.warn ?? console.warn)(`Could not move the card of a task that did not start back to the to-do list: ${moveErr.message}`),
+        );
+        await this.readAgain();
+      }
+      throw err;
+    }
   }
 
   /** The owner chose to go on past the long-sync line: it stays hidden for the rest of this run. */
