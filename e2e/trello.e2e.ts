@@ -550,6 +550,21 @@ test('Archive and Move to take a card off the list, and Undo brings an archived 
   await app.close();
 });
 
+test('a ticket menu whose board cannot be read says why, and its Esc leaves the ticket open', async () => {
+  const fake = await startFakeTrello([shop()]);
+  const { app, page } = await launch(fake);
+  await setUpTrello(page, app, fake, { list: 'To do' });
+  const ticket = await openLive(page, 12);
+  await fake.close();
+  await ticket.getByTestId('card-labels').click();
+  const menu = page.getByRole('menu', { name: 'Labels' });
+  await expect(menu).toContainText("Can't reach Trello");
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(ticket).toBeVisible();
+  await app.close();
+});
+
 test('a ticket Trello cannot be reached for shows the last copy and says so, with nothing to change', async () => {
   const fake = await startFakeTrello([shop()]);
   const { app, page } = await launch(fake);
