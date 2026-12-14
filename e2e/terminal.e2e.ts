@@ -307,6 +307,26 @@ test('a copy with nothing selected sends a program that keeps its own selection 
   await app.close();
 });
 
+test("a copy a program asks for lands on the clipboard when the window isn't focused", async () => {
+  const { app, page } = await launchApp();
+  await startTask(page);
+  // Playwright keeps the page focused whatever the window is, so the page's clipboard refuses here as it does unfocused.
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = () => Promise.reject(new DOMException('Document is not focused.', 'NotAllowedError'));
+  });
+  const clipboard = () => app.evaluate(({ clipboard }) => clipboard.readText());
+  const setClipboard = (text: string) => app.evaluate(({ clipboard }, t) => clipboard.writeText(t), text);
+  const original = await clipboard();
+  try {
+    await setClipboard('x');
+    await run(page, `printf '\\033]52;c;${Buffer.from('osc52-copy').toString('base64')}\\007'`);
+    await expect.poll(clipboard).toBe('osc52-copy');
+  } finally {
+    await setClipboard(original).catch(() => {});
+  }
+  await app.close();
+});
+
 /** The images listed for the task's running session. */
 const images = (page: Page, taskId: string) =>
   page.evaluate(async (id) => {
