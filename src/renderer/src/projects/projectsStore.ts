@@ -8,6 +8,7 @@ import {
   focusTerminalOf, forgetTasks, jumpToNeedsYou, loadTasks, needsYouCount, select, tasksOf, terminalOf,
 } from '../tasksStore';
 import { getTerminal } from '../terminal/registry';
+import { forgetCardEdits } from '../todo/cardEditStore';
 import { forgetTodo, loadTodo } from '../todo/todoStore';
 import { fitLayout, focusOn, loadLayout, managerShown, saveLayout, toggleBeside, toggleManager, type Layout } from './layout';
 import { moved } from './railOrder';
@@ -67,6 +68,7 @@ function setProjects(projects: ProjectView[]): void {
       forgetManager(dir);
       setStore('managerOpen', produce((open) => void delete open[dir]));
       forgetTodo(dir);
+      forgetCardEdits(dir);
     }
   });
   for (const dir of dirs.filter((d) => !before.includes(d))) {

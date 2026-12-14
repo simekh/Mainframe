@@ -27,7 +27,7 @@ export interface TodoItem {
  * open, even when a sync brings it back before the task has moved it: Start would refuse it. A task matches its card on
  * the card's id alone: the source's name is each sync's own answer.
  */
-export function todoItems(view: TodoView, tasks: TaskView[]): TodoItem[] {
+export function todoItems(view: Pick<TodoView, 'cards' | 'notes'>, tasks: TaskView[]): TodoItem[] {
   const taskOf = new Map<string, TaskView>();
   for (const t of tasks) if (t.card !== null && t.place !== 'discarded') taskOf.set(cardKey(t.card.id), t);
   const cards = view.cards.flatMap((card): TodoItem[] => {

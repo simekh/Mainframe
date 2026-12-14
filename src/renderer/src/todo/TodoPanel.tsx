@@ -13,6 +13,7 @@ import { useProject } from '../projects/projectContext';
 import { connectTrello, disconnectTrello, trelloConnection, trelloSignedIn } from '../settings/trelloStore';
 import { reopenTask, startTask, startTodoItem, tasksOf } from '../tasksStore';
 import { plainText } from './markdown';
+import { dismissNotice, listedCards, noticeOf } from './cardEditStore';
 import FinishedList from './FinishedList';
 import TicketPanel from './TicketPanel';
 import {
@@ -158,7 +159,7 @@ export default function TodoPanel(props: {
   const panelId = (t: TodoTab) => `todo-tabpanel-${t}-${ids}`;
   const allItems = createMemo(() => {
     const v = view();
-    return v ? todoItems(v, tasksOf(project.dir).tasks) : [];
+    return v ? todoItems({ cards: listedCards(project.dir), notes: v.notes }, tasksOf(project.dir).tasks) : [];
   });
   const shownItems = createMemo(() => visibleItems(allItems(), hideMine()));
   const hiddenCount = () => allItems().length - shownItems().length;
@@ -287,6 +288,10 @@ export default function TodoPanel(props: {
     const opener =
       key === 'new-note' ? addNote : aside.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"] .todo-open`);
     opener?.focus();
+  };
+  const panelNotice = () => {
+    const notice = noticeOf(project.dir);
+    return notice?.failed && props.ticket === `card:${notice.cardId}` ? null : notice;
   };
   const toolsAsk = () => {
     const ask = view()?.ask;
@@ -746,6 +751,32 @@ export default function TodoPanel(props: {
                   <p class="todo-all-mine">Every card on the list is one of yours.</p>
                 </Show>
               </div>
+
+              {/* Under the list, so no row moves. A failed edit of the card whose ticket is open is said there instead. */}
+              <Show when={panelNotice()}>
+                {(notice) => (
+                  <div
+                    class="todo-toast"
+                    classList={{ failed: notice().failed }}
+                    data-testid="todo-toast"
+                    role={notice().failed ? 'alert' : 'status'}
+                  >
+                    <p>{notice().text}</p>
+                    <Show when={notice().undo}>
+                      {(undo) => (
+                        <button class="card-act" data-testid="todo-undo" onMouseDown={keepFocus} onClick={() => undo()()}>
+                          Undo
+                        </button>
+                      )}
+                    </Show>
+                    <Show when={notice().failed}>
+                      <button class="card-act" data-testid="todo-toast-dismiss" onMouseDown={keepFocus} onClick={() => dismissNotice(project.dir)}>
+                        Dismiss
+                      </button>
+                    </Show>
+                  </div>
+                )}
+              </Show>
 
               <Show when={v().setUp}>
                 <div class="todo-foot">

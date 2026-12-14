@@ -1515,6 +1515,33 @@ html[data-platform='darwin'] .setup-titlebar {
   text-wrap: pretty;
 }
 
+/* What the last change to a card did, with its way back, or why it failed: lifted off the list as the ticket is. */
+.todo-toast {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 8px 8px;
+  padding: 6px 6px 6px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  color: var(--fg-muted);
+}
+
+.todo-toast p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.todo-toast.failed {
+  border-color: color-mix(in srgb, var(--error) 40%, transparent);
+  color: var(--error);
+}
+
 /* Quiet, at the panel's foot: it undoes an allow or a pick that was wrong. */
 .todo-foot {
   flex: none;
