@@ -43,8 +43,8 @@
 
 ### Task 0: Check the API for real (controller)
 
-- [ ] **Step 1:** Run the throwaway probe with the owner's Allow: JSON bodies on POST/PUT, the 16,384-character description limit, name and description trimming, repeated label add/remove, equal `pos`, the live card's shape, and whether a Bearer token downloads an uploaded attachment's preview.
-- [ ] **Step 2:** Record the answers under spec §11 as "Settled while planning part 2". If previews can't be downloaded with the token, Task 7 shows attachments as links only.
+- [x] **Step 1:** Run the throwaway probe with the owner's Allow: JSON bodies on POST/PUT, the 16,384-character description limit, name and description trimming, repeated label add/remove, equal `pos`, the live card's shape, and whether a Bearer token downloads an uploaded attachment's preview.
+- [x] **Step 2:** Recorded in spec §11, "Settled while planning part 2". Previews answer 401, so attachments are links only.
 
 ### Task 1: `TrelloApi` writes
 
@@ -75,7 +75,7 @@ export interface LiveCard {
   labels: TrelloLabel[];
   checklists: { id: string; name: string; items: { id: string; text: string; done: boolean }[] }[];
   comments: { id: string; author: string; text: string; at: number }[];            // newest first, at most 50
-  attachments: { id: string; name: string; url: string; image: boolean }[];
+  attachments: { id: string; name: string; url: string }[];
 }
 export type CardEdit =
   | { kind: 'text'; field: 'title' | 'description'; value: string; base: string; overwrite?: boolean }
@@ -100,9 +100,10 @@ export interface NewCard { title: string; description: string; at: 'top' | 'bott
   - `cardToList(api, pick, cardId, position: number, o: { onlyFromProgress: boolean }): Promise<void>`: between the cards now at `position`, `top` at 0, `bottom` past the end; nothing when the card is on the to-do list already, or with `onlyFromProgress` when it is archived or not on the in-progress list. Same board check.
 
 - [ ] **Step 1: Failing tests** against a fake api that records calls and answers by path:
-  - `readCard` maps checklists and items by `pos`, comments newest first, a label with no name with its colour, an image attachment; an answer of another shape throws kind `http`.
+  - `readCard` maps checklists and items by `pos`, comments newest first, a label with no name with its colour; an answer of another shape throws kind `http`.
   - `each edit is one write`: a table of every `CardEdit` kind → method, path and body (`tick` → `PUT /1/cards/c/checkItem/i { state: 'complete' }`, `comment` → `POST /1/cards/c/actions/comments { text }`, `archive` → `PUT /1/cards/c { closed: true }`, `move` → `{ idList, pos: 'top' }`).
   - `a title or description changed in Trello since is a conflict, and nothing is written`; with `overwrite` it is written; unchanged, or already equal to `value`, it is saved.
+  - `a title is trimmed, and an empty one refused before any request`, for `text` and `createCard`.
   - `rank`: before the first → `top`; between → the middle of its neighbours' `pos`, the card itself left out; null → `bottom`; `beforeId` gone from the list → throws `The list has changed in Trello`.
   - `cardToProgress` and `cardToList`: the rows their contracts above name.
 - [ ] **Step 2:** Run → fail. **Step 3:** Implement. **Step 4:** Run → pass. **Step 5:** Commit `Trello: read, edit, create and move one card (#33)`.
@@ -179,7 +180,7 @@ export interface NewCard { title: string; description: string; at: 'top' | 'bott
   - `a description being typed comes back when the ticket opens again`, after Esc twice (the first leaves the editor, the second closes the ticket) and after another row was opened.
   - `Archive leaves the list, and Undo brings the card back to its place`; `Move to` another list takes it off the list.
   - `offline, the ticket shows the last copy and says so`, with nothing to edit.
-- [ ] **Step 2:** Implement. The ticket opens on the last synced copy, then the live card takes its place; it reads again when a sync changes the card and no edit is pending. Labels and lists come from `trelloBoardChoices` when their menu first opens. Attachments are links that open in the browser; images have a thumbnail if Task 0 allows (main fetches it, `data:` URL, never from a host other than Trello's API). Agent-source tickets stay as they are.
+- [ ] **Step 2:** Implement. The ticket opens on the last synced copy, then the live card takes its place; it reads again when a sync changes the card and no edit is pending. Labels and lists come from `trelloBoardChoices` when their menu first opens. Attachments are links that open in the browser. Agent-source tickets stay as they are.
 - [ ] **Step 3:** Run the file → pass. **Step 4:** Commit `Todo panel: the Trello ticket is live (#33)`.
 
 ### Task 8: Quick Add to Trello

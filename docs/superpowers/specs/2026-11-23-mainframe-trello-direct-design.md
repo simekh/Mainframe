@@ -233,6 +233,15 @@ No tool deletes, and no tool touches another board. Tool results put card text i
 - **Revoke:** no OAuth 2.0 revoke endpoint is documented. Disconnect deletes the local tokens and says the grant can be revoked under Connected apps in the Atlassian account.
 - **Start-up never waits on Trello:** the Keychain is asked only when a sealed sign-in must be read or written, and the sign-in loads in the background while projects open.
 
+**Settled while planning part 2 (2026-12-14, live on the owner's board with a scratch card):**
+- Every write this part needs answers 200 with the token and a JSON body. A description may hold 16,384 characters; one more answers 400 "invalid value for desc".
+- Trello trims neither a name nor a description, and accepts an empty name: Mainframe trims a title and refuses an empty one.
+- Adding a label the card has, or removing one it lacks, answers 200. A `pos` another card has is moved just past it. An unarchived card keeps its list and `pos`.
+- **An attachment's file and its previews answer 401 to the token** (`trello.com` and `api.trello.com`), so there are no thumbnails: the ticket lists attachments as links that open in the browser.
+- **The conflict check compares the text itself,** not `dateLastActivity` (§7): Mainframe's own comments and ticks then never raise it.
+- **Discard (owner):** the card goes back only while it is still on the in-progress list, also when an empty paused task is discarded by itself after an hour (#50).
+- **The opening prompt** says that Mainframe has moved the card, in place of the line that asks for it, so a session that follows its `CLAUDE.md` doesn't move it again.
+
 ## 12. Research notes (2026-11-23)
 
 - **Prior art:** JetBrains' Trello task server, Raycast's Trello extension and the Obsidian "Trello" plugin ship one legacy key and have users paste a never-expiring token; n8n and some Obsidian plugins make each user create a key. No desktop tool found used OAuth 2.0 yet (it arrived 2026-09-15).
