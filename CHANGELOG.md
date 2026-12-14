@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+Fixed: Discard now lists commits whose pushed branch has been deleted on the server, instead of saying nothing would be lost.
 Fixed: A task whose session already removed its worktree and branch moves to Finished at a restart or a Reopen, instead of coming back as a new, empty task.
 Fixed: A paused task whose branch holds no work of its own, with nothing uncommitted, now moves to Discarded by itself an hour after it closes, instead of staying in Paused.
 New: Attach images and files to a new task by pasting, dropping or picking them in the New task box; the session gets them with its brief.

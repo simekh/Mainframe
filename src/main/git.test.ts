@@ -532,6 +532,40 @@ it('taskGitState is unmerged for a branch with commits not on the base, and list
   expect(await taskGitState(main, branch, wt)).toEqual({ branch: 'unmerged', tip: expect.any(String), uncommitted: [], elsewhere: false, unsaved: [] });
 });
 
+it('taskGitState, asking the remotes, lists commits whose every remote branch is gone on the server, and leaves the local refs alone', async () => {
+  const { origin, main } = repo();
+  const { branch, wt } = taskBranch(main);
+  commitFile(wt, 'a.txt', 'a\n');
+  // Pushed under its own name and another, as a session may.
+  git(main, 'push', 'origin', branch, `${branch}:feat/a`);
+  const unsaved = async () => (await taskGitState(main, branch, wt, { askRemotes: true })).unsaved;
+
+  git(origin, 'branch', '-D', branch);
+  expect(await unsaved()).toEqual([]);
+  git(origin, 'branch', '-D', 'feat/a');
+  expect(await unsaved()).toEqual(['add a.txt']);
+  expect(out(main, 'branch', '-r')).toContain('origin/feat/a');
+});
+
+it('taskGitState, asking the remotes, counts commits merged on the server as saved, though their branch there is gone and nothing was fetched', async () => {
+  const { origin, main } = repo();
+  const { branch, wt } = taskBranch(main);
+  commitFile(wt, 'a.txt', 'a\n');
+  git(main, 'push', 'origin', branch);
+  git(origin, 'branch', '-f', 'stage', branch);
+  git(origin, 'branch', '-D', branch);
+  expect((await taskGitState(main, branch, wt, { askRemotes: true })).unsaved).toEqual([]);
+});
+
+it('taskGitState, asking a remote that cannot be reached, lists the commits only that remote has', async () => {
+  const { origin, main } = repo();
+  const { branch, wt } = taskBranch(main);
+  commitFile(wt, 'a.txt', 'a\n');
+  git(main, 'push', 'origin', branch);
+  rmSync(origin, { recursive: true, force: true });
+  expect((await taskGitState(main, branch, wt, { askRemotes: true })).unsaved).toEqual(['add a.txt']);
+});
+
 it('taskGitState lists uncommitted and untracked files, not ignored ones', async () => {
   const { main } = repo();
   commitFile(main, '.gitignore', 'ignored.txt\n');

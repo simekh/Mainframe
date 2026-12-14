@@ -904,10 +904,10 @@ export class TaskService {
     }
   }
 
-  /** What a Discard would lose: the uncommitted and untracked files, and the commits on neither the base nor a remote branch. */
+  /** What a Discard would lose: the uncommitted and untracked files, and the commits on neither the base nor a branch its remote still has. */
   async discardPreview(taskId: string): Promise<DiscardPreview> {
     const task = this.find(taskId);
-    const { uncommitted, unsaved } = await this.deps.git.taskGitState(this.deps.projectDir, task.branch, task.worktreePath);
+    const { uncommitted, unsaved } = await this.deps.git.taskGitState(this.deps.projectDir, task.branch, task.worktreePath, { askRemotes: true });
     return { uncommitted, unsaved };
   }
 

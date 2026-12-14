@@ -158,7 +158,7 @@ export interface TaskGitState {
   uncommitted: string[];
   /** The worktree has something other than the task's branch checked out: another branch, or a detached HEAD. False when the folder is gone or is not a worktree's top. */
   elsewhere: boolean;
-  /** Subjects of the commits on the branch, or on the worktree's HEAD, that are on neither the base nor any remote branch, newest first. */
+  /** Subjects of the commits on the branch, or on the worktree's HEAD, that are on neither the base nor any remote branch (as last fetched, unless the remotes were asked), newest first. */
   unsaved: string[];
 }
 
