@@ -202,7 +202,10 @@ function PickList(props: { onUse(pick: TrelloPick): void; onCancel(): void }) {
         </span>
         {chips({ id: `trello-urgent-${ids}`, testId: 'trello-urgent', picked: urgent, set: setUrgent })}
       </div>
-      <p class="trello-hint">Mine marks the cards that are yours to do. Comes first puts cards ahead of the rest.</p>
+      <p class="trello-hint">
+        With an in-progress list, Mainframe moves a card there when its task starts, and back when you put the task back or
+        discard it. Mine marks the cards that are yours to do. Comes first puts cards ahead of the rest.
+      </p>
       <Show when={error()}>
         {(message) => (
           <p class="trello-setup-error" role="alert">

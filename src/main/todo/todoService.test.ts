@@ -164,6 +164,11 @@ function setup(todoFile?: string, agent: AgentInUse = CLAUDE) {
       taskCalls.push(['continueTask', taskId]);
       return putBackHooks.continued(taskViews.find((v) => v.id === taskId)!);
     },
+    reopen: async (taskId) => {
+      taskCalls.push(['reopen', taskId]);
+      return putBackHooks.continued(taskViews.find((v) => v.id === taskId)!);
+    },
+    noteProblem: (taskId, problem) => void taskCalls.push(['noteProblem', taskId, problem]),
     putBackCard: async (taskId) => {
       taskCalls.push(['putBackCard', taskId]);
       return putBackHooks.card(taskId);
@@ -1833,4 +1838,167 @@ it('a card is edited only in a project that reads Trello, by a Trello id, and no
   t.service.close();
   await expect(t.service.editCard(HEX, tick('a'))).rejects.toThrow('The project is closing');
   expect([...agents.writes, ...t.writes]).toEqual([]);
+});
+
+// With an in-progress list, Mainframe moves a task's card itself.
+
+const MOVING: TrelloPick = { ...PICK, inProgressListId: 'l2' };
+const REF: TaskCardRef = { sourceKind: 'Trello', id: HEX, number: '#12', url: null, labels: [], position: 1, urgent: false, text: '' };
+const RUNNING = { id: 's1', startedWithPrompt: true };
+const taskView = (over: Partial<TaskView> = {}) =>
+  ({ id: 'task-9', title: 'Card', place: null, session: null, closedAt: 5, problem: null, puttingBack: false, card: REF, ...over }) as TaskView;
+/** The writes Trello was asked for, each landed as it comes. */
+async function landed(t: Setup): Promise<unknown[][]> {
+  for (let i = 0; i < 5; i++) {
+    t.writes.forEach((w) => w.land());
+    await flush();
+  }
+  return t.writes.map((w) => w.asked);
+}
+const start = (t: Setup) => t.service.startItem({ kind: 'card', id: HEX }, { noQuestions: false });
+
+it('a start moves the card to in progress, then starts its task saying so, and reads the list again', async () => {
+  const t = await onTrello(MOVING);
+  const starting = start(t);
+  await flush();
+  expect(t.writes.map((w) => w.asked)).toEqual([['toProgress', HEX]]);
+  expect(t.starts).toEqual([]);
+  t.writes[0].land();
+  expect(await starting).toBe(TASK);
+  expect(t.starts[0].card).toMatchObject({ id: HEX, inProgress: true });
+  await flush();
+  expect(t.reads).toHaveLength(1);
+  expect(t.taskCalls).toEqual([]);
+});
+
+it('a card Trello refuses to move starts all the same, and its task says why', async () => {
+  const t = await onTrello(MOVING);
+  const starting = start(t);
+  await flush();
+  t.writes[0].fail(new TrelloError('offline', 'x'));
+  await starting;
+  expect(t.starts[0].card).not.toHaveProperty('inProgress');
+  expect(t.taskCalls).toEqual([['noteProblem', 'task-1', "Couldn't move the card in Trello: Can't reach Trello"]]);
+});
+
+it('a start that fails after the card moved puts it back in its place, unless another task took it meanwhile', async () => {
+  const t = await onTrello(MOVING, [card('65f000000000000000000001'), card(HEX)]);
+  t.control.startFails = new Error('no agent');
+  const failing = expect(start(t)).rejects.toThrow('no agent');
+  await flush();
+  t.writes[0].land();
+  await flush();
+  expect(t.writes[1].asked).toEqual(['toList', HEX, 1, { onlyFromProgress: true }]);
+  t.writes[1].land();
+  await flush();
+  // The list has the card again before the error shows in its ticket.
+  t.lastRead().resolve([card(HEX)]);
+  await failing;
+
+  const second = expect(start(t)).rejects.toThrow('no agent');
+  await flush();
+  t.taskViews.push(taskView({ session: RUNNING }));
+  t.writes[2].land();
+  await second;
+  expect(t.writes).toHaveLength(3);
+});
+
+it("a card whose task is still on the board isn't moved by a start that is refused", async () => {
+  const t = await onTrello(MOVING);
+  t.taskViews.push(taskView());
+  t.control.startFails = new Error('reopen it instead');
+  await expect(start(t)).rejects.toThrow('reopen it instead');
+  expect(t.writes).toEqual([]);
+});
+
+it.each<[string, (t: Setup) => Promise<TaskView>, Partial<TaskView>]>([
+  ['Continue', (t) => t.service.continueTask('task-9'), { place: 'finished' }],
+  ['Reopen', (t) => t.service.reopenTask('task-9'), {}],
+  ["a put-back card's Start", start, { place: 'putBack' }],
+])('%s moves the card to in progress once its session runs, and says on the task when Trello refuses', async (_how, act, at) => {
+  const t = await onTrello(MOVING);
+  t.taskViews.push(taskView(at));
+  // It went to Finished, or something was under way for it: no session.
+  t.putBackHooks.continued = (view) => view;
+  await act(t);
+  await flush();
+  expect(t.writes).toEqual([]);
+
+  t.putBackHooks.continued = (view) => ({ ...view, place: null, session: RUNNING });
+  await act(t);
+  await flush();
+  expect(t.writes.map((w) => w.asked)).toEqual([['toProgress', HEX]]);
+  t.writes[0].fail(new TrelloError('notFound', 'x'));
+  await flush();
+  expect(t.taskCalls.at(-1)).toEqual(['noteProblem', 'task-9', "Couldn't move the card in Trello: Gone from Trello, or not yours to change"]);
+});
+
+it('Put back moves the card to its old place itself, with no session, and the task is put back once the list has it', async () => {
+  const t = await onTrello(MOVING, []);
+  t.taskViews.push(taskView());
+  const putBack = t.service.putBack('task-9');
+  await flush();
+  expect(t.writes.map((w) => w.asked)).toEqual([['toList', HEX, 1, { onlyFromProgress: false }]]);
+  t.writes[0].land();
+  await flush();
+  expect(t.taskCalls).toEqual([]);
+  t.lastRead().resolve([card(HEX)]);
+  await putBack;
+  expect(t.taskCalls).toEqual([['markPutBack', 'task-9']]);
+});
+
+it('a Put back Trello refuses leaves the task Paused, saying why', async () => {
+  const t = await onTrello(MOVING, []);
+  t.taskViews.push(taskView());
+  const putBack = expect(t.service.putBack('task-9')).rejects.toThrow("Can't reach Trello");
+  await flush();
+  t.writes[0].fail(new TrelloError('offline', 'x'));
+  await putBack;
+  expect(t.taskCalls).toEqual([['returnToBoard', 'task-9', "Put back: Can't reach Trello"]]);
+});
+
+it('a Discard moves the card back while it is still in progress, and says on the task when Trello refuses', async () => {
+  const t = await onTrello(MOVING, []);
+  const gone = taskView({ place: 'discarded' });
+  t.taskViews.push(gone);
+  t.service.returnDiscarded(gone);
+  await flush();
+  expect(t.writes.map((w) => w.asked)).toEqual([['toList', HEX, 1, { onlyFromProgress: true }]]);
+  t.writes[0].fail(new TrelloError('busy', 'x'));
+  await flush();
+  expect(t.taskCalls).toEqual([['noteProblem', 'task-9', "Couldn't move the card in Trello: Trello is busy; try again in a moment"]]);
+});
+
+it.each([
+  ['the task was continued', taskView({ session: RUNNING })],
+  ['its card was started afresh', taskView({ id: 'task-10', session: RUNNING })],
+])("a discarded task's card stays in progress when %s before the move ran", async (_why, now) => {
+  const t = await onTrello(MOVING);
+  const gone = taskView({ place: 'discarded' });
+  t.taskViews.push(gone);
+  void t.service.editCard(HEX, tick('a'));
+  t.service.returnDiscarded(gone);
+  await flush();
+  t.taskViews.unshift(now);
+  if (now.id === gone.id) t.taskViews.pop();
+  expect(await landed(t)).toEqual([['edit', HEX, tick('a')]]);
+});
+
+it.each<[string, TrelloPick | null, string]>([
+  ['no in-progress list is set', PICK, HEX],
+  ["the project reads its list through an agent", null, HEX],
+  ["the card isn't Trello's", MOVING, 'PROJ-7'],
+])('when %s, no card is moved, and Put back runs the session', async (_why, pick, id) => {
+  const t = pick ? await onTrello(pick, [card(id)]) : setup();
+  if (!pick) await synced(t, { ...CARDS_ANSWER, cards: [card(id)] });
+  await t.service.startItem({ kind: 'card', id }, { noQuestions: false });
+  expect(t.starts[0].card).not.toHaveProperty('inProgress');
+  t.taskViews.push(taskView({ card: { ...REF, id } }));
+  t.putBackHooks.continued = (view) => ({ ...view, session: RUNNING });
+  await t.service.reopenTask('task-9');
+  t.service.returnDiscarded(taskView({ place: 'discarded', card: { ...REF, id } }));
+  void t.service.putBack('task-9').catch(() => {});
+  await flush();
+  expect(t.writes).toEqual([]);
+  expect(t.taskCalls).toContainEqual(['putBackCard', 'task-9']);
 });

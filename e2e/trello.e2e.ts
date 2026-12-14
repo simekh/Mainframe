@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { test, expect, type ElectronApplication, type Locator, type Page } from '@playwright/test';
 import { closeFakeTrellos, FAKE_USERNAME, fakeCardId, fakeId, startFakeTrello, type FakeBoard, type FakeCard, type FakeTrello } from './fakeTrello';
 import { cleanUp, launchApp, removeAfterTest } from './launch';
-import { openedLinks, projectPane as pane, railRow, syncLaunches } from './tasks';
+import { card, cardIn, closeTask, ids, launches, openedLinks, projectPane as pane, railRow, repo, syncLaunches } from './tasks';
 
 test.afterEach(async () => {
   await cleanUp();
@@ -86,7 +86,7 @@ async function setUpTrello(
   scope: Page | Locator,
   app: ElectronApplication,
   fake: FakeTrello,
-  o: { list: string; mine?: string[]; signedIn?: boolean },
+  o: { list: string; inProgress?: string; mine?: string[]; signedIn?: boolean },
 ): Promise<void> {
   await scope.getByTestId('todo-toggle').click();
   await scope.getByTestId('todo-source-choice-trello').click();
@@ -97,6 +97,7 @@ async function setUpTrello(
   const setup = scope.getByTestId('trello-setup');
   await setup.getByTestId('trello-board').selectOption({ label: 'Shop' });
   await setup.getByTestId('trello-list').selectOption({ label: o.list });
+  if (o.inProgress) await setup.getByTestId('trello-in-progress').selectOption({ label: o.inProgress });
   for (const label of o.mine ?? []) await setup.getByTestId('trello-mine').getByRole('button', { name: label, exact: true }).click();
   await setup.getByTestId('trello-use').click();
   await expect(setup).toHaveCount(0);
@@ -300,5 +301,56 @@ test('Disconnect shows Connect again, and the list stays on screen', async () =>
   await expect(page.getByTestId('todo-reconnect')).toHaveText('Connect Trello');
   await expect(page.getByText('Not connected to Trello. The list shows the last copy.')).toBeVisible();
   await expect(page.getByTestId('todo-error')).toHaveCount(0);
+  await app.close();
+});
+
+test("the card follows its task: in progress on Start and Continue, and back to its place on Put back and Discard", async () => {
+  const fake = await startFakeTrello([shop()]);
+  const { app, page, dataDir } = await launch(fake, repo());
+  await setUpTrello(page, app, fake, { list: 'To do', inProgress: 'Doing' });
+
+  await cardRow(page, 15).getByTestId('todo-start').click();
+  await expect.poll(() => launches(dataDir).length).toBe(1);
+  expect(fake.list('Doing')).toEqual([15, 21]);
+  expect(fake.list('To do')).toEqual([12, 19]);
+  expect(launches(dataDir)[0].args.join(' ')).toContain('Mainframe has moved the card to the in-progress list.');
+  await expect(cardRow(page, 15)).toHaveCount(0);
+  const [id] = await ids(page);
+
+  // Put back runs no session: Mainframe moves the card itself.
+  await closeTask(page, id);
+  const paused = cardIn(page, 'paused', id);
+  await paused.getByTestId('card-more').click();
+  await page.getByTestId('put-back').click();
+  await expect(card(page, id)).toHaveCount(0);
+  expect(fake.list('To do')).toEqual([12, 15, 19]);
+  expect(launches(dataDir)).toHaveLength(1);
+
+  await cardRow(page, 15).getByTestId('todo-continue').click();
+  await expect.poll(() => fake.list('Doing')).toEqual([15, 21]);
+  await expect(cardIn(page, 'working', id)).toHaveCount(1);
+
+  await closeTask(page, id);
+  await paused.getByTestId('card-more').click();
+  await page.getByTestId('discard').click();
+  await page.getByTestId('discard-dialog').getByRole('button', { name: 'Discard', exact: true }).click();
+  await expect.poll(() => fake.list('To do')).toEqual([12, 15, 19]);
+  await expect(cardRow(page, 15).getByTestId('todo-start')).toHaveCount(1);
+  await app.close();
+});
+
+test("a move Trello refuses shows on the task's card, and the task runs", async () => {
+  const fake = await startFakeTrello([shop()]);
+  const { app, page, dataDir } = await launch(fake, repo());
+  await setUpTrello(page, app, fake, { list: 'To do', inProgress: 'Doing' });
+  fake.refuseNext('PUT', 400, 'invalid value for idList');
+  await cardRow(page, 15).getByTestId('todo-start').click();
+
+  await expect.poll(() => launches(dataDir).length).toBe(1);
+  const [id] = await ids(page);
+  await expect(cardIn(page, 'working', id).getByTestId('task-problem')).toHaveText(
+    "Couldn't move the card in Trello: Trello answered 400: invalid value for idList",
+  );
+  expect(fake.list('To do')).toEqual([12, 15, 19]);
   await app.close();
 });

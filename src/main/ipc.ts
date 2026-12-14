@@ -249,10 +249,10 @@ export function registerIpc(
         ...(Array.isArray(attachments) && attachments.every(isAttachment) && { attachments }),
       }),
   );
-  ipcMain.handle(IPC.reopenTask, (_e, dir: string, taskId: string) => tasksOf(dir).reopen(taskId));
+  ipcMain.handle(IPC.reopenTask, (_e, dir: string, taskId: string) => todoOf(dir).reopenTask(taskId));
   ipcMain.handle(IPC.discardPreview, (_e, dir: string, taskId: string) => tasksOf(dir).discardPreview(taskId));
   ipcMain.handle(IPC.discardTask, (_e, dir: string, taskId: string) => tasksOf(dir).discard(taskId));
-  ipcMain.handle(IPC.continueTask, (_e, dir: string, taskId: string) => tasksOf(dir).continueTask(taskId));
+  ipcMain.handle(IPC.continueTask, (_e, dir: string, taskId: string) => todoOf(dir).continueTask(taskId));
   ipcMain.handle(IPC.changedFiles, (_e, dir: string, taskId: string) => tasksOf(dir).changedFiles(taskId));
   ipcMain.handle(IPC.openDiff, async (_e, dir: string, taskId: string, path: string) => {
     const seq = diff.nextSeq();

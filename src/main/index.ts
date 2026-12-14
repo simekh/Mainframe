@@ -388,6 +388,7 @@ async function start(
         // A put-back task's note goes once the task is anywhere else. No change comes before the project's to-do list is made.
         todo.tasksChanged(tasks);
       },
+      onDiscarded: (task) => todo.returnDiscarded(task),
     });
     const todo = new TodoService({
       projectDir: dir,
