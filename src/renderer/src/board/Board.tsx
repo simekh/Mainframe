@@ -33,10 +33,12 @@ export default function Board() {
     error: string | null;
   } | null>(null);
   const askDiscard = (task: TaskView) => {
-    setDiscarding({ task, preview: null, error: null });
+    // An answer fills only the dialog that asked: one closed before its answer came may have been opened again.
+    const asked = { task, preview: null, error: null };
+    setDiscarding(asked);
     window.mainframe.discardPreview(project.dir, task.id).then(
-      (preview) => setDiscarding((d) => (d?.task.id === task.id ? { ...d, preview } : d)),
-      (err: unknown) => setDiscarding((d) => (d?.task.id === task.id ? { ...d, error: errorMessage(err) } : d)),
+      (preview) => setDiscarding((d) => (d === asked ? { ...asked, preview } : d)),
+      (err: unknown) => setDiscarding((d) => (d === asked ? { ...asked, error: errorMessage(err) } : d)),
     );
   };
   const closeDiscard = () => {

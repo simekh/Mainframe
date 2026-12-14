@@ -19,7 +19,7 @@ import {
   taskGitState,
   worktreeBranchNames,
 } from './git';
-import { makeRepo } from './testing/makeRepo';
+import { cloneRepo, makeRepo } from './testing/makeRepo';
 
 const cleanup: string[] = [];
 
@@ -547,14 +547,41 @@ it('taskGitState, asking the remotes, lists commits whose every remote branch is
   expect(out(main, 'branch', '-r')).toContain('origin/feat/a');
 });
 
-it('taskGitState, asking the remotes, counts commits merged on the server as saved, though their branch there is gone and nothing was fetched', async () => {
+it.each([
+  { how: 'merged into the default branch', merge: (other: string, pushed: string) => git(other, 'merge', '--no-ff', '-m', 'merge', pushed), into: 'stage' },
+  {
+    how: 'squash-merged into the default branch',
+    merge: (other: string, pushed: string) => {
+      git(other, 'merge', '--squash', pushed);
+      git(other, 'commit', '-m', 'squash');
+    },
+    into: 'stage',
+  },
+  { how: 'merged into another branch', merge: (other: string, pushed: string) => git(other, 'merge', '--no-ff', '-m', 'merge', pushed), into: 'develop' },
+])('taskGitState, asking the remotes, counts commits $how on the server as saved, though their branch there is gone and nothing was fetched', async ({ merge, into }) => {
   const { origin, main } = repo();
+  git(main, 'push', 'origin', 'stage:develop');
   const { branch, wt } = taskBranch(main);
   commitFile(wt, 'a.txt', 'a\n');
   git(main, 'push', 'origin', branch);
-  git(origin, 'branch', '-f', 'stage', branch);
-  git(origin, 'branch', '-D', branch);
+  const other = join(dirname(main), 'other');
+  cloneRepo(origin, other);
+  git(other, 'checkout', into);
+  commitFile(other, 'o.txt', 'o\n');
+  merge(other, `origin/${branch}`);
+  git(other, 'push', 'origin', into, `:${branch}`);
   expect((await taskGitState(main, branch, wt, { askRemotes: true })).unsaved).toEqual([]);
+});
+
+it('taskGitState, asking the remotes, reports what was written in the worktree while they answered', async () => {
+  const { main } = repo();
+  const { branch, wt } = taskBranch(main);
+  commitFile(wt, 'a.txt', 'a\n');
+  git(main, 'push', 'origin', branch);
+  const late = join(wt, 'late.txt').replaceAll('\\', '/');
+  // Git runs this through a shell to reach a remote that is a folder.
+  git(main, 'config', 'remote.origin.uploadpack', `echo late > '${late}'; git-upload-pack`);
+  expect((await taskGitState(main, branch, wt, { askRemotes: true })).uncommitted).toEqual(['late.txt']);
 });
 
 it('taskGitState, asking a remote that cannot be reached, lists the commits only that remote has', async () => {

@@ -281,24 +281,6 @@ export async function fetchBase(projectDir: string): Promise<void> {
   }
 }
 
-/**
- * The remote-tracking branches their remote no longer has, as `git log --exclude` takes them; all of a remote's when it
- * can't be reached. The refs stay: pruning is the user's to do.
- */
-async function goneRemoteBranches(projectDir: string): Promise<string[]> {
-  const remotes = (await git(projectDir, ['remote'])).split('\n').filter(Boolean);
-  const gone = remotes.map(async (remote) => {
-    try {
-      // LC_ALL: the line is translated otherwise.
-      const out = await askRemote(projectDir, ['remote', 'prune', '--dry-run', remote], { LC_ALL: 'C' });
-      return [...out.matchAll(/^ \* \[would prune\] (.+)$/gm)].map((match) => match[1]);
-    } catch {
-      return [`${remote}/*`];
-    }
-  });
-  return (await Promise.all(gone)).flat();
-}
-
 /** The commit the branch points at; null when there is no such branch. */
 async function branchTip(projectDir: string, branch: string): Promise<string | null> {
   return git(projectDir, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]).then(
@@ -348,10 +330,53 @@ async function uncommittedPaths(worktreePath: string): Promise<string[]> {
   return paths.sort();
 }
 
+/** The remote-tracking branches that hold any of the commits `tips` have and `from` lacks, as `origin/x`. */
+async function remoteBranchesHolding(projectDir: string, tips: string[], from: string): Promise<string[]> {
+  const lines = (await git(projectDir, ['rev-list', '--parents', ...tips, '--not', from])).split('\n').filter(Boolean);
+  const commits = new Map(lines.map((line) => line.split(' ')).map(([id, ...parents]) => [id, parents]));
+  // A branch that holds any of them holds one of the first.
+  const first = [...commits].filter(([, parents]) => !parents.some((id) => commits.has(id))).map(([id]) => id);
+  if (first.length === 0) return [];
+  const refs = await git(projectDir, ['for-each-ref', '--format=%(refname:lstrip=2)', ...first.map((id) => `--contains=${id}`), 'refs/remotes']);
+  return refs.split('\n').filter(Boolean);
+}
+
+/**
+ * Of those branches, the ones their remote no longer has, or that can't be asked. The network is used only when there
+ * are any to ask about. When some are gone, everything is fetched: their commits may have been merged elsewhere. The refs
+ * stay: pruning is the user's to do.
+ */
+async function goneRemoteBranches(projectDir: string, tips: string[], from: string): Promise<string[]> {
+  const holding = await remoteBranchesHolding(projectDir, tips, from);
+  if (holding.length === 0) return [];
+  const remotes = (await git(projectDir, ['remote'])).split('\n').filter(Boolean);
+  const gone = await Promise.all(
+    remotes.map(async (remote) => {
+      try {
+        // LC_ALL: the line is translated otherwise.
+        const out = await askRemote(projectDir, ['remote', 'prune', '--dry-run', remote], { LC_ALL: 'C' });
+        const pruned = new Set([...out.matchAll(/^ \* \[would prune\] (.+)$/gm)].map((match) => match[1]));
+        return holding.filter((ref) => pruned.has(ref));
+      } catch {
+        return holding.filter((ref) => ref.startsWith(`${remote}/`));
+      }
+    }),
+  ).then((refs) => refs.flat());
+  // A failed fetch leaves what was there: at worst a saved commit is listed.
+  if (gone.length > 0) await askRemote(projectDir, ['fetch', '--all', '--quiet', '--no-write-fetch-head']).catch(() => {});
+  return gone;
+}
+
+/** The commits the branch and the worktree's HEAD are at; none for one that can't be read. */
+async function commitsAt(projectDir: string, branch: string, worktreePath: string): Promise<string[]> {
+  const head = await git(worktreePath, ['rev-parse', '--verify', 'HEAD']).then((out) => out.trim(), () => null);
+  return [await branchTip(projectDir, branch), head].filter((id) => id !== null);
+}
+
 /**
  * What removing a task's worktree and branch would lose. A folder that is gone, or a plain one inside the main checkout,
- * has nothing. With `askRemotes`, a remote branch saves a commit only while its remote still has it: asked over the
- * network, and only when a commit's safety hangs on it.
+ * has nothing. With `askRemotes`, a remote branch saves a commit only while its remote still has it, which is asked over
+ * the network.
  */
 export async function taskGitState(
   projectDir: string,
@@ -362,6 +387,8 @@ export async function taskGitState(
   // A folder git can't read as a repository has no branch to find: it rejects, rather than reporting the branch gone.
   await git(projectDir, ['rev-parse', '--git-dir']).catch(withGitMessage);
   const from = await base(projectDir);
+  // First, as the remotes may take a while to answer: all that follows is read after it.
+  const gone = o.askRemotes ? await goneRemoteBranches(projectDir, await commitsAt(projectDir, branch, worktreePath), from) : [];
   // Everything is judged on this commit, so a commit added meanwhile is not passed by a check of the one before.
   const tip = await branchTip(projectDir, branch);
   const state = await branchState(projectDir, branch, tip, from);
@@ -378,20 +405,15 @@ export async function taskGitState(
     elsewhere = checkedOut !== `refs/heads/${branch}`;
     if (elsewhere) head = (await git(worktreePath, ['rev-parse', 'HEAD'])).trim();
   }
-  const tips = [...(tip ? [tip] : []), ...(head ? [head] : [])];
-  const commitsNotOn = async (...saved: string[]): Promise<string[]> =>
-    tips.length
-      ? (await git(projectDir, ['log', '--format=x%s', ...tips, '--not', from, ...saved]))
-          .split('\n')
-          .filter(Boolean)
-          .map((line) => line.slice(1))
-      : [];
-  let unsaved = await commitsNotOn('--remotes');
-  if (o.askRemotes && unsaved.length < (await commitsNotOn()).length) {
-    // The base too: a branch deleted on the server may have been merged there since.
-    const [gone] = await Promise.all([goneRemoteBranches(projectDir), fetchBase(projectDir)]);
-    unsaved = await commitsNotOn(...gone.map((ref) => `--exclude=${ref}`), '--remotes');
-  }
+  // A remote branch that is gone may have been squashed into the base, which then has the work but not its commits.
+  const squashed = gone.length > 0 && state === 'merged';
+  const tips = [...(tip && !squashed ? [tip] : []), ...(head ? [head] : [])];
+  const unsaved = tips.length
+    ? (await git(projectDir, ['log', '--format=x%s', ...tips, '--not', from, ...gone.map((ref) => `--exclude=${ref}`), '--remotes']))
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => line.slice(1))
+    : [];
   return { branch: state, tip, uncommitted, elsewhere, unsaved };
 }
 
