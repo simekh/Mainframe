@@ -294,6 +294,32 @@ export default function TodoPanel(props: {
     const notice = noticeOf(project.dir);
     return notice?.failed && props.ticket === `card:${notice.cardId}` ? null : notice;
   };
+  const toolsAsk = () => {
+    const ask = view()?.ask;
+    return ask?.kind === 'tools' ? ask : undefined;
+  };
+  const listsAsk = () => {
+    const ask = view()?.ask;
+    return ask?.kind === 'lists' ? ask : undefined;
+  };
+  const modelAsk = () => {
+    const ask = view()?.ask;
+    return ask?.kind === 'model' ? ask : undefined;
+  };
+  // Choosing where the list lives is the panel's own: 'auto' asks only while the project has no source and nothing set
+  // up, and no sync is under way or asking; Set up again asks in any case; 'agent' is the owner's answer for today's
+  // sync, which then shows as it always has.
+  const [setup, setSetup] = createSignal<'auto' | 'choice' | 'trello' | 'agent'>('auto');
+  const choosing = () => {
+    const v = view();
+    if (setup() === 'choice') return true;
+    return setup() === 'auto' && v !== undefined && !v.setUp && !v.source && !v.syncing && !v.ask;
+  };
+  const chooseAgent = () => {
+    resetTodoSource(project.dir);
+    setSetup('agent');
+  };
+  const trello = () => view()?.sourceKind === 'trello';
   // The Trello cards rank by a drag, or Alt+Up and Alt+Down; the todos kept in Mainframe, under them, stay as they are.
   const ranked = createMemo(() =>
     props.state === 'open' && tab() === 'todo' && trello() && trelloSignedIn() ? shownItems().filter((i) => i.kind === 'card') : [],
@@ -326,32 +352,6 @@ export default function TodoPanel(props: {
     });
     queueMicrotask(() => button.focus());
   };
-  const toolsAsk = () => {
-    const ask = view()?.ask;
-    return ask?.kind === 'tools' ? ask : undefined;
-  };
-  const listsAsk = () => {
-    const ask = view()?.ask;
-    return ask?.kind === 'lists' ? ask : undefined;
-  };
-  const modelAsk = () => {
-    const ask = view()?.ask;
-    return ask?.kind === 'model' ? ask : undefined;
-  };
-  // Choosing where the list lives is the panel's own: 'auto' asks only while the project has no source and nothing set
-  // up, and no sync is under way or asking; Set up again asks in any case; 'agent' is the owner's answer for today's
-  // sync, which then shows as it always has.
-  const [setup, setSetup] = createSignal<'auto' | 'choice' | 'trello' | 'agent'>('auto');
-  const choosing = () => {
-    const v = view();
-    if (setup() === 'choice') return true;
-    return setup() === 'auto' && v !== undefined && !v.setUp && !v.source && !v.syncing && !v.ask;
-  };
-  const chooseAgent = () => {
-    resetTodoSource(project.dir);
-    setSetup('agent');
-  };
-  const trello = () => view()?.sourceKind === 'trello';
   // The header's Sync is its Stop while an agent sync runs; a Trello list's is a Refresh.
   const stops = () => !trello() && view()?.syncing === true;
   const syncName = () => (trello() ? 'Refresh' : stops() ? 'Stop the sync' : 'Sync');

@@ -147,10 +147,10 @@ export default function TicketPanel(props: {
     if (props.item === 'new-note') titleInput?.focus();
   });
 
-  // Esc closes the ticket of the project the owner works in, unless a modal dialog is open: that takes the Esc. A
-  // terminal keeps its own Esc, which never reaches the document.
+  // Esc closes the ticket of the project the owner works in, unless a modal dialog or a menu is open: that takes the
+  // Esc. A terminal keeps its own Esc, which never reaches the document.
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'Escape' && isFocused(project.dir) && !document.querySelector('dialog:modal')) props.onClose();
+    if (e.key === 'Escape' && isFocused(project.dir) && !document.querySelector('dialog:modal, :popover-open')) props.onClose();
   };
   document.addEventListener('keydown', onKeyDown);
   onCleanup(() => document.removeEventListener('keydown', onKeyDown));

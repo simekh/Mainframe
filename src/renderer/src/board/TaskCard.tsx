@@ -190,7 +190,7 @@ export default function TaskCard(props: {
           aria-label={`More for ${props.task.title}`}
           style={{ 'position-anchor': anchor() }}
           on:toggle={focusFirstItem}
-          on:keydown={moveInMenu}
+          onKeyDown={moveInMenu}
         >
           <button role="menuitem" class="card-menu-item" data-testid="put-back" onMouseDown={keepFocus} onClick={putBack}>
             Put back

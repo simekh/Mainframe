@@ -363,7 +363,7 @@ function Menu(props: { name: string; testId: string; onOpen(): void; children: J
         aria-label={props.name}
         style={{ 'position-anchor': anchor }}
         on:toggle={focusFirstItem}
-        on:keydown={moveInMenu}
+        onKeyDown={moveInMenu}
       >
         {props.children}
       </div>

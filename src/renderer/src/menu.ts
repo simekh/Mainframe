@@ -10,12 +10,8 @@ export function focusFirstItem(e: On<ToggleEvent>): void {
   if (e.newState === 'open') (items(e.currentTarget)[0] ?? e.currentTarget).focus();
 }
 
-/**
- * Up and Down move between a menu's items. Its Esc goes no further, so it doesn't also close an open ticket: a native
- * listener (`on:keydown`), as Solid's own wait at the document, where the ticket's listener is too.
- */
+/** Up and Down move between a menu's items. */
 export function moveInMenu(e: On<KeyboardEvent>): void {
-  if (e.key === 'Escape') e.stopPropagation();
   if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
   e.preventDefault();
   const all = items(e.currentTarget);
