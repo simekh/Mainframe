@@ -2,7 +2,7 @@
 // file under plain Node, which cannot resolve a relative import without its extension. Types are erased, so they may
 // come from anywhere.
 import * as z from 'zod/v4';
-import type { TaskCardRef, TodoCard, TodoListRef, TodoNote, TodoSource, TrelloPick } from '../../shared/types';
+import type { CardEdit, NewCard, TaskCardRef, TodoCard, TodoListRef, TodoNote, TodoSource, TrelloPick } from '../../shared/types';
 
 // No `.min`, `.max` or `.regex` anywhere here: the JSON Schema of SYNC_ANSWER goes to `claude -p --json-schema`,
 // which may reject the keywords they add. Each `satisfies` keeps a schema in step with its type.
@@ -54,6 +54,23 @@ export const TRELLO_PICK = z.object({
   mineLabelIds: z.array(z.string()),
   urgentLabelIds: z.array(z.string()),
 }) satisfies z.ZodType<TrelloPick>;
+
+/** What the page may ask to change on a Trello card. */
+export const CARD_EDIT = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('text'), field: z.enum(['title', 'description']), value: z.string(), base: z.string(), overwrite: z.boolean().optional() }),
+  z.object({ kind: z.literal('label'), label: z.object({ id: z.string(), name: z.string(), color: z.string().nullable() }), on: z.boolean() }),
+  z.object({ kind: z.literal('tick'), itemId: z.string(), done: z.boolean() }),
+  z.object({ kind: z.literal('renameItem'), itemId: z.string(), text: z.string() }),
+  z.object({ kind: z.literal('removeItem'), itemId: z.string() }),
+  z.object({ kind: z.literal('addItem'), checklistId: z.string(), text: z.string() }),
+  z.object({ kind: z.literal('addChecklist'), name: z.string() }),
+  z.object({ kind: z.literal('comment'), text: z.string() }),
+  z.object({ kind: z.literal('move'), listId: z.string() }),
+  z.object({ kind: z.literal('rank'), beforeId: z.string().nullable() }),
+  z.object({ kind: z.literal('archive'), on: z.boolean() }),
+]) satisfies z.ZodType<CardEdit>;
+
+export const NEW_CARD = z.object({ title: z.string(), description: z.string(), at: z.enum(['top', 'bottom']) }) satisfies z.ZodType<NewCard>;
 
 export const TASK_CARD_REF = z.object({
   sourceKind: z.string(),

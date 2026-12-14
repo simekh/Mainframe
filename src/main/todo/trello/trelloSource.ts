@@ -5,7 +5,7 @@ import { TrelloError, type TrelloApi } from './trelloApi';
 
 type Api = Pick<TrelloApi, 'get'>;
 
-const LABELS = z.array(z.object({ id: z.string(), name: z.string(), color: z.string().nullable() }));
+export const LABELS = z.array(z.object({ id: z.string(), name: z.string(), color: z.string().nullable() }));
 type RawLabel = z.infer<typeof LABELS>[number];
 const LISTS = z.array(z.object({ id: z.string(), name: z.string(), pos: z.number() }));
 const BOARDS = z.array(z.object({ id: z.string(), name: z.string(), url: z.string() }));
@@ -25,7 +25,7 @@ interface RawCard {
   }[];
 }
 
-const byPos = <T extends { pos: number }>(a: T, b: T): number => a.pos - b.pos;
+export const byPos = <T extends { pos: number }>(a: T, b: T): number => a.pos - b.pos;
 
 function toCard(raw: RawCard, pick: TrelloPick): TodoCard {
   const labels = raw.labels ?? [];
@@ -49,7 +49,7 @@ function toCard(raw: RawCard, pick: TrelloPick): TodoCard {
 const CARDS = z.array(TODO_CARD);
 
 /** What `read` makes of Trello's answer; an answer it can't read is refused whole. */
-function readable<T>(read: () => T): T {
+export function readable<T>(read: () => T): T {
   try {
     return read();
   } catch {

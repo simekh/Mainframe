@@ -404,9 +404,53 @@ export interface TrelloBoardRef {
   url: string;
 }
 
+export interface TrelloLabel {
+  id: string;
+  name: string;
+  color: string | null;
+}
+
 export interface TrelloBoardChoices {
   lists: { id: string; name: string }[];
-  labels: { id: string; name: string; color: string | null }[];
+  labels: TrelloLabel[];
+}
+
+/** A Trello card as its ticket reads it: live, with the ids its edits need. Never written to disk. */
+export interface LiveCard {
+  id: string;
+  title: string;
+  description: string;
+  labels: TrelloLabel[];
+  checklists: { id: string; name: string; items: { id: string; text: string; done: boolean }[] }[];
+  /** The newest first, at most 50. */
+  comments: { id: string; author: string; text: string; at: number }[];
+  attachments: { id: string; name: string; url: string }[];
+}
+
+/** One change the owner makes to a Trello card. Nothing here deletes a card, a checklist or a comment. */
+export type CardEdit =
+  /** `base`: the text the edit started from. Changed in Trello since, the save asks, unless `overwrite`. */
+  | { kind: 'text'; field: 'title' | 'description'; value: string; base: string; overwrite?: boolean }
+  | { kind: 'label'; label: TrelloLabel; on: boolean }
+  | { kind: 'tick'; itemId: string; done: boolean }
+  | { kind: 'renameItem'; itemId: string; text: string }
+  | { kind: 'removeItem'; itemId: string }
+  | { kind: 'addItem'; checklistId: string; text: string }
+  | { kind: 'addChecklist'; name: string }
+  | { kind: 'comment'; text: string }
+  | { kind: 'move'; listId: string }
+  /** To just before another card of the list; null: last. */
+  | { kind: 'rank'; beforeId: string | null }
+  | { kind: 'archive'; on: boolean };
+
+/** `card`: read again after an edit its ticket shows; null after one that only moves or archives it, and when it couldn't be read. */
+export type CardEditResult = { kind: 'saved'; card: LiveCard | null } | { kind: 'conflict'; current: string };
+
+/** A card Quick Add makes, at the top or the bottom of the project's to-do list. */
+export interface NewCard {
+  title: string;
+  description: string;
+  at: 'top' | 'bottom';
 }
 
 /** What a task started from a card keeps of it. */
