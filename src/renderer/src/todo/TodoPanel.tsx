@@ -428,7 +428,11 @@ export default function TodoPanel(props: {
                   class="btn todo-add"
                   data-testid="todo-add-note"
                   aria-label="Quick Add"
-                  title="Add a todo that stays in Mainframe. It isn't added to your tracker: Sync only reads from it."
+                  title={
+                    trello()
+                      ? 'Add a card to your Trello list, or a todo that stays in Mainframe'
+                      : "Add a todo that stays in Mainframe. It isn't added to your tracker: Sync only reads from it."
+                  }
                   ref={addNote}
                   onMouseDown={keepFocus}
                   onClick={() => openTicket('new-note')}

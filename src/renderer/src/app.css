@@ -4047,19 +4047,23 @@ kbd {
   font-size: 12px;
 }
 
-/* The agent pick: quiet radios on one line, set like the checkbox below them. */
-.nt-agents {
+/* The agent pick, and where Quick Add's todo goes: quiet radios on one line, set like the checkbox below them. */
+.nt-agents,
+.ticket-choices {
   display: flex;
-  gap: 18px;
+  flex-wrap: wrap;
+  gap: 6px 18px;
 }
 
-.nt-agent {
+.nt-agent,
+.ticket-choices label {
   display: inline-flex;
   align-items: center;
   gap: 7px;
 }
 
-.nt-agent input {
+.nt-agent input,
+.ticket-choices input {
   margin: 0;
   width: 15px;
   height: 15px;

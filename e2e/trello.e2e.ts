@@ -564,3 +564,57 @@ test('a ticket Trello cannot be reached for shows the last copy and says so, wit
   await expect(ticket.getByTestId('card-labels')).toHaveCount(0);
   await app.close();
 });
+
+test('Quick Add puts a card at the top or the bottom of the Trello list, or keeps a todo in Mainframe', async () => {
+  const fake = await startFakeTrello([shop()]);
+  const { app, page } = await launch(fake);
+  await setUpTrello(page, app, fake, { list: 'To do' });
+  const ticket = page.getByTestId('ticket-panel');
+  const title = ticket.getByRole('textbox', { name: 'Title' });
+  const add = ticket.getByTestId('card-add');
+
+  await page.getByTestId('todo-add-note').click();
+  await title.fill('Sort by price');
+  await ticket.getByRole('textbox', { name: 'Text' }).fill('Cheapest first.');
+  // A card is started from its row, once it is on the list.
+  await expect(ticket.getByTestId('ticket-start')).toHaveCount(0);
+  await add.click();
+  await expect(ticket).toHaveCount(0);
+  await expect.poll(() => fake.list('To do')).toEqual([22, 12, 15, 19]);
+  expect(fake.card(22)).toMatchObject({ name: 'Sort by price', desc: 'Cheapest first.' });
+  await expect(page.getByTestId('todo-item').first()).toContainText('#22 Sort by price');
+
+  await page.getByTestId('todo-add-note').click();
+  await expect(title).toHaveValue('');
+  await title.fill('Sort by name');
+  await ticket.getByRole('radio', { name: 'Bottom' }).check();
+  await add.click();
+  await expect.poll(() => fake.list('To do')).toEqual([22, 12, 15, 19, 23]);
+
+  await page.getByTestId('todo-add-note').click();
+  await title.fill('Ask about sorting');
+  await ticket.getByRole('radio', { name: 'Keep in Mainframe' }).check();
+  await expect(ticket.getByTestId('ticket-start')).toBeVisible();
+  await ticket.getByTestId('note-save').click();
+  await expect(page.getByTestId('todo-item').filter({ hasText: 'Ask about sorting' })).toBeVisible();
+  expect(fake.list('To do')).toEqual([22, 12, 15, 19, 23]);
+  await app.close();
+});
+
+test('a card Trello refuses keeps what was typed and says why', async () => {
+  const fake = await startFakeTrello([shop()]);
+  const { app, page } = await launch(fake);
+  await setUpTrello(page, app, fake, { list: 'To do' });
+  const ticket = page.getByTestId('ticket-panel');
+  await page.getByTestId('todo-add-note').click();
+  await ticket.getByRole('textbox', { name: 'Title' }).fill('Sort by price');
+  fake.refuseNext('POST', 400, 'invalid value for desc');
+  await ticket.getByTestId('card-add').click();
+  await expect(ticket.getByRole('alert')).toHaveText('Trello answered 400: invalid value for desc');
+  await expect(ticket.getByRole('textbox', { name: 'Title' })).toHaveValue('Sort by price');
+  expect(fake.list('To do')).toEqual([12, 15, 19]);
+  await ticket.getByTestId('card-add').click();
+  await expect(ticket).toHaveCount(0);
+  await expect.poll(() => fake.list('To do')).toEqual([22, 12, 15, 19]);
+  await app.close();
+});

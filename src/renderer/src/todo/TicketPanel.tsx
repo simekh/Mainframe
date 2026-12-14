@@ -1,6 +1,6 @@
-import { createEffect, createSignal, For, type JSX, Match, onCleanup, onMount, Show, Switch } from 'solid-js';
+import { createEffect, createSignal, createUniqueId, For, type JSX, Match, onCleanup, onMount, Show, Switch } from 'solid-js';
 import { httpUrl } from '../../../shared/httpUrl';
-import type { StartCheck, TodoCard } from '../../../shared/types';
+import type { NewCard, StartCheck, TodoCard } from '../../../shared/types';
 import { now } from '../board/ageClock';
 import StartCheckWarning from '../board/StartCheckWarning';
 import { errorMessage } from '../bridgeError';
@@ -8,6 +8,7 @@ import { openLinkLogged } from '../openLink';
 import ResumeIcon from '../panel/ResumeIcon';
 import { useProject } from '../projects/projectContext';
 import { isFocused } from '../projects/projectsStore';
+import { trelloSignedIn } from '../settings/trelloStore';
 import { dismissNotice, noticeOf } from './cardEditStore';
 import LiveTicket from './LiveTicket';
 import Markdown from './MarkdownView';
@@ -105,6 +106,31 @@ export default function TicketPanel(props: {
       (err: unknown) => setNoteError(errorMessage(err)),
     );
   };
+  // On a Trello project signed in to, the new todo is a card on its list unless the owner keeps it here.
+  const offersTrello = () => props.item === 'new-note' && view()?.sourceKind === 'trello' && trelloSignedIn();
+  const [inTrello, setInTrello] = createSignal(true);
+  const [at, setAt] = createSignal<NewCard['at']>('top');
+  // Another project's Quick Add may be open beside this one, and radios of one name are one group in the whole window.
+  const ids = createUniqueId();
+  const addsCard = () => offersTrello() && inTrello();
+  const [adding, setAdding] = createSignal(false);
+  let gone = false;
+  onCleanup(() => (gone = true));
+  const addCard = () => {
+    setNoteError(null);
+    setAdding(true);
+    window.mainframe
+      .addCard(project.dir, { title: title(), description: text(), at: at() })
+      .then(
+        () => {
+          keepNoteDraft(project.dir, key, null);
+          // Closed meanwhile, another ticket may be open.
+          if (!gone) props.onClose();
+        },
+        (err: unknown) => setNoteError(errorMessage(err)),
+      )
+      .finally(() => setAdding(false));
+  };
   const remove = (id: string) => {
     setNoteError(null);
     window.mainframe.deleteTodoNote(project.dir, id).then(
@@ -161,23 +187,51 @@ export default function TicketPanel(props: {
                   type="text"
                   autocomplete="off"
                   value={title()}
+                  readOnly={adding()}
                   onInput={(e) => setTitle(e.currentTarget.value)}
                 />
               </label>
               <label class="ticket-field">
                 <span>Text</span>
-                <textarea value={text()} onInput={(e) => setText(e.currentTarget.value)} />
+                <textarea value={text()} readOnly={adding()} onInput={(e) => setText(e.currentTarget.value)} />
               </label>
+              <Show when={offersTrello()}>
+                <div class="ticket-choices" role="radiogroup" aria-label="Where it goes">
+                  <Choice name={`where-${ids}`} label="Add to Trello" on={inTrello()} pick={() => setInTrello(true)} />
+                  <Choice name={`where-${ids}`} label="Keep in Mainframe" on={!inTrello()} pick={() => setInTrello(false)} />
+                </div>
+              </Show>
+              <Show when={addsCard()}>
+                <div class="ticket-choices" role="radiogroup" aria-label="Place on the list">
+                  <Choice name={`place-${ids}`} label="Top of the list" on={at() === 'top'} pick={() => setAt('top')} />
+                  <Choice name={`place-${ids}`} label="Bottom" on={at() === 'bottom'} pick={() => setAt('bottom')} />
+                </div>
+              </Show>
               <div class="ticket-note-actions">
-                <button
-                  class="btn"
-                  data-testid="note-save"
-                  disabled={!title().trim() || !edited()}
-                  onMouseDown={keepFocus}
-                  onClick={save}
+                <Show
+                  when={addsCard()}
+                  fallback={
+                    <button
+                      class="btn"
+                      data-testid="note-save"
+                      disabled={!title().trim() || !edited()}
+                      onMouseDown={keepFocus}
+                      onClick={save}
+                    >
+                      Save todo
+                    </button>
+                  }
                 >
-                  Save todo
-                </button>
+                  <button
+                    class="btn primary"
+                    data-testid="card-add"
+                    disabled={!title().trim() || adding()}
+                    onMouseDown={keepFocus}
+                    onClick={addCard}
+                  >
+                    {adding() ? 'Adding…' : 'Add card'}
+                  </button>
+                </Show>
                 <Show when={note()}>
                   {(n) => (
                     <button
@@ -260,6 +314,8 @@ export default function TicketPanel(props: {
           </footer>
         }
       >
+        {/* Started from its row, once it is on the list. */}
+        <Match when={addsCard()}>{null}</Match>
         <Match when={reopenId()}>
           {(taskId) => (
             <footer class="ticket-foot">
@@ -298,6 +354,15 @@ export default function TicketPanel(props: {
         </Match>
       </Switch>
     </section>
+  );
+}
+
+function Choice(props: { name: string; label: string; on: boolean; pick(): void }) {
+  return (
+    <label>
+      <input type="radio" name={props.name} checked={props.on} onChange={() => props.pick()} />
+      {props.label}
+    </label>
   );
 }
 
