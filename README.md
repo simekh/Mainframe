@@ -6,7 +6,7 @@ Mainframe is a desktop app that runs several [Claude Code](https://code.claude.c
 
 - **A board of tasks.** Each task is a Claude Code, OpenCode or Codex session in its own git worktree (Claude Code's in `.claude/worktrees/<name>`, OpenCode's and Codex's in `.mainframe/worktrees/<name>`, in your project; Mainframe puts a `.gitignore` in the latter so it stays out of `git status`). The board's lanes, **Needs you**, **Working** and **Paused**, show which sessions need you, which are working, and which tasks have no session running. A fourth lane, **Done**, shows while there are running tasks whose work Mainframe found merged.
 - **A manager.** Each project has one agent session you can talk to. It can list the tasks, start new ones, and sync your to-do list.
-- **A Todo panel.** It reads a Trello list directly, once you connect Trello in Settings. For any other tracker (Linear, GitHub Issues and others) it reads your to-do list through a connector set up in your agent. You start a task from a card.
+- **A Todo panel.** It shows a Trello list directly, once you connect Trello in Settings, and you edit its cards there. For any other tracker (Linear, GitHub Issues and others) it reads your to-do list through a connector set up in your agent. You start a task from a card.
 - **Several projects at once.** Show them one at a time, side by side, or in a grid. Quit ends every session, and the next start brings them back.
 
 Every session is a real `claude`, `opencode` or `codex` process. It runs with your own login, settings and permissions.
@@ -135,7 +135,9 @@ The Todo panel has two tabs, **To do** and **Finished**. Finished lists the proj
 
 ## Set up the Todo panel
 
-**Trello.** In Settings, press **Connect Trello** and allow Mainframe in your browser. Then, in the project's Todo panel, choose **Trello** (on a project that already has a to-do list, press **Set up again** first), and pick the board and the to-do list. You can also pick the list for cards in progress (a coming update moves cards there), the labels that mark your own cards (**Mine**) and the ones that go first (**Comes first**). Mainframe reads the list itself, about once a minute while the panel is open and the window is in front, and **Refresh** reads it at once. No agent runs for this, and a card's text goes into its task's opening prompt, so the task needs no Trello connector.
+**Trello.** In Settings, press **Connect Trello** and allow Mainframe in your browser. Then, in the project's Todo panel, choose **Trello** (on a project that already has a to-do list, press **Set up again** first), and pick the board and the to-do list. You can also pick the list for cards in progress, the labels that mark your own cards (**Mine**) and the ones that go first (**Comes first**). Mainframe reads the list itself, about once a minute while the panel is open and the window is in front, and **Refresh** reads it at once. No agent runs for this, and a card's text goes into its task's opening prompt, so the task needs no Trello connector.
+
+Open a card to change its title, description, labels and checklists, comment on it, move it to another list or archive it. Drag a card, or press Alt+↑ and Alt+↓ on it, to rank it, and **Quick Add** puts a new one at the top or the bottom of the list. Each change goes to Trello at once; one Trello refuses goes back and says why. With a list for cards in progress picked, Mainframe moves a card there when its task starts, continues or reopens, and back to its place on **Put back** and **Discard**.
 
 **Another tracker** (or Trello through your agent's own connector): choose **Another tracker (AI connector)** in the Todo panel, then:
 

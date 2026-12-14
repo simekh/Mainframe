@@ -158,13 +158,13 @@ The Trello path replaces the measurement the card asked for: the agent sync no l
 
 ## 7. Part 2: editing from the panel
 
-- **Live ticket:** opening a card fetches `GET /1/cards/{id}` with checklists, comments (`actions=commentCard`) and attachments. The "as of the last sync" line goes; comments show newest first; image attachments show as thumbnails that open in the browser.
+- **Live ticket:** opening a card fetches `GET /1/cards/{id}` with checklists, comments (`actions=commentCard`) and attachments. The "as of the last sync" line goes; comments show newest first; attachments show as links that open in the browser (no thumbnails: §11).
 - **Edit in the ticket:** title (inline), description (text area with the panel's existing Markdown preview), labels (toggle from the board's labels), checklist items (tick, add, rename, remove; add a checklist), add a comment, move to another list (dropdown of the board's lists), archive.
 - **Archive** (`closed=true`) leaves the list with an Undo toast for 6 s (`closed=false`). No permanent delete anywhere.
 - **Quick Add**, on a Trello project, has "Add to Trello" (default) and "Keep in Mainframe"; "Add to Trello" asks top or bottom of the list and creates the card (`POST /1/cards`). Notes keep working as today.
 - **Rank by drag:** dragging a card in the list sets its `pos` between its new neighbours' (Trello's own float positions). Notes sit below the cards and don't mix with them. Keyboard: the same move with Alt+↑/↓ on a focused row (designer's call, for accessibility).
 - **Writes are optimistic:** the panel shows the change at once, rolls back on failure with the reason in the ticket, and re-reads the list after.
-- **Conflicts:** at save of a title or description, if the card's `dateLastActivity` moved since the ticket loaded, Mainframe asks "Changed in Trello since you opened it: overwrite or reload?". Other edits are last-write-wins (designer's call).
+- **Conflicts:** at save of a title or description, if that text has changed in Trello since the owner began editing it, Mainframe asks "Changed in Trello since you opened it: overwrite or reload?". Other edits are last-write-wins (designer's call).
 - **Start:** when the project has an in-progress list, Mainframe moves the card there (`PUT /1/cards/{id}` `idList`, top) as the task starts. A failed move doesn't stop the start; the task's card shows "Couldn't move the card in Trello: …".
 - **Mainframe makes the other moves too (owner, 2026-11-23),** all only when the project has an in-progress list, and none of them resumes a session or runs a model:
   - **Put back:** Mainframe moves the card back to the to-do list at its old place (`TaskCardRef.position`: between the cards now at that index, or the bottom when the list is shorter), re-reads the list, and marks the task put back once the card is on it. Today's flow (`putBackPrompt` in `carryOn.ts`, the session moving the card) stays for agent-source projects.
@@ -241,6 +241,13 @@ No tool deletes, and no tool touches another board. Tool results put card text i
 - **The conflict check compares the text itself,** not `dateLastActivity` (§7): Mainframe's own comments and ticks then never raise it.
 - **Discard (owner):** the card goes back only while it is still on the in-progress list, also when an empty paused task is discarded by itself after an hour (#50).
 - **The opening prompt** says that Mainframe has moved the card, in place of the line that asks for it, so a session that follows its `CLAUDE.md` doesn't move it again.
+
+**Settled while building part 2 (2026-12-14):**
+- **What is typed in a card's ticket stays as a draft,** as a note's does, until Trello has it. One typed on while its save is under way starts from that save, so it raises no conflict with itself.
+- **A failed edit** says why in the card's ticket while that is open, and at the panel's foot otherwise.
+- **With Hide my tasks on,** a card ranked last of those shown goes right after the one above it, not after the hidden ones.
+- **A dragged row lands once its leading edge passes another row's middle,** in the project list too: cards are of unlike heights, and by the rows' middles a tall one could never be dropped last.
+- Removing a checklist item deletes it, as Trello has no archive for items.
 
 ## 12. Research notes (2026-11-23)
 
