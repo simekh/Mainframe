@@ -363,7 +363,7 @@ async function goneRemoteBranches(projectDir: string, tips: string[], from: stri
     }),
   ).then((refs) => refs.flat());
   // A failed fetch leaves what was there: at worst a saved commit is listed.
-  if (gone.length > 0) await askRemote(projectDir, ['fetch', '--all', '--quiet', '--no-write-fetch-head']).catch(() => {});
+  if (gone.length > 0) await askRemote(projectDir, ['fetch', '--all', '--quiet', '--no-prune', '--no-write-fetch-head']).catch(() => {});
   return gone;
 }
 

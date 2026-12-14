@@ -538,6 +538,7 @@ it('taskGitState, asking the remotes, lists commits whose every remote branch is
   commitFile(wt, 'a.txt', 'a\n');
   // Pushed under its own name and another, as a session may.
   git(main, 'push', 'origin', branch, `${branch}:feat/a`);
+  git(main, 'config', 'fetch.prune', 'true');
   const unsaved = async () => (await taskGitState(main, branch, wt, { askRemotes: true })).unsaved;
 
   git(origin, 'branch', '-D', branch);
