@@ -18,7 +18,7 @@ async function clickOpenProject(app: ElectronApplication, page: Page): Promise<v
 
 // On 2026-11-20 a test passing undefined ran on the owner's real data folder and rewrote their tasks.
 for (const named of [undefined, '']) {
-  test(`a test app whose data folder is ${named === '' ? 'empty' : 'undefined'} still runs in a temp one, never the real one or the checkout`, async () => {
+  test(`a test app whose data folder is ${JSON.stringify(named)} still runs in a temp one, never the real one or the checkout`, async () => {
     const { app, dataDir } = await launchApp({ MAINFRAME_DATA_DIR: named });
     // Real paths: on the Mac the temp folder is behind a symlink, on Windows it may be a short 8.3 name.
     expect(realpathSync.native(await app.evaluate(({ app }) => app.getPath('userData')))).toBe(realpathSync.native(dataDir));
