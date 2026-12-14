@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { TaskView, TodoCard, TodoNote, TodoSource, TodoView } from '../../../shared/types';
 import {
-  endedLine, finishedTasks, reopenTaskId, sourcePlace, startsFromTicket, syncedAgo, syncedLine, todoItems, visibleItems,
+  commentedLine, endedLine, finishedTasks, reopenTaskId, sourcePlace, startsFromTicket, syncedAgo, syncedLine, todoItems, visibleItems,
 } from './todoItems';
 
 const card = (id: string, extra: Partial<TodoCard> = {}): TodoCard => ({
@@ -261,6 +261,17 @@ describe('syncedAgo', () => {
     [3 * 3_600_000, '3 h ago'],
   ])('%i ms after a sync it reads %s, for a line that names the sync itself', (since, want) => {
     expect(syncedAgo(at, at + since)).toBe(want);
+  });
+});
+
+describe('commentedLine', () => {
+  const at = Date.UTC(2026, 10, 11, 12);
+
+  it.each([
+    [3 * 3_600_000, '3 h ago'],
+    [24 * 3_600_000, '11 Nov'],
+  ])('%i ms after a comment was written it reads %s', (since, want) => {
+    expect(commentedLine(at, at + since, 'en-GB')).toBe(want);
   });
 });
 

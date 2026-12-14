@@ -1833,7 +1833,7 @@ html[data-platform='darwin'] .setup-titlebar {
   line-height: 18px;
 }
 
-/* Read-only, so drawn as the source's boxes rather than greyed as a disabled control: ticked in green when done. */
+/* Drawn as the source's boxes, those that can't be ticked here too rather than greyed: ticked in green when done. */
 .ticket-checklist input,
 .md-task > input {
   flex: none;
@@ -1857,6 +1857,249 @@ html[data-platform='darwin'] .setup-titlebar {
   color: var(--fg-subtle);
 }
 
+/* A Trello card's ticket, read live: its text is changed where it stands, so each part opens its own editor. */
+.ticket-title-edit {
+  margin: -2px -6px;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.ticket-title-edit:hover,
+.ticket-item-text:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+}
+
+/* What can be done with the card, quiet under its title, and the way to it in Trello at the row's end. */
+.ticket-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.ticket-quiet {
+  color: var(--fg-subtle);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.ticket-quiet:hover {
+  color: var(--fg);
+  text-decoration: underline;
+}
+
+/* Written over .card-menu and its items, which come later. */
+.card-menu.ticket-menu {
+  position-area: bottom span-right;
+  max-height: min(320px, 60vh);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.ticket-menu .card-menu-item {
+  width: 100%;
+}
+
+.ticket-menu-note {
+  margin: 0;
+  padding: 6px 10px;
+  color: var(--fg-subtle);
+  font-size: 12px;
+}
+
+/* The card's labels are ticked; the rest keep the tick's room. */
+.card-menu-item.ticket-menu-check {
+  padding-left: 28px;
+}
+
+.ticket-menu-check[aria-checked='true'] {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' fill='none' stroke='%2367d9ed' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.2 5.3l1.9 1.9 3.8-4.2'/%3E%3C/svg%3E")
+    10px center / 11px no-repeat;
+}
+
+.ticket-menu-check[aria-checked='true']:hover {
+  background-color: var(--hover);
+}
+
+.ticket-description {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.ticket-description > .md {
+  align-self: stretch;
+}
+
+.ticket-field textarea.ticket-description-field {
+  min-height: 200px;
+  font-size: 13px;
+}
+
+.ticket-preview {
+  min-height: 88px;
+  padding: 9px 11px;
+  border: 1px dashed var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.ticket-conflict {
+  margin: 0;
+  color: var(--warning);
+}
+
+/* Each item a row of its own controls: the box ticks it, its text renames it, and the cross shows as the row is used. */
+.ticket-checklist.live li {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  line-height: 18px;
+}
+
+.ticket-item-text {
+  flex: 1;
+  min-width: 0;
+  padding: 0 4px;
+  border-radius: var(--radius-xs);
+  color: var(--fg-muted);
+  line-height: 18px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.ticket-checklist input:checked + .ticket-item-text {
+  color: var(--fg-subtle);
+}
+
+.ticket-item-remove {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-xs);
+  color: var(--fg-subtle);
+  opacity: 0;
+}
+
+.ticket-item-remove svg {
+  width: 12px;
+  height: 12px;
+}
+
+.ticket-checklist.live li:hover .ticket-item-remove,
+.ticket-item-remove:focus-visible {
+  opacity: 1;
+}
+
+.ticket-item-remove:hover {
+  background: var(--hover);
+  color: var(--error);
+}
+
+/* A field the width of the text it adds or renames: bare until it is typed in. */
+.ticket-panel input.ticket-line {
+  appearance: auto;
+  flex: none;
+  width: 100%;
+  height: auto;
+  margin: 0;
+  padding: 2px 0;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--fg);
+  font: 13px/18px var(--font-ui);
+  outline: none;
+}
+
+/* In a checklist it starts where the items' text does. */
+.ticket-panel .ticket-checklist.live > input.ticket-line {
+  padding-left: 21px;
+}
+
+.ticket-panel .ticket-checklist.live li > input.ticket-line {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  padding: 0 4px;
+}
+
+.ticket-panel input.ticket-line:hover {
+  border-bottom-color: var(--border-subtle);
+}
+
+.ticket-panel input.ticket-line:focus {
+  border-bottom-color: var(--border-focus);
+}
+
+.ticket-line::placeholder {
+  color: var(--fg-subtle);
+}
+
+.ticket-attachments,
+.ticket-comments > ul {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ticket-attachments {
+  gap: 4px;
+}
+
+.ticket-attachments .ticket-link {
+  margin: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.ticket-comments {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.ticket-comments > ul {
+  gap: 12px;
+}
+
+.ticket-field textarea.ticket-comment-field {
+  min-height: 0;
+  padding: 6px 11px;
+  font-size: 13px;
+  field-sizing: content;
+  max-height: 200px;
+  resize: none;
+}
+
+.ticket-comment-by {
+  margin: 0 0 2px;
+  color: var(--fg-subtle);
+  font-size: 12px;
+}
+
+.ticket-comment-by strong {
+  color: var(--fg-muted);
+  font-weight: 600;
+}
+
+/* Over the footer, so it shows however far down the card the change was made. */
+.ticket-panel > .ticket-edit-error {
+  flex: none;
+  margin: 0 16px 12px;
+}
+
 /* Last in the card, under its copy: how old that copy is. */
 .ticket-synced {
   margin: auto 0 0;
@@ -1871,7 +2114,8 @@ html[data-platform='darwin'] .setup-titlebar {
   gap: 6px;
 }
 
-.ticket-field > span {
+.ticket-field > span,
+.ticket-field-name {
   color: var(--fg-muted);
   font-weight: 500;
 }

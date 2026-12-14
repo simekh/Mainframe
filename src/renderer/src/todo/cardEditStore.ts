@@ -15,14 +15,31 @@ export interface EditNotice {
   undo?: () => void;
 }
 
-/** A project's edits: those Trello has yet to answer, oldest first, the cards as their tickets last read them, and the notice. */
+/** A title or a description being typed, or sent and not saved yet. */
+export interface TextDraft {
+  /** The text it started from. */
+  base: string;
+  value: string;
+  /** What Trello has now, when a save found it changed since: the owner overwrites it or reloads. */
+  conflict?: string;
+}
+
+/** What is typed in a card's ticket and not saved. It comes back when the ticket opens again, until Mainframe quits or the project closes. */
+export interface CardDraft {
+  title?: TextDraft;
+  description?: TextDraft;
+  comment?: string;
+}
+
+/** A project's edits: those Trello has yet to answer, oldest first, the cards as their tickets last read them, what is typed in those, and the notice. */
 interface Edits {
   pending: { cardId: string; edit: CardEdit }[];
   live: Record<string, LiveCard>;
+  drafts: Record<string, CardDraft>;
   notice: EditNotice | null;
 }
 
-const NONE: Edits = { pending: [], live: {}, notice: null };
+const NONE: Edits = { pending: [], live: {}, drafts: {}, notice: null };
 
 /** By project folder. Plain data, replaced whole at each change, and gone with its project. */
 const [store, setStore] = createSignal<Record<string, Edits>>({});
@@ -43,6 +60,11 @@ export function liveCard(dir: string, cardId: string): LiveCard | undefined {
 
 export const pendingOf = (dir: string, cardId: string): CardEdit[] =>
   of(dir).pending.flatMap((p) => (p.cardId === cardId ? [p.edit] : []));
+
+export const draftOf = (dir: string, cardId: string): CardDraft => of(dir).drafts[cardId] ?? {};
+/** Changes what is typed in the card's ticket; undefined forgets a part. */
+export const keepDraft = (dir: string, cardId: string, draft: CardDraft): void =>
+  change(dir, ({ drafts }) => ({ drafts: { ...drafts, [cardId]: { ...drafts[cardId], ...draft } } }));
 
 export const noticeOf = (dir: string): EditNotice | null => of(dir).notice;
 export const dismissNotice = (dir: string): void => change(dir, () => ({ notice: null }));
@@ -122,7 +144,7 @@ export async function submitEdit(
   return result;
 }
 
-/** A project that closed: what its tickets read and its notice go. */
+/** A project that closed: what its tickets read and hold, and its notice, go. */
 export function forgetCardEdits(dir: string): void {
   const { [dir]: _, ...rest } = store();
   setStore(rest);

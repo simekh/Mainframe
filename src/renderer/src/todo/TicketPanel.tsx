@@ -1,6 +1,6 @@
-import { createEffect, createSignal, For, Match, onCleanup, onMount, Show, Switch } from 'solid-js';
+import { createEffect, createSignal, For, type JSX, Match, onCleanup, onMount, Show, Switch } from 'solid-js';
 import { httpUrl } from '../../../shared/httpUrl';
-import type { StartCheck } from '../../../shared/types';
+import type { StartCheck, TodoCard } from '../../../shared/types';
 import { now } from '../board/ageClock';
 import StartCheckWarning from '../board/StartCheckWarning';
 import { errorMessage } from '../bridgeError';
@@ -8,6 +8,8 @@ import { openLinkLogged } from '../openLink';
 import ResumeIcon from '../panel/ResumeIcon';
 import { useProject } from '../projects/projectContext';
 import { isFocused } from '../projects/projectsStore';
+import { dismissNotice, noticeOf } from './cardEditStore';
+import LiveTicket from './LiveTicket';
 import Markdown from './MarkdownView';
 import { reopenTaskId, syncedAgo, type StartOptions, type TodoItem } from './todoItems';
 import { keepNoteDraft, noteDraft, todoOf } from './todoStore';
@@ -49,6 +51,27 @@ export default function TicketPanel(props: {
     const source = view()?.source;
     return url && source ? { url, kind: source.kind } : null;
   };
+
+  const cardLink = () => (
+    <Show when={link()}>
+      {(l) => (
+        <button class="ticket-link" data-testid="ticket-link" onMouseDown={keepFocus} onClick={() => openLinkLogged(l().url, 'todo')}>
+          Open in {l().kind} ↗
+        </button>
+      )}
+    </Show>
+  );
+  const syncedNote = () => {
+    const syncedAt = view()?.syncedAt;
+    return syncedAt ? `The card as of the last sync, ${syncedAgo(syncedAt, now())}` : null;
+  };
+  // Why the last change to this card failed: said here, over the footer, wherever in the card the change was made.
+  const editError = () => {
+    const notice = noticeOf(project.dir);
+    return notice?.failed && notice.cardId === card()?.id ? notice.text : null;
+  };
+  // Seen here, it doesn't show again at the panel's foot.
+  onCleanup(() => editError() !== null && dismissNotice(project.dir));
 
   // The ticket's key, for its draft: it is mounted for one item.
   const key = props.item === 'new-note' ? 'new-note' : props.item.key;
@@ -181,57 +204,24 @@ export default function TicketPanel(props: {
           }
         >
           {(c) => (
-            <>
-              <h3 class="ticket-title">
-                <Show when={c().number}>{(number) => <span class="card-number">{number()} </span>}</Show>
-                {c().title}
-              </h3>
-              <Show when={c().labels.length > 0 || link()}>
-                <div class="ticket-meta">
-                  <For each={c().labels}>{(label) => <span class="todo-label">{label}</span>}</For>
-                  <Show when={link()}>
-                    {(l) => (
-                      <button
-                        class="ticket-link"
-                        data-testid="ticket-link"
-                        onMouseDown={keepFocus}
-                        onClick={() => openLinkLogged(l().url, 'todo')}
-                      >
-                        Open in {l().kind} ↗
-                      </button>
-                    )}
-                  </Show>
-                </div>
-              </Show>
-              <Show when={c().description}>
-                <Markdown text={c().description} />
-              </Show>
-              <For each={c().checklists}>
-                {(list) => (
-                  <div class="ticket-checklist">
-                    <h4>{list.name}</h4>
-                    <ul aria-label={list.name}>
-                      <For each={list.items}>
-                        {(entry) => (
-                          <li>
-                            <label>
-                              <input type="checkbox" checked={entry.done} disabled />
-                              <span>{entry.text}</span>
-                            </label>
-                          </li>
-                        )}
-                      </For>
-                    </ul>
-                  </div>
-                )}
-              </For>
-              <Show when={view()?.syncedAt}>
-                {(syncedAt) => <p class="ticket-synced">The card as of the last sync, {syncedAgo(syncedAt(), now())}</p>}
-              </Show>
-            </>
+            <Show when={view()?.sourceKind === 'trello'} fallback={<CardCopy card={c()} link={cardLink()} note={syncedNote()} />}>
+              <LiveTicket
+                card={c()}
+                link={cardLink()}
+                copy={(why) => <CardCopy card={c()} link={cardLink()} note={why === null ? null : `${syncedNote() ?? 'The last copy of the card'}. ${why}`} />}
+              />
+            </Show>
           )}
         </Show>
       </div>
+
+      <Show when={editError()}>
+        {(message) => (
+          <p class="ticket-error ticket-edit-error" data-testid="ticket-edit-error" role="alert">
+            {message()}
+          </p>
+        )}
+      </Show>
 
       <Switch
         fallback={
@@ -308,5 +298,52 @@ export default function TicketPanel(props: {
         </Match>
       </Switch>
     </section>
+  );
+}
+
+/** A card as the list's last read left it, which can't be changed here. `note`: how old that copy is, and why it is shown. */
+function CardCopy(props: { card: TodoCard; link: JSX.Element; note: string | null }) {
+  return (
+    <>
+      <h3 class="ticket-title">
+        <Show when={props.card.number}>{(number) => <span class="card-number">{number()} </span>}</Show>
+        {props.card.title}
+      </h3>
+      <Show when={props.card.labels.length > 0 || props.card.url}>
+        <div class="ticket-meta">
+          <For each={props.card.labels}>{(label) => <span class="todo-label">{label}</span>}</For>
+          {props.link}
+        </div>
+      </Show>
+      <Show when={props.card.description}>
+        <Markdown text={props.card.description} />
+      </Show>
+      <For each={props.card.checklists}>
+        {(list) => (
+          <div class="ticket-checklist">
+            <h4>{list.name}</h4>
+            <ul aria-label={list.name}>
+              <For each={list.items}>
+                {(entry) => (
+                  <li>
+                    <label>
+                      <input type="checkbox" checked={entry.done} disabled />
+                      <span>{entry.text}</span>
+                    </label>
+                  </li>
+                )}
+              </For>
+            </ul>
+          </div>
+        )}
+      </For>
+      <Show when={props.note}>
+        {(note) => (
+          <p class="ticket-synced" data-testid="ticket-copy">
+            {note()}
+          </p>
+        )}
+      </Show>
+    </>
   );
 }

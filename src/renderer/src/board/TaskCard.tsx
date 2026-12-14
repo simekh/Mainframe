@@ -2,6 +2,7 @@
 import { Match, onCleanup, Show, Switch } from 'solid-js';
 import { AGENT_NAMES, type TaskView } from '../../../shared/types';
 import { errorMessage } from '../bridgeError';
+import { focusFirstItem, moveInMenu } from '../menu';
 import type { SessionState } from '../taskModel';
 import { useProject } from '../projects/projectContext';
 import { closeTask, isSuggesting, putBackTask, reopenTask, select, tasksOf } from '../tasksStore';
@@ -52,21 +53,6 @@ export default function TaskCard(props: {
   let menu!: HTMLDivElement;
   const menuId = () => `card-menu-${props.task.id}`;
   const anchor = () => `--card-more-${props.task.id}`;
-  // Open, it takes the focus, so Esc closes it rather than reaching the terminal's agent; closed, the browser hands the
-  // focus back to where it was. Up and Down move between its items. Its Esc goes no further, so it doesn't also close
-  // an open ticket: a native listener, as Solid's own wait at the document, where the ticket's listener is too.
-  const focusFirstItem = (e: ToggleEvent) => {
-    if (e.newState === 'open') menu.querySelector<HTMLElement>('[role=menuitem]')?.focus();
-  };
-  const moveInMenu = (e: KeyboardEvent) => {
-    if (e.key === 'Escape') e.stopPropagation();
-    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-    e.preventDefault();
-    const items = [...menu.querySelectorAll<HTMLElement>('[role=menuitem]')];
-    const at = items.indexOf(document.activeElement as HTMLElement);
-    items[(at + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus();
-  };
-
   let cardEl!: HTMLLIElement;
   // A card that changes lanes is rebuilt in its new one, and the focus on the old card falls to
   // the body: hand it to the new card once that is in place.

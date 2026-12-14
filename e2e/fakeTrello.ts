@@ -28,6 +28,8 @@ export interface FakeTrello {
   respondNext(status: number, headers?: Record<string, string>): void;
   /** The next write sent with `method` is refused with `status` and `message`, once; every other request goes on. */
   refuseNext(method: 'POST' | 'PUT' | 'DELETE', status: number, message?: string): void;
+  /** The next write waits, made and answered only once the returned function is called. */
+  holdNext(): () => void;
   /** The numbers of a list's cards, in order, after the app's writes. */
   list(name: string): number[];
   /** A card as it is now, archived or not. */
@@ -105,6 +107,7 @@ export async function closeFakeTrellos(): Promise<void> {
 export async function startFakeTrello(state: FakeBoard[]): Promise<FakeTrello> {
   let boards = keep(state);
   let refuse: { method: string; status: number; message: string } | null = null;
+  let held: Promise<void> | null = null;
   let made = 0;
   let next: { status: number; headers: Record<string, string> } | null = null;
   const requests: string[] = [];
@@ -299,7 +302,10 @@ export async function startFakeTrello(state: FakeBoard[]): Promise<FakeTrello> {
     let sent = '';
     req.setEncoding('utf8');
     req.on('data', (chunk: string) => (sent += chunk));
-    req.on('end', () => {
+    req.on('end', async () => {
+      const wait = held;
+      held = null;
+      await wait;
       const refused = refuse;
       if (refused && refused.method === req.method) {
         refuse = null;
@@ -317,6 +323,11 @@ export async function startFakeTrello(state: FakeBoard[]): Promise<FakeTrello> {
     set: (state) => void (boards = keep(state)),
     respondNext: (status, headers = {}) => void (next = { status, headers }),
     refuseNext: (method, status, message = `answered ${status} by the test`) => void (refuse = { method, status, message }),
+    holdNext: () => {
+      let release!: () => void;
+      held = new Promise((resolve) => (release = resolve));
+      return release;
+    },
     list: (name) => boards.flatMap((b) => b.lists).find((l) => l.name === name)!.cards.filter((c) => !c.closed).map((c) => c.number),
     card: (number) => find((c) => c.number === number)!.card,
     close: () => {

@@ -94,12 +94,21 @@ export function finishedTasks(tasks: TaskView[], query: string): TaskView[] {
 /** Each locale's day-and-short-month format, made once: the Finished tab formats a date for every row. */
 const dayMonth = new Map<string | undefined, Intl.DateTimeFormat>();
 
+/** "5 Nov" in `locale`, the system's by default. */
+function shortDate(at: number, locale?: string): string {
+  let format = dayMonth.get(locale);
+  if (!format) dayMonth.set(locale, (format = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' })));
+  return format.format(at);
+}
+
+/** When a comment was written: how long ago within the day, and then its date. */
+export const commentedLine = (at: number, now: number, locale?: string): string =>
+  now - at < 24 * 60 * 60_000 ? syncedAgo(at, now) : shortDate(at, locale);
+
 /** A Finished row's line: where the task went and when, day and short month in `locale` (the system's by default). */
 export function endedLine(task: TaskView, locale?: string): string {
   const what = task.place === 'discarded' ? 'Discarded' : 'Finished';
-  let format = dayMonth.get(locale);
-  if (!format) dayMonth.set(locale, (format = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' })));
-  const when = task.endedAt === null ? '' : ` ${format.format(task.endedAt)}`;
+  const when = task.endedAt === null ? '' : ` ${shortDate(task.endedAt, locale)}`;
   return `${what}${when}${task.card === null ? ' · no card' : ''}`;
 }
 
