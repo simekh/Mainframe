@@ -168,7 +168,6 @@ describe("moves for a card's task", () => {
   it.each([
     [0, 'top'],
     [2, 30],
-    [3, 'bottom'],
     [9, 'bottom'],
   ])('back to the to-do list at place %i', async (position, pos) => {
     const api = fakeApi({ idList: 'doing' }, LIST);

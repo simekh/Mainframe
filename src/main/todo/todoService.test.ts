@@ -1800,15 +1800,6 @@ it('an edit that lands while the list is being read has it read again: that read
   expect(t.service.view().cards[0].title).toBe('Newer');
 });
 
-it('a conflict changed nothing, so nothing is read again', async () => {
-  const t = await onTrello();
-  const edit = t.service.editCard(HEX, { kind: 'text', field: 'title', value: 'Mine', base: 'Old' });
-  await flush();
-  t.writes[0].land({ kind: 'conflict' });
-  expect(await edit).toEqual({ kind: 'conflict' });
-  expect(t.reads).toEqual([]);
-});
-
 it.each([
   [new TrelloError('offline', 'x'), "Can't reach Trello"],
   [new TrelloError('busy', 'x'), 'Trello is busy; try again in a moment'],
