@@ -244,6 +244,8 @@ No tool deletes, and no tool touches another board. Tool results put card text i
 
 **Settled while building part 2 (2026-12-14):**
 - **What is typed in a card's ticket stays as a draft,** as a note's does, until Trello has it. One typed on while its save is under way starts from that save, so it raises no conflict with itself.
+- **Start saves a typed title or description first,** also one left with Esc, and waits for the card's other changes on their way. One Trello refuses, or finds changed since, starts nothing: the ticket says why.
+- **Every request waits 30 s for an answer.** A write that gets none may have landed, so it says to look in Trello before trying again. Quitting waits up to 2 s for changes on their way.
 - **A failed edit** says why in the card's ticket while that is open, and at the panel's foot otherwise.
 - **With Hide my tasks on,** a card ranked last of those shown goes right after the one above it, not after the hidden ones.
 - **A dragged row lands once its leading edge passes another row's middle,** in the project list too: cards are of unlike heights, and by the rows' middles a tall one could never be dropped last.
