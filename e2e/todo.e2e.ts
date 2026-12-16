@@ -662,6 +662,25 @@ test("a Start from the list whose check warns leaves the ticket the owner opened
   await app.close();
 });
 
+test('a Reopen from the list that fails opens its ticket, which says why', async () => {
+  const { app, page, dataDir } = await launchApp({}, folder());
+  await syncFirstTime(page, dataDir);
+  const search = itemRow(page, 'card:c128');
+  await search.getByTestId('todo-start').click();
+  await expect.poll(() => launches(dataDir).length).toBe(1);
+  const [id] = await ids(page);
+  await closeTask(page, id);
+
+  await holdAnswers(app, IPC.reopenTask, { error: 'The worktree went away' });
+  await releaseHeld(app);
+  await search.getByTestId('todo-reopen').click();
+  const ticket = page.getByTestId('ticket-panel');
+  await expect(ticket.getByTestId('ticket-error')).toHaveText("Couldn't reopen: The worktree went away");
+  // Said where it was clicked, not on the board.
+  await expect(cardIn(page, 'paused', id).getByTestId('reopen-error')).toHaveCount(0);
+  await app.close();
+});
+
 test('a Start from the list that fails leaves the ticket the owner opened meanwhile, with its text, and logs why', async () => {
   const { app, page, dataDir } = await launchApp({}, folder());
   await syncFirstTime(page, dataDir);

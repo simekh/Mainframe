@@ -3398,6 +3398,12 @@ kbd {
   border-radius: var(--radius-sm);
 }
 
+/* Why a Reopen clicked here failed, under the header's divider. It may name a folder by its full path. */
+.session .p-error {
+  margin: 8px 16px 0;
+  overflow-wrap: anywhere;
+}
+
 .p-state {
   flex: none;
   display: inline-flex;
@@ -4150,6 +4156,7 @@ kbd {
 .nt-warn,
 .nt-error,
 .manager-error,
+.p-error,
 .todo-error,
 .ticket-error {
   margin: 0;
@@ -4170,6 +4177,7 @@ kbd {
 
 .nt-error,
 .manager-error,
+.p-error,
 .todo-error,
 .ticket-error {
   background: color-mix(in srgb, var(--error) 9%, transparent);

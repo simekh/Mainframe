@@ -231,14 +231,14 @@ export async function taskDiff(worktreePath: string, focus: string): Promise<Fil
   return assembleDiff(listed, parsePatch(patch, DIFF_LIMITS.fileLines), untracked, focus);
 }
 
-/** Rejects with git's error. `create` makes the branch from origin/HEAD, or from HEAD without one; otherwise the branch exists and only its folder is gone. */
+/** Rejects with git's own words, which a failed Reopen shows: quiet, so they are only why. `create` makes the branch from origin/HEAD, or from HEAD without one; otherwise the branch exists and only its folder is gone. */
 export async function addWorktree(projectDir: string, path: string, branch: string, o: { create: boolean }): Promise<void> {
   if (!o.create) {
     await git(projectDir, ['worktree', 'prune']);
-    await git(projectDir, ['worktree', 'add', path, branch]);
+    await git(projectDir, ['worktree', 'add', '--quiet', path, branch]).catch(withGitMessage);
     return;
   }
-  await git(projectDir, ['worktree', 'add', '--no-track', '-b', branch, path, await base(projectDir)]);
+  await git(projectDir, ['worktree', 'add', '--quiet', '--no-track', '-b', branch, path, await base(projectDir)]).catch(withGitMessage);
 }
 
 /** What a task's branch is compared with: origin/HEAD, or the main checkout's HEAD without one. */

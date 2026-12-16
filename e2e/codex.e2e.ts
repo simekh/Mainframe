@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import { join } from 'node:path';
 import { test, expect } from '@playwright/test';
@@ -55,6 +55,37 @@ test('a Codex task closed and reopened from its card runs `codex resume --last` 
   await expect.poll(() => launches(dataDir)[1]?.args).toEqual(['resume', '--last']);
   const [start, reopened] = launches(dataDir);
   expect(reopened.cwd).toBe(start.cwd);
+  await app.close();
+});
+
+test('a Reopen that fails says why where it was clicked, until the next try', async () => {
+  const main = repo();
+  const { app, page, dataDir } = await launchWithCodex(main);
+  const id = await startTask(page, 'Fix login', '', 'codex');
+  await sendLine(page, id, `${report('working')}; ${report('idle')}`);
+  await expect(cardIn(page, 'needs-you', id)).toHaveCount(1);
+  await closeTask(page, id);
+  // Its folder gone, and its branch checked out in the main checkout: git won't add the folder back.
+  rmSync(join(main, '.mainframe', 'worktrees', 'fix-login'), { recursive: true, force: true });
+  git('-C', main, 'worktree', 'prune');
+  git('-C', main, 'checkout', '-q', 'worktree-fix-login');
+
+  const paused = cardIn(page, 'paused', id);
+  await paused.getByTestId('reopen').click();
+  // git's own words, without the command line.
+  await expect(paused.getByTestId('reopen-error')).toHaveText(/^Couldn't reopen: fatal: 'worktree-fix-login' is already/);
+  await expect(page.getByTestId('panel-reopen-error')).toHaveCount(0);
+
+  // The next try, from the panel, takes the card's away and says it again in the panel.
+  await page.getByTestId('panel-reopen').click();
+  await expect(page.getByTestId('panel-reopen-error')).toHaveText(/^Couldn't reopen: fatal: 'worktree-fix-login' is already/);
+  await expect(paused.getByTestId('reopen-error')).toHaveCount(0);
+
+  // With the branch free again, the next try reopens it, and nothing is left to say.
+  git('-C', main, 'checkout', '-q', '-');
+  await page.getByTestId('panel-reopen').click();
+  await expect.poll(() => launches(dataDir)[1]?.args).toEqual(['resume', '--last']);
+  await expect(page.getByTestId('panel-reopen-error')).toHaveCount(0);
   await app.close();
 });
 
