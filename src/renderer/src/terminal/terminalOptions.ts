@@ -1,19 +1,29 @@
 // Colours adapted from Parallel Code (MIT): src/lib/parallelCodeTerminalTheme.ts at 97c3558. See THIRD_PARTY_NOTICES.md.
 import type { ITerminalOptions, ITheme } from '@xterm/xterm';
 import type { ThemeName } from '../../../shared/theme';
-import { TERMINAL_TEXT_DEFAULT } from '../../../shared/types';
+import { TERMINAL_TEXT_DEFAULT, type TerminalFont, type TerminalText } from '../../../shared/types';
 
-/** Bundled with the app (App.tsx imports it); xterm measures it once, so it must load first. */
-export const TERMINAL_FONT = 'JetBrains Mono';
+/** Each terminal font's CSS family, bundled with the app (App.tsx imports them); terminalFont.ts loads them all first. */
+export const TERMINAL_FONT_FAMILY: Record<TerminalFont, string> = {
+  'jetbrains-mono': 'JetBrains Mono',
+  'intel-one-mono': 'Intel One Mono',
+  'atkinson-hyperlegible-mono': 'Atkinson Hyperlegible Mono',
+};
+
+/** The xterm options a text setting gives. */
+export function terminalTextOptions({ fontSize, lineHeight, font }: TerminalText): Required<Pick<ITerminalOptions, 'fontSize' | 'lineHeight' | 'fontFamily'>> {
+  return { fontSize, lineHeight, fontFamily: `'${TERMINAL_FONT_FAMILY[font]}', monospace` };
+}
 
 /**
- * Parallel Code's default text, JetBrains Mono 13; the colours come from TERMINAL_THEMES.
+ * The default text, at medium weight with bold at 700; the colours come from TERMINAL_THEMES.
  * The cursor stays steady. Option stays a normal key: the Swedish – Pro layout types @ $ | [ ] { }
  * with it.
  */
 export const TERMINAL_OPTIONS: ITerminalOptions = {
-  fontFamily: `'${TERMINAL_FONT}', monospace`,
-  ...TERMINAL_TEXT_DEFAULT,
+  ...terminalTextOptions(TERMINAL_TEXT_DEFAULT),
+  fontWeight: 500,
+  fontWeightBold: 700,
   cursorBlink: false,
   // term.unicode, which the Unicode 11 width addon needs, is still a proposed API.
   allowProposedApi: true,

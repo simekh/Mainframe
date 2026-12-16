@@ -43,7 +43,10 @@ Mainframe adapts code from xterm.js (https://github.com/xtermjs/xterm.js) at 6.1
 
 ## Fonts
 
-Inter, Sora and JetBrains Mono are bundled from the `@fontsource` packages under the SIL Open Font License 1.1; each package's `LICENSE` file holds its copyright notice.
+Inter, Sora, JetBrains Mono, Intel One Mono and Atkinson Hyperlegible Mono are bundled from the `@fontsource` packages under the SIL Open Font License 1.1; each package's `LICENSE` file holds its copyright notice:
+
+- Intel One Mono: Copyright 2023-2024 The Intel One Mono Project Authors (https://github.com/intel/intel-one-mono)
+- Atkinson Hyperlegible Mono: Copyright 2020-2024 The Atkinson Hyperlegible Mono Project Authors (https://github.com/googlefonts/atkinson-hyperlegible-next-mono)
 
 ## Parallel Code license
 

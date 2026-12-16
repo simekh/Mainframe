@@ -1,5 +1,5 @@
 import { THEME_DEFAULT, type ThemeName } from '../../shared/theme';
-import { AGENT_NAMES, MIN_AGENT_VERSION, TERMINAL_TEXT_DEFAULT, TERMINAL_TEXT_LIMITS, type AgentName, type ModelChoices, type OpencodeChoices, type ProgramCheck, type SettingsView, type TerminalText } from '../../shared/types';
+import { AGENT_NAMES, isTerminalFont, MIN_AGENT_VERSION, TERMINAL_TEXT_DEFAULT, TERMINAL_TEXT_LIMITS, type AgentName, type ModelChoices, type OpencodeChoices, type ProgramCheck, type SettingsView, type TerminalText } from '../../shared/types';
 import { ADAPTERS } from '../agents/adapters';
 import type { AgentInUse, AgentSetting } from '../agents/agent';
 import { NODE_NEEDED } from '../agents/claude';
@@ -20,7 +20,7 @@ function inLimits(value: number, { min, max, step }: { min: number; max: number;
 }
 
 /** Both values in their limits and on their steps. */
-function textInLimits({ fontSize, lineHeight }: TerminalText): boolean {
+function textInLimits({ fontSize, lineHeight }: Pick<TerminalText, 'fontSize' | 'lineHeight'>): boolean {
   return inLimits(fontSize, TERMINAL_TEXT_LIMITS.fontSize) && inLimits(lineHeight, TERMINAL_TEXT_LIMITS.lineHeight);
 }
 
@@ -96,10 +96,14 @@ export class AgentsInUse {
     return { adapter: ADAPTERS[agent], bin: this.bin(agent)!, setting: this.deps.settings.agents?.[agent] ?? {} };
   }
 
-  /** The saved text settings, or the defaults when nothing is saved or a saved value is outside its limits. */
+  /**
+   * The saved text settings, or the defaults when nothing is saved or a saved value is outside its limits. A text
+   * saved before fonts, or with a font this build doesn't know, shows in the default font.
+   */
   private terminalText(): TerminalText {
     const saved = this.deps.settings.terminalText;
-    return saved && textInLimits(saved) ? saved : TERMINAL_TEXT_DEFAULT;
+    if (!saved || !textInLimits(saved)) return TERMINAL_TEXT_DEFAULT;
+    return { ...TERMINAL_TEXT_DEFAULT, ...saved, font: isTerminalFont(saved.font) ? saved.font : TERMINAL_TEXT_DEFAULT.font };
   }
 
   view(): SettingsView {
@@ -146,12 +150,13 @@ export class AgentsInUse {
     this.save({ ...settings, agents: { ...settings.agents, [name]: setting as AgentSetting } });
   }
 
-  /** Merges `patch` onto the text settings in use; a value outside the limits or off its step is refused. */
+  /** Merges `patch` onto the text settings in use; a value outside the limits or off its step, or an unknown font, is refused. */
   setTerminalText(patch: Partial<TerminalText>): void {
     const next = { ...this.terminalText(), ...patch };
     const { fontSize, lineHeight } = TERMINAL_TEXT_LIMITS;
     if (!inLimits(next.fontSize, fontSize)) throw new Error('Terminal text size must be 10 to 20 px');
     if (!inLimits(next.lineHeight, lineHeight)) throw new Error('Line height must be 1.0 to 1.6');
+    if (!isTerminalFont(next.font)) throw new Error('Unknown terminal font');
     this.save({ ...this.deps.settings, terminalText: next });
   }
 

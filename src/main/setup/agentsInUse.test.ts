@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { TERMINAL_TEXT_DEFAULT, type AgentName, type ProgramCheck, type SettingsView } from '../../shared/types';
+import { TERMINAL_TEXT_DEFAULT, type AgentName, type ProgramCheck, type SettingsView, type TerminalFont, type TerminalText } from '../../shared/types';
 import { ADAPTERS } from '../agents/adapters';
 import { NODE_NEEDED } from '../agents/claude';
 import type { runOpencode } from '../agents/opencode';
@@ -85,25 +85,34 @@ describe('AgentsInUse', () => {
     expect(agents({}, { claude: found(C), opencode: missing, codex: missing }).inUse()).toEqual({ adapter: ADAPTERS.claude, bin: C, setting: {} });
   });
 
-  it('Settings shows the default terminal text until one is saved', () => {
-    expect(onDisk({}, both).a.view().terminalText).toEqual(TERMINAL_TEXT_DEFAULT);
+  it.each([
+    ['nothing saved', {}, TERMINAL_TEXT_DEFAULT],
+    ['a text saved before fonts', { terminalText: { fontSize: 14, lineHeight: 1.2 } }, { fontSize: 14, lineHeight: 1.2, font: 'jetbrains-mono' }],
+    ['an unknown font', { terminalText: { fontSize: 14, lineHeight: 1.2, font: 'comic-sans' as TerminalFont } }, { fontSize: 14, lineHeight: 1.2, font: 'jetbrains-mono' }],
+  ])('Settings shows the terminal text with %s, the default filling what is missing', (_case, settings: AppSettings, shown) => {
+    expect(onDisk(settings, both).a.view().terminalText).toEqual(shown);
   });
 
-  it('saving the size keeps the line height and tells the page', () => {
+  it.each([
+    ['the size keeps the line height and the font', { fontSize: 16 }, { fontSize: 16, lineHeight: 1.5, font: 'jetbrains-mono' }],
+    ['the font keeps the size and the line height', { font: 'intel-one-mono' as const }, { fontSize: 13, lineHeight: 1.5, font: 'intel-one-mono' }],
+  ])('saving %s, and tells the page', (_case, patch: Partial<TerminalText>, saved) => {
     const h = onDisk({}, both);
-    h.a.setTerminalText({ fontSize: 16 });
-    expect(h.saved()?.terminalText).toEqual({ fontSize: 16, lineHeight: 1 });
-    expect(h.sent.at(-1)?.terminalText).toEqual({ fontSize: 16, lineHeight: 1 });
+    h.a.setTerminalText(patch);
+    expect(h.saved()?.terminalText).toEqual(saved);
+    expect(h.sent.at(-1)?.terminalText).toEqual(saved);
   });
 
-  it('a size outside the limits is refused', () => {
+  it.each([
+    [{ fontSize: 9 }, 'Terminal text size must be 10 to 20 px'],
+    [{ fontSize: 21 }, 'Terminal text size must be 10 to 20 px'],
+    [{ lineHeight: 1.7 }, 'Line height must be 1.0 to 1.6'],
+    [{ fontSize: 13.5 }, 'Terminal text size must be 10 to 20 px'],
+    [{ font: 'comic-sans' as TerminalFont }, 'Unknown terminal font'],
+  ])('%o is refused, and nothing is saved', (patch: Partial<TerminalText>, message) => {
     const h = onDisk({}, both);
-    for (const patch of [{ fontSize: 9 }, { fontSize: 21 }, { lineHeight: 1.7 }, { fontSize: 13.5 }]) {
-      expect(() => h.a.setTerminalText(patch)).toThrow();
-    }
+    expect(() => h.a.setTerminalText(patch)).toThrow(message);
     expect(h.saved()).toBeNull();
-    h.a.setTerminalText({ lineHeight: 1.3 });
-    expect(h.saved()?.terminalText).toEqual({ fontSize: 13, lineHeight: 1.3 });
   });
 
   it('a saved text outside the limits shows as the default, and either stepper repairs it', () => {
@@ -111,7 +120,7 @@ describe('AgentsInUse', () => {
       const h = onDisk({ terminalText }, both);
       expect(h.a.view().terminalText).toEqual(TERMINAL_TEXT_DEFAULT);
       h.a.setTerminalText({ lineHeight: 1.2 });
-      expect(h.saved()?.terminalText).toEqual({ fontSize: 13, lineHeight: 1.2 });
+      expect(h.saved()?.terminalText).toEqual({ fontSize: 13, lineHeight: 1.2, font: 'jetbrains-mono' });
     }
   });
 
