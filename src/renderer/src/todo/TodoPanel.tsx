@@ -12,7 +12,7 @@ import ResizeEdge from '../panel/ResizeEdge';
 import { useProject } from '../projects/projectContext';
 import { connectTrello, disconnectTrello, trelloConnection, trelloSignedIn } from '../settings/trelloStore';
 import { createRowDrag } from '../rowDrag';
-import { reopenTask, startTask, startTodoItem, tasksOf } from '../tasksStore';
+import { reopenErrorOf, reopenTask, startTask, startTodoItem, tasksOf } from '../tasksStore';
 import { plainText } from './markdown';
 import { dismissNotice, listedCards, noticeOf, settleCard, submitEdit } from './cardEditStore';
 import FinishedList from './FinishedList';
@@ -277,11 +277,14 @@ export default function TodoPanel(props: {
   // own choice here, as Start anyway is.
   const continueItem = (item: TodoItem) => void start(item, { noQuestions: false, ownersCard: item.forOwner });
 
-  // As the board's Reopen; the card leaves the list, so its ticket goes. One that fails opens it again, as a failed Start
-  // does, unless its item has left the list or another item's ticket is open meanwhile; its ticket says why when open.
+  // As the board's Reopen; the card leaves the list, so its ticket goes. One that fails opens it again, which says why,
+  // as a failed Start's does. When its item has left the list, or another item's ticket is open meanwhile, it is logged:
+  // its ticket still says why once opened.
   const reopen = async (key: string, taskId: string) => {
     props.onTicketChange(null);
-    if (!(await reopenTask(project.dir, taskId, 'todo')) && itemByKey().has(key) && ticketFreeFor(key)) openTicket(key);
+    if (await reopenTask(project.dir, taskId, 'todo')) return;
+    if (itemByKey().has(key) && ticketFreeFor(key)) openTicket(key);
+    else console.error(`[todo] could not reopen ${key} for ${project.dir}: ${reopenErrorOf(project.dir, taskId, 'todo')}`);
   };
 
   let aside!: HTMLElement;
