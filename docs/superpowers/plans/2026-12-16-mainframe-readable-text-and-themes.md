@@ -23,9 +23,10 @@
 - **Contrast:** WCAG AA (4.5:1 for text) for every text colour on the surfaces it sits on, in both themes. Palette `black` is exempt.
 - **`minimumContrastRatio` stays unset** (pinned in `terminalOptions.test.ts`).
 - **New dependencies:** `@fontsource/intel-one-mono` and `@fontsource/atkinson-hyperlegible-mono`, latest 5.x, pinned exactly with no `^`. Nothing else is added or updated.
-- **e2e runs:** before any e2e run, ask the owner to quit their own Mainframe with Cmd+Q, because it once quit during an e2e run. Unit tests and the typecheck need no ask.
+- **e2e runs:** they run beside the owner's Mainframe only when the owner has said so for this branch; the controller asks once and passes the answer on. Before each run, check `pgrep -f "^node [^ ]*/playwright test"` on its own, and wait for any other session's run to finish.
 - **Commit subjects end with `(#56)`.** No AI attribution in commits.
 - **e2e command:** e2e runs need a build first. Use `npx electron-vite build && npx playwright test <files>`, or `npm run test:e2e` for the full suite.
+- **Visual work:** Tasks 1, 4 and 5 change what users see, so the implementer uses the `frontend-design:frontend-design` skill for them.
 - **Tests:** follow the global testing rule (CLAUDE.md, Tests): one test per behaviour, through its public entry point, with variants as rows of one table.
 
 ## Review focus
@@ -106,7 +107,7 @@
 - [ ] **Step 2: Run** `npx vitest run src/main/setup/`. Expected: FAIL.
 - [ ] **Step 3: Implement** the settings, `AgentsInUse` and IPC parts above.
 - [ ] **Step 4: Run** `npx vitest run src/main/setup/ && npm run typecheck`. Expected: PASS.
-- [ ] **Step 5: Failing e2e** in `e2e/theme.e2e.ts`. First ask the owner to quit their Mainframe (Global constraints).
+- [ ] **Step 5: Failing e2e** in `e2e/theme.e2e.ts`.
   - `test('a window opens in the saved theme, before Settings loads')`: launch with `settings: { welcomeSeen: true, theme: 'classic' }`. Expect `document.documentElement.dataset.theme` to be `'classic'`, read at `domcontentloaded`. Then launch with no theme saved, and expect `'ink'`.
 - [ ] **Step 6: Implement** the main window parts, `currentTheme.ts` and `main.tsx`. Run `npx electron-vite build && npx playwright test e2e/theme.e2e.ts`. Expected: PASS.
 - [ ] **Step 7: Commit:** `Themes: the saved theme reaches every window from its first paint, and a change reaches them all (#56)`.
@@ -163,7 +164,7 @@
     - "bold text and links take the owner's colours" becomes "…take the theme's colours", with `#f5a03a` and `#7cb4ff` under the default Ink. Add a row launched with `theme: 'classic'` that expects `#addb67` and `#82aaff`;
     - the JetBrains Mono measurement test measures `"500 13px 'JetBrains Mono'"`.
   - Add to `theme.e2e.ts`: `test('a theme switched from code reaches every terminal, the one off screen too')`. Start tasks A and B, with B off screen, call `window.mainframe.setTheme('classic')`, and poll `termTheme` for both until it is `'#13191f'`. Then show B and check it fitted. The Settings buttons come in Task 4: this test drives the IPC directly, and Task 4 switches it to the button.
-  - Ask the owner to quit Mainframe first. Run `npx electron-vite build && npx playwright test e2e/terminal.e2e.ts e2e/theme.e2e.ts`. Expected: PASS.
+  - Run `npx electron-vite build && npx playwright test e2e/terminal.e2e.ts e2e/theme.e2e.ts`. Expected: PASS.
 - [ ] **Step 6: Commit:** `Terminals: medium weight, line height 1.5, a choice of three fonts, and the theme's colours, switched live (#56)`.
 
 ### Task 4: Settings, with the theme and the terminal font
@@ -179,7 +180,7 @@
 - Test: `e2e/theme.e2e.ts`.
 
 - [ ] **Step 1: Change the Task 3 e2e test** to click `settings-theme-classic`, and add `test('the terminal font changes from Settings without a restart, and is kept')`. Select Intel One Mono, then poll `termText` until `font` contains `Intel One Mono`. Relaunch with the same data folder and expect the same.
-- [ ] **Step 2: Run it to see it fail** (after the owner has quit Mainframe): `npx electron-vite build && npx playwright test e2e/theme.e2e.ts`.
+- [ ] **Step 2: Run it to see it fail** `npx electron-vite build && npx playwright test e2e/theme.e2e.ts`.
 - [ ] **Step 3: Implement** the section.
 - [ ] **Step 4: Run** `npx electron-vite build && npx playwright test e2e/theme.e2e.ts e2e/agents.e2e.ts e2e/notify.e2e.ts e2e/trello.e2e.ts e2e/top-row.e2e.ts e2e/updates.e2e.ts && npm run typecheck`. Expected: PASS. Fix any settings e2e that looked for the old heading.
 - [ ] **Step 5: Commit:** `Settings: pick the theme and the terminal font (#56)`.
@@ -192,7 +193,7 @@
 
 - [ ] **Step 1: Make the change** with one scripted pass (a small node script in the scratchpad, not committed). It adds 1 to the number before `px` in `font-size:` declarations and in the size slot of `font:` shorthands. Then `git diff --stat` and read the diff: only font sizes changed.
 - [ ] **Step 2: Look at it in the running app,** in both themes, with the `run` skill or `npm run dev` on an e2e-style temporary data folder, never the owner's own. Check for text that now clips, especially fixed px line heights (`13px/18px`, `12px/22px`, `12px/16px`, `700 8px/10px`), `--row-height`, chips, badges, the strip of a folded panel and the setup screen. Raise a line height or height only where the text clips, and list each such fix in the commit body.
-- [ ] **Step 3: Run the full suites** (after the owner has quit Mainframe): `npx vitest run && npm run typecheck && npm run test:e2e`. Expected: PASS. A test that pinned a pixel size or a layout that grew is updated with a one-line reason.
+- [ ] **Step 3: Run the full suites** `npx vitest run && npm run typecheck && npm run test:e2e`. Expected: PASS. A test that pinned a pixel size or a layout that grew is updated with a one-line reason.
 - [ ] **Step 4: Commit:** `Interface: text one step larger (#56)`, and separately `Changelog: themes, terminal fonts and easier-to-read text (#56)`.
 
 After Task 5, the repo's CLAUDE.md applies: `/simplify` then `/test-cleanup` on `main...HEAD`, the final whole-branch review, then `/code-review high`, each with its suites and records, before the owner tries it.
