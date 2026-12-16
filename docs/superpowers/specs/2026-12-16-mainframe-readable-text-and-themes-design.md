@@ -23,6 +23,8 @@ What made a colleague's screen easier to read was measured from their screenshot
 - **WCAG AA:** every text colour of both themes, on every surface it sits on, has a contrast ratio of at least 4.5:1, or 3:1 for large text. A test checks this from the theme values.
 - One `CHANGELOG.md` line per change users would notice.
 
+**Headings (owner, 2026-12-16):** agents such as Claude Code draw headings and table headers as plain bold, and Mainframe colours all bold text alike. In Ink, headings are therefore orange like other bold words. Purple shows only where an agent asks for magenta itself. The owner accepted this: no heading detection.
+
 ## Non-goals
 
 - Colour pickers or user-made themes. They may come later as their own card.
@@ -71,7 +73,7 @@ Ink, as the owner saw it in `.superpowers/brainstorm/…/content/proposal.html`:
 | `--terminal` (= xterm background) | `#0b0b0c` |
 | bold | `#f5a03a` |
 | link | `#7cb4ff` |
-| headings / magenta | `#b18cf2` |
+| magenta (headings in the mockup only; see above) | `#b18cf2` |
 
 The Ink terminal palette:
 
