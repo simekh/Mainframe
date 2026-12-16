@@ -129,13 +129,16 @@ const SAVE_STDIN =
   "const fs=process.getBuiltinModule('node:fs'),t=process.argv[1],c=[];" +
   "process.stdin.on('data',(d)=>c.push(d)).on('end',()=>{fs.writeFileSync(t+'.tmp',Buffer.concat(c));fs.renameSync(t+'.tmp',t)})";
 
+/** What a session's settings file holds beyond its hooks: the manager's allow rules, or a task's readable folder. */
+type SettingsExtras = { allow?: string[]; addDir?: string };
+
 /**
  * The settings file of a session whose folder is `dir`: its SessionStart hook, and a task's two for TURN_FILE or, for the
  * manager, `allow` as permission rules. `addDir` is a folder the session may read without asking: here, not as `--add-dir`,
  * which makes Claude Code ask whether to trust the folder at every start and resume. A hook runs `nodeBin` with its
  * arguments, no shell, so nothing is quoted and a path may hold any character.
  */
-export function hookSettings(dir: string, nodeBin: string, { allow, addDir }: { allow?: string[]; addDir?: string } = {}): string {
+export function hookSettings(dir: string, nodeBin: string, { allow, addDir }: SettingsExtras = {}): string {
   const saveTo = (file: string) => {
     const hook = { type: 'command', command: nodeBin, args: ['-e', SAVE_STDIN, join(dir, file)], timeout: 10 };
     return [{ hooks: [hook] }];
@@ -151,10 +154,10 @@ export function hookSettings(dir: string, nodeBin: string, { allow, addDir }: { 
 }
 
 /** Writes `hookSettings` into the session's folder, making the folder if it has gone; returns the file's path. */
-export function writeHookSettings(dir: string, nodeBin: string, extra?: Parameters<typeof hookSettings>[2]): string {
+export function writeHookSettings(dir: string, nodeBin: string, extras?: SettingsExtras): string {
   mkdirSync(dir, { recursive: true });
   const settingsPath = join(dir, 'settings.json');
-  writeFileSync(settingsPath, hookSettings(dir, nodeBin, extra));
+  writeFileSync(settingsPath, hookSettings(dir, nodeBin, extras));
   return settingsPath;
 }
 
