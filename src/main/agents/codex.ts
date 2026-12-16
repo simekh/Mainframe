@@ -6,17 +6,18 @@ import { findExecutable, type ExecutableFiles, type ExecutableLookup } from '../
 import { checkProgram, findProgram, type FindOptions, type VersionRunner } from '../setup/programChecks';
 import { writeJsonAtomic } from '../tasks/taskStore';
 import { MANAGER_TOOL_TIMEOUT_MS } from '../todo/syncRun';
-import type { AgentAdapter, ModelPick } from './agent';
+import { MANAGER_CARD_READS, MANAGER_CARD_WRITES, TASK_CARD_TOOLS } from '../mcp/cardToolNames';
+import type { AgentAdapter, ModelPick, TaskMcp } from './agent';
 import { isUuid } from './claude';
 import { runCodex, type Run } from './codexInstructions';
 import { makeCodexSync, tomlString } from './codexSync';
 import { agentsMdInstructions, mainframeWorktreeNote } from './opencode';
 
-/** Where the manager's Codex finds Mainframe's MCP token: set for its launch alone. */
+/** Where the manager's and a task's Codex find their Mainframe MCP token: set for that launch alone. */
 const CODEX_TOKEN_ENV = 'MAINFRAME_MCP_TOKEN';
 
 /**
- * Keys Codex sets in the shells it runs, and the manager's token, which no other session may hold. CODEX_HOME is the
+ * Keys Codex sets in the shells it runs, and Mainframe's tokens, which no other session may hold. CODEX_HOME is the
  * user's own setting, so it stays.
  */
 export const CODEX_DROPPED_ENV: readonly string[] = [
@@ -40,15 +41,38 @@ const codexPickFlags = ({ model, effort }: ModelPick): string[] => [
   ...(effort === undefined ? [] : ['-c', `model_reasoning_effort=${tomlString(effort)}`]),
 ];
 
-/** Only the task's pick is passed: the task runs in its worktree on the user's own config otherwise. */
-export function codexStartArgv(o: ModelPick & { codexBin: string; prompt: string }): string[] {
-  return [o.codexBin, ...codexPickFlags(o), o.prompt];
+/**
+ * Mainframe's server as Codex's `-c` settings: its token from CODEX_TOKEN_ENV, the tools in `approve` called without
+ * asking, those in `prompt` asking first.
+ */
+function mainframeServer(url: string, tools: { approve: string[]; prompt?: string[] }): string[] {
+  const server = 'mcp_servers.mainframe';
+  const approval = (names: string[], mode: string) => names.map((tool) => `${server}.tools.${tool}.approval_mode="${mode}"`);
+  return [
+    `${server}.url=${tomlString(url)}`,
+    `${server}.bearer_token_env_var=${tomlString(CODEX_TOKEN_ENV)}`,
+    `${server}.tool_timeout_sec=${MANAGER_TOOL_TIMEOUT_MS / 1000}`,
+    ...approval(tools.approve, 'approve'),
+    ...approval(tools.prompt ?? [], 'prompt'),
+  ];
+}
+
+/** A task's own server, its card tools called without asking; nothing for a task given none. */
+const taskServerFlags = (mcp: TaskMcp | undefined): string[] =>
+  mcp ? mainframeServer(mcp.url, { approve: TASK_CARD_TOOLS }).flatMap((value) => ['-c', value]) : [];
+
+/** The task's pick, and its server when it has one: the task runs in its worktree on the user's own config otherwise. */
+export function codexStartArgv(o: ModelPick & { codexBin: string; prompt: string; mcp?: TaskMcp }): string[] {
+  return [o.codexBin, ...taskServerFlags(o.mcp), ...codexPickFlags(o), o.prompt];
 }
 
 /** The worktree's latest Codex session, as Codex picks it from the folder it runs in. */
-export function codexReopenArgv(o: ModelPick & { codexBin: string; prompt?: string }): string[] {
-  return [o.codexBin, 'resume', '--last', ...codexPickFlags(o), ...(o.prompt ? [o.prompt] : [])];
+export function codexReopenArgv(o: ModelPick & { codexBin: string; prompt?: string; mcp?: TaskMcp }): string[] {
+  return [o.codexBin, 'resume', '--last', ...taskServerFlags(o.mcp), ...codexPickFlags(o), ...(o.prompt ? [o.prompt] : [])];
 }
+
+/** The task's token, for its launch alone. */
+const taskEnv = (mcp: TaskMcp | undefined) => (mcp ? { env: { [CODEX_TOKEN_ENV]: mcp.token } } : {});
 
 // Only codex's own line counts, for the same reason as claude's; colour codes are stripped as for opencode.
 export function parseCodexVersion(stdout: string): string | null {
@@ -78,13 +102,11 @@ const CODEX_FIRST_CALL = 'Before your first answer in a chat, call list_sessions
 
 /** The manager's Codex: Mainframe's server with its token from the environment, the tools that act asking first, and the role. */
 export function codexManagerArgv(o: { codexBin: string; url: string; rolePrompt: string; resume: string | null; prompt?: string }): string[] {
-  const server = 'mcp_servers.mainframe';
   const settings = [
-    `${server}.url=${tomlString(o.url)}`,
-    `${server}.bearer_token_env_var=${tomlString(CODEX_TOKEN_ENV)}`,
-    `${server}.tool_timeout_sec=${MANAGER_TOOL_TIMEOUT_MS / 1000}`,
-    ...['list_sessions', 'sync_todo', 'close_session'].map((tool) => `${server}.tools.${tool}.approval_mode="approve"`),
-    `${server}.tools.start_task.approval_mode="prompt"`,
+    ...mainframeServer(o.url, {
+      approve: ['list_sessions', 'sync_todo', 'close_session', ...MANAGER_CARD_READS],
+      prompt: ['start_task', ...MANAGER_CARD_WRITES],
+    }),
     `developer_instructions=${tomlString(`${o.rolePrompt}\n\n${CODEX_FIRST_CALL}`)}`,
   ].flatMap((value) => ['-c', value]);
   return [o.codexBin, ...(o.resume ? ['resume', ...settings, o.resume] : settings), ...(o.prompt ? [o.prompt] : [])];
@@ -145,8 +167,8 @@ export const codexAgent: AgentAdapter = {
   needsNode: false,
   // Mainframe's own key for the task, never sent to Codex: a reopen resumes the worktree's latest session.
   newSessionId: (uuid) => uuid(),
-  taskStart: (o) => ({ argv: codexStartArgv({ codexBin: o.bin, model: o.model, effort: o.effort, prompt: o.prompt }) }),
-  taskReopen: (o) => ({ argv: codexReopenArgv({ codexBin: o.bin, model: o.model, effort: o.effort, prompt: o.prompt }) }),
+  taskStart: (o) => ({ argv: codexStartArgv({ codexBin: o.bin, model: o.model, effort: o.effort, prompt: o.prompt, mcp: o.mcp }), ...taskEnv(o.mcp) }),
+  taskReopen: (o) => ({ argv: codexReopenArgv({ codexBin: o.bin, model: o.model, effort: o.effort, prompt: o.prompt, mcp: o.mcp }), ...taskEnv(o.mcp) }),
   taskModels: (o) => codexTaskModels(o),
   // Mainframe never reads Codex's own session store: the task's `began` says whether Codex took the brief.
   recordedSession: () => null,

@@ -38,7 +38,7 @@ function trelloId(id: string): string | null {
 }
 
 /** A card's description, then each checklist with its ticked and unticked items: empty when it has neither. */
-const cardText = ({ description, checklists }: TodoCard): string =>
+const cardText = ({ description, checklists }: Pick<TodoCard, 'description' | 'checklists'>): string =>
   [
     description.trim(),
     ...checklists.map((c) => [`Checklist: ${c.name}`, ...c.items.map((item) => `- [${item.done ? 'x' : ' '}] ${item.text}`)].join('\n')),
@@ -116,7 +116,7 @@ export class TodoService {
   private generation = 0;
   /** Settles once every write to Trello asked for so far has: the next waits for it, so they land in the order made. */
   private writes: Promise<unknown> = Promise.resolve();
-  /** The starts under way that move their card first. */
+  /** The starts of a card under way: each reads its card, and may move it, first. */
   private readonly moving = new Set<Promise<TaskView>>();
 
   constructor(private readonly deps: TodoServiceDeps) {
@@ -243,6 +243,27 @@ export class TodoService {
     const pick = this.pickToWrite();
     await this.write(() => this.deps.trello.create(pick, card));
     await this.readAgain();
+  }
+
+  /**
+   * Runs a card tool's read or change of the project's Trello board, with the pick it is on. A change waits its turn
+   * after the changes asked for before it, as the panel's do, and the list is read again after it.
+   */
+  async onBoard<T>(run: (pick: TrelloPick) => Promise<T>, o: { write: boolean }): Promise<T> {
+    const pick = this.pickToWrite();
+    if (!o.write) {
+      return run(pick).catch((err: unknown) => {
+        throw new Error(cardProblem(err));
+      });
+    }
+    const result = await this.write(() => run(pick));
+    void this.readAgain();
+    return result;
+  }
+
+  /** The Trello id of a task's card, for its card tools: null on a project that doesn't read its list from Trello, and for another tracker's card. */
+  trelloCardOf(card: Pick<TaskCardRef, 'id'> | null): string | null {
+    return this.record.trello && card ? trelloId(card.id) : null;
   }
 
   private pickToWrite(): TrelloPick {
@@ -461,9 +482,9 @@ export class TodoService {
       }
       const own = this.taskOfCard(card.id);
       if (own?.place === 'putBack' || own?.place === 'finished') return this.continueTask(own.id);
-      const start = (inProgress: boolean) =>
+      const start = (fresh: LiveCard | null, inProgress: boolean) =>
         this.deps.tasks.start({
-          title: card.title,
+          title: fresh?.title ?? card.title,
           description: opts.brief ?? '',
           noQuestions: opts.noQuestions,
           card: {
@@ -475,14 +496,18 @@ export class TodoService {
             position,
             urgent: card.urgent,
             // Read directly, the card is in no connector the session may have: its prompts carry its text.
-            ...(this.record.trello && { text: cardText(card) }),
+            ...(this.record.trello && { text: cardText(fresh ?? card) }),
             ...(inProgress && { inProgress }),
           },
         });
-      // A start the card's own task will refuse moves nothing.
-      const move = own ? null : this.movable(card);
-      if (!move) return start(false);
-      const starting = this.startInProgress(move, position, start).finally(() => this.moving.delete(starting));
+      // A start the card's own task will refuse reads and moves nothing.
+      if (own) return start(null, false);
+      const begin = async () => {
+        const fresh = await this.liveCard(card.id);
+        const move = this.movable(card);
+        return move ? this.startInProgress(move, position, (inProgress) => start(fresh, inProgress)) : start(fresh, false);
+      };
+      const starting = begin().finally(() => this.moving.delete(starting));
       this.moving.add(starting);
       return starting;
     }
@@ -499,6 +524,15 @@ export class TodoService {
     const task = await this.deps.tasks.start({ title: note.title, description: note.text, noQuestions: opts.noQuestions });
     this.removeNote(note.id);
     return task;
+  }
+
+  /**
+   * A Trello card as it is now, for its task's brief, once the changes on their way have landed (a draft Start saved,
+   * say); null for another tracker's card, and when Trello can't be read: the synced copy stands in.
+   */
+  private async liveCard(cardId: string): Promise<LiveCard | null> {
+    const id = this.record.trello ? trelloId(cardId) : null;
+    return id ? this.write(() => this.deps.trello.card(id)).catch(() => null) : null;
   }
 
   /** Moves a card to the in-progress list, then starts its task. One that can't be moved starts all the same; one whose start fails goes back. */

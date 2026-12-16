@@ -26,6 +26,8 @@ import { gitQueries } from './git';
 import { registerImageProtocol } from './images/imageProtocol';
 import { imagesOf, registerIpc, registerNotifyIpc, registerSettingsIpc, registerSetupIpc, registerTrelloIpc, registerUpdateIpc, type Project } from './ipc';
 import { ManagerService } from './manager/managerService';
+import type { TaskMcp } from './agents/agent';
+import { registerManagerCardTools, registerTaskCardTools } from './mcp/cardTools';
 import { registerManagerTools } from './mcp/managerTools';
 import { startMcpServer } from './mcp/mcpServer';
 import { buildMenu } from './menu';
@@ -392,6 +394,8 @@ async function start(
         todo.tasksChanged(tasks);
       },
       onDiscarded: (task) => todo.returnDiscarded(task),
+      // Asked at each launch, after the server below has started.
+      cardTools: (task): TaskMcp | null => (todo.trelloCardOf(task.card) ? { url: mcp.url, token: mcp.tokenFor(task.id) } : null),
     });
     const todo = new TodoService({
       projectDir: dir,
@@ -405,8 +409,17 @@ async function start(
       onChange: (view) => send(IPC.todoChanged, { dir, view }),
       trello,
     });
-    // The manager's tools, on this project's tasks and to-do list. Each launch carries this run's port and token to it.
-    const mcp = await startMcpServer((server) => registerManagerTools(server, service, todo, (id) => manager.noteToolCall(id)));
+    // The manager's tools, on this project's tasks and to-do list, and each Trello card task's tools, on its own card. Each
+    // launch carries this run's port and its own token to it.
+    const mcp = await startMcpServer((server, scope) => {
+      if (scope.kind === 'manager') {
+        registerManagerTools(server, service, todo, (id) => manager.noteToolCall(id));
+        registerManagerCardTools(server, { api: trelloApi, todo });
+        return;
+      }
+      const cardId = todo.trelloCardOf(service.list().find((t) => t.id === scope.taskId)?.card ?? null);
+      if (cardId) registerTaskCardTools(server, { api: trelloApi, todo, cardId });
+    });
     const manager = new ManagerService({
       projectDir: dir,
       dataDir: config.dataDir,

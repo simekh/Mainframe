@@ -27,16 +27,21 @@ function cardParts(card: PromptCard, i: Instructions): string[] {
   ];
 }
 
-/** What the prompt says of a card Mainframe read from its list itself: the text that follows is the brief. */
-function readCardParts(card: PromptCard, i: Instructions): string[] {
+/**
+ * What the prompt says of a card Mainframe read from its list itself: the text that follows is the brief. With
+ * `cardTools`, the session has Mainframe's tools on the card; without, it may have a connector of its own.
+ */
+function readCardParts(card: PromptCard, i: Instructions, cardTools: boolean): string[] {
   const { sourceKind } = card;
+  const moved = 'Mainframe has moved the card to the in-progress list.';
   return [
     cardLine(card),
     `Here is the card as Mainframe read it from ${sourceKind} when the task started; it is your brief. ` +
-      `If you have a ${sourceKind} connector, you may read the live card for later changes. ` +
-      (card.inProgress
-        ? 'Mainframe has moved the card to the in-progress list.'
-        : `Then mark the card as in progress the way ${i.again} says, if it says how.`),
+      (cardTools
+        ? `Mainframe's card tools (mainframe) read and update this card; card_get reads it as it is now. Use them as set out in ${i.again}. ` +
+          (card.inProgress ? moved : `If marking the card as in progress is part of ${i.again}, do it with those tools.`)
+        : `If you have a ${sourceKind} connector, you may read the live card for later changes. ` +
+          (card.inProgress ? moved : `Then mark the card as in progress the way ${i.again} says, if it says how.`)),
   ];
 }
 
@@ -76,6 +81,8 @@ export function openingPrompt(t: {
   card?: PromptCard;
   /** The card's text, when Mainframe read the card from its list itself: the session may have no connector to read it. */
   cardText?: string;
+  /** The session has Mainframe's card tools on its card. */
+  cardTools?: boolean;
   /** Where the description (with `cardText`, the card's text too) is, instead of in this prompt. */
   descriptionFile?: string;
   /** Continue starts the task again, as its earlier conversation is gone. */
@@ -88,7 +95,7 @@ export function openingPrompt(t: {
   if (t.continuing) {
     parts.push('This continues an earlier task of the same name. Its conversation is gone; any of its work that was merged is in the default branch.');
   }
-  if (t.card) parts.push(...(t.cardText !== undefined ? readCardParts(t.card, instructions) : cardParts(t.card, instructions)));
+  if (t.card) parts.push(...(t.cardText !== undefined ? readCardParts(t.card, instructions, t.cardTools ?? false) : cardParts(t.card, instructions)));
   parts.push(...descriptionParts(t));
   if (t.attachments?.names.length) {
     parts.push(

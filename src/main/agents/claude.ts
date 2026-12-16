@@ -4,7 +4,8 @@ import { MIN_CLAUDE_VERSION, type ModelChoices, type ProgramCheck } from '../../
 import { findExecutable, searchDirs, type ExecutableFiles, type ExecutableLookup } from '../pty/findExecutable';
 import { checkProgram, findProgram, type FindOptions, type VersionRunner } from '../setup/programChecks';
 import { MANAGER_TOOL_TIMEOUT_MS, syncPrompt } from '../todo/syncRun';
-import type { AgentAdapter, Instructions, LaunchArgs, ManagerLaunch, ModelPick, SyncWords } from './agent';
+import { MANAGER_CARD_READS, TASK_CARD_TOOLS } from '../mcp/cardToolNames';
+import type { AgentAdapter, Instructions, LaunchArgs, ManagerLaunch, ModelPick, SyncWords, TaskMcp } from './agent';
 import { chatKept, readResumableSession } from './claudeChat';
 import { isMcpToolName, prepareClaudeSync, readSyncAnswer } from './claudeSync';
 
@@ -60,11 +61,18 @@ export function startArgv(o: ModelPick & {
   settingsPath: string;
   /** A folder the session may read without asking. `--add-dir` takes several values, so it goes before `--settings`, not before the prompt. */
   addDir?: string;
+  /** The task's own entry for Mainframe's server; `--mcp-config` takes several values too. */
+  mcpConfigPath?: string;
   prompt: string;
 }): string[] {
-  const addDir = o.addDir === undefined ? [] : ['--add-dir', o.addDir];
-  return [o.claudeBin, '-w', o.slug, '-n', o.name, '--session-id', o.claudeSessionId, ...addDir, '--settings', o.settingsPath, ...pickFlags(o), o.prompt];
+  return [o.claudeBin, '-w', o.slug, '-n', o.name, '--session-id', o.claudeSessionId, ...dirAndMcp(o), '--settings', o.settingsPath, ...pickFlags(o), o.prompt];
 }
+
+/** `--add-dir` and `--mcp-config`, as a task's launch has them: each takes several values, so `--settings` follows. */
+const dirAndMcp = (o: { addDir?: string; mcpConfigPath?: string }): string[] => [
+  ...(o.addDir === undefined ? [] : ['--add-dir', o.addDir]),
+  ...(o.mcpConfigPath === undefined ? [] : ['--mcp-config', o.mcpConfigPath]),
+];
 
 export function reopenArgv(o: ModelPick & {
   claudeBin: string;
@@ -73,15 +81,15 @@ export function reopenArgv(o: ModelPick & {
   settingsPath: string;
   /** As for `startArgv`. */
   addDir?: string;
+  mcpConfigPath?: string;
   /** Sent to the resumed conversation as its next prompt: Claude starts no turn of its own after a resume. */
   prompt?: string;
 }): string[] {
   if (!isUuid(o.claudeSessionId)) throw new Error(`not a session id: ${o.claudeSessionId}`);
   const prompt = o.prompt === undefined ? [] : [o.prompt];
-  const addDir = o.addDir === undefined ? [] : ['--add-dir', o.addDir];
   // Claude Code makes a missing worktree, and its branch, from the default branch, and resets one that is there only
   // when it has no work of its own, so the task never runs in the main checkout.
-  return [o.claudeBin, '--worktree', o.slug, '--resume', o.claudeSessionId, ...addDir, '--settings', o.settingsPath, ...pickFlags(o), ...prompt];
+  return [o.claudeBin, '--worktree', o.slug, '--resume', o.claudeSessionId, ...dirAndMcp(o), '--settings', o.settingsPath, ...pickFlags(o), ...prompt];
 }
 
 /**
@@ -136,11 +144,11 @@ const SAVE_STDIN =
   "process.stdin.on('data',(d)=>c.push(d)).on('end',()=>{fs.writeFileSync(t+'.tmp',Buffer.concat(c));fs.renameSync(t+'.tmp',t)})";
 
 /**
- * The settings file of a session whose folder is `dir`: its SessionStart hook, and a task's two for TURN_FILE or, for the
- * manager, `managerAllow` as permission rules. A hook runs `nodeBin` with its arguments, no shell, so nothing is quoted and a path
- * may hold any character.
+ * The settings file of a session whose folder is `dir`: its SessionStart hook, a task's two for TURN_FILE (none for the
+ * manager), and `allow` as permission rules. A hook runs `nodeBin` with its arguments, no shell, so nothing is quoted and a
+ * path may hold any character.
  */
-export function hookSettings(dir: string, nodeBin: string, managerAllow?: string[]): string {
+export function hookSettings(dir: string, nodeBin: string, o: { manager?: boolean; allow?: string[] } = {}): string {
   const saveTo = (file: string) => {
     const hook = { type: 'command', command: nodeBin, args: ['-e', SAVE_STDIN, join(dir, file)], timeout: 10 };
     return [{ hooks: [hook] }];
@@ -148,17 +156,17 @@ export function hookSettings(dir: string, nodeBin: string, managerAllow?: string
   return JSON.stringify({
     hooks: {
       SessionStart: saveTo(SESSION_START_FILE),
-      ...(!managerAllow && { UserPromptSubmit: saveTo(TURN_FILE), Stop: saveTo(TURN_FILE) }),
+      ...(!o.manager && { UserPromptSubmit: saveTo(TURN_FILE), Stop: saveTo(TURN_FILE) }),
     },
-    ...(managerAllow && { permissions: { allow: managerAllow } }),
+    ...(o.allow && { permissions: { allow: o.allow } }),
   });
 }
 
 /** Writes `hookSettings` into the session's folder, making the folder if it has gone; returns the file's path. */
-export function writeHookSettings(dir: string, nodeBin: string, managerAllow?: string[]): string {
+export function writeHookSettings(dir: string, nodeBin: string, o: { manager?: boolean; allow?: string[] } = {}): string {
   mkdirSync(dir, { recursive: true });
   const settingsPath = join(dir, 'settings.json');
-  writeFileSync(settingsPath, hookSettings(dir, nodeBin, managerAllow));
+  writeFileSync(settingsPath, hookSettings(dir, nodeBin, o));
   return settingsPath;
 }
 
@@ -221,19 +229,33 @@ export const mcpConfigJson = (url: string, token: string): string =>
 
 /**
  * What the manager may call without asking, as an allow rule names a tool: the read of the sessions, a sync, whose
- * background run may use only the tools the owner confirmed, and a close, the owner's own Close session: it removes only a worktree whose work is all merged.
- * Starting a task goes through the owner's permission mode, so the role prompt is not all that stands between the
- * manager and a session.
+ * background run may use only the tools the owner confirmed, a close, the owner's own Close session: it removes only a worktree whose work is all merged,
+ * and the card tools that only read. Starting a task and changing a card go through the owner's permission mode, so
+ * the role prompt is not all that stands between the manager and a session or the board.
  */
-const MANAGER_ALLOWED_TOOLS = ['mcp__mainframe__list_sessions', 'mcp__mainframe__sync_todo', 'mcp__mainframe__close_session'];
+const mainframeTools = (names: string[]) => names.map((name) => `mcp__mainframe__${name}`);
+const MANAGER_ALLOWED_TOOLS = mainframeTools(['list_sessions', 'sync_todo', 'close_session', ...MANAGER_CARD_READS]);
 
-/** Writes the manager's settings.json and mcp.json into its folder, on every launch: the port and the token change with each run of the app. */
-async function claudeManagerLaunch(o: ManagerLaunch): Promise<LaunchArgs> {
-  const settingsPath = writeHookSettings(o.dir, needNode(o.nodeBin), MANAGER_ALLOWED_TOOLS);
-  const mcpConfigPath = join(o.dir, 'mcp.json');
+/** Writes mcp.json into a session's folder, on every launch: the port and the token change with each run of the app. Its path. */
+function writeMcpConfig(dir: string, mcp: TaskMcp): string {
+  const mcpConfigPath = join(dir, 'mcp.json');
   // Made anew, as the mode is only for a file that is made here; one that was there would keep its own.
   rmSync(mcpConfigPath, { force: true });
-  writeFileSync(mcpConfigPath, mcpConfigJson(o.mcp.url, o.mcp.token), { mode: 0o600 });
+  writeFileSync(mcpConfigPath, mcpConfigJson(mcp.url, mcp.token), { mode: 0o600 });
+  return mcpConfigPath;
+}
+
+/** A task's settings.json and, for one given Mainframe's server, its mcp.json, whose card tools it may call without asking. */
+function taskFiles(o: { taskDir: string; nodeBin: string | null; mcp?: TaskMcp }): { settingsPath: string; mcpConfigPath?: string } {
+  if (!o.mcp) return { settingsPath: writeHookSettings(o.taskDir, needNode(o.nodeBin)) };
+  const settingsPath = writeHookSettings(o.taskDir, needNode(o.nodeBin), { allow: mainframeTools(TASK_CARD_TOOLS) });
+  return { settingsPath, mcpConfigPath: writeMcpConfig(o.taskDir, o.mcp) };
+}
+
+/** Writes the manager's settings.json and mcp.json into its folder, on every launch. */
+async function claudeManagerLaunch(o: ManagerLaunch): Promise<LaunchArgs> {
+  const settingsPath = writeHookSettings(o.dir, needNode(o.nodeBin), { manager: true, allow: MANAGER_ALLOWED_TOOLS });
+  const mcpConfigPath = writeMcpConfig(o.dir, o.mcp);
   return {
     argv: managerArgv({
       claudeBin: o.bin,
@@ -300,7 +322,7 @@ export const claudeAgent: AgentAdapter = {
       slug: o.slug,
       name: o.name,
       claudeSessionId: o.sessionId,
-      settingsPath: writeHookSettings(o.taskDir, needNode(o.nodeBin)),
+      ...taskFiles(o),
       ...(o.addDir && { addDir: o.addDir }),
       model: o.model,
       effort: o.effort,
@@ -313,7 +335,7 @@ export const claudeAgent: AgentAdapter = {
       claudeBin: o.bin,
       slug: o.slug,
       claudeSessionId: o.sessionId,
-      settingsPath: writeHookSettings(o.taskDir, needNode(o.nodeBin)),
+      ...taskFiles(o),
       ...(o.addDir && { addDir: o.addDir }),
       model: o.model,
       effort: o.effort,

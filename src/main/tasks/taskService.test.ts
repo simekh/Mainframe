@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FolderLeftError, gitQueries, type GitQueries } from '../git';
 import { makeRepo } from '../testing/makeRepo';
 import type { AgentName, ChangedFile, FileDiff, ModelChoices, ProgramState, ProgramStatus, TaskCardRef, TaskGitState, TaskView } from '../../shared/types';
+import type { TaskMcp } from '../agents/agent';
 import { NODE } from '../testing/lookups';
 import { hookSettings, reopenArgv, SESSION_START_FILE, startArgv, TURN_FILE } from '../agents/claude';
 import { isOpencodeSessionId, OPENCODE_ENV } from '../agents/opencode';
@@ -96,6 +97,8 @@ function setup(gitOverrides: Partial<GitQueries> = {}, platform: NodeJS.Platform
   const env: Record<string, string> = {};
   /** What the service's clock reads. */
   const clock = { now: 1000 };
+  /** What the service is told of each launch's card tools: none, unless a test says. */
+  const cardTools: { answer: (task: { id: string; card: TaskCardRef | null }) => TaskMcp | null } = { answer: () => null };
   const make = (records = new TaskRecords(stateFile, 1000, (msg) => warnings.push(msg)), dir = projectDir) =>
     new TaskService({
       projectDir: dir,
@@ -110,6 +113,7 @@ function setup(gitOverrides: Partial<GitQueries> = {}, platform: NodeJS.Platform
       status: (id) => statuses.get(id) ?? null,
       onChange: (tasks) => changes.push(tasks),
       onDiscarded: (task) => discarded.push(task),
+      cardTools: (task) => cardTools.answer(task),
       newId,
       now: () => clock.now,
       warn: (msg) => warnings.push(msg),
@@ -122,7 +126,7 @@ function setup(gitOverrides: Partial<GitQueries> = {}, platform: NodeJS.Platform
     writeFileSync(join(taskDir(taskId), SESSION_START_FILE), JSON.stringify({ session_id: claudeSessionId, source: 'startup' }));
 
   return {
-    root, projectDir, dataDir, stateFile, make, service: make(), env, clock, agents, killed, statuses, changes, discarded, warnings, readState, taskDir, sessionStarted,
+    root, projectDir, dataDir, stateFile, make, service: make(), env, clock, cardTools, agents, killed, statuses, changes, discarded, warnings, readState, taskDir, sessionStarted,
   };
 }
 
@@ -373,7 +377,7 @@ it("a task started from a card keeps it, shows it, and its launch carries the ca
 const READ_CARD: TaskCardRef = { ...CARD, sourceKind: 'Trello', text: 'Show the list.' };
 
 /** The opening prompt of a Claude task started from NEW_TASK and READ_CARD. */
-const readCardOpening = (o: { continuing?: boolean } = {}) =>
+const readCardOpening = (o: { continuing?: boolean; cardTools?: boolean } = {}) =>
   openingPrompt({
     agent: 'claude', ...CLAUDE_FOLDERS, title: 'Fix login', description: 'Users get logged out', branch: 'worktree-fix-login',
     noQuestions: false, card: READ_CARD, cardText: 'Show the list.', ...o,
@@ -385,6 +389,24 @@ it("a card's text, kept on its card, goes in the launch's prompt and in state.js
 
   expect(service.launchSpec(view.session!.id).argv.at(-1)).toBe(readCardOpening());
   expect(readState()[0].card).toEqual(READ_CARD);
+});
+
+it("a task given card tools has Mainframe's server at start and at reopen, and its prompt says so", async () => {
+  const t = setup();
+  const asked: unknown[] = [];
+  t.cardTools.answer = (task) => (asked.push(task), { url: 'http://127.0.0.1:5/mcp', token: `token-${task.id}` });
+  const view = await t.service.start({ ...NEW_TASK, card: READ_CARD });
+  const mcpConfig = join(t.taskDir(view.id), 'mcp.json');
+  const started = t.service.launchSpec(view.session!.id).argv;
+  expect(started).toContain(mcpConfig);
+  expect(started.at(-1)).toBe(readCardOpening({ cardTools: true }));
+  expect(readFileSync(mcpConfig, 'utf8')).toContain(`token-${view.id}`);
+
+  t.service.onSessionExit(view.session!.id);
+  t.sessionStarted(view.id, t.readState()[0].claudeSessionId);
+  const reopened = await t.service.reopen(view.id);
+  expect(t.service.launchSpec(reopened.session!.id).argv).toEqual(expect.arrayContaining(['--resume', mcpConfig]));
+  expect(asked).toEqual([{ id: view.id, card: READ_CARD }, { id: view.id, card: READ_CARD }]);
 });
 
 it("a reopen that must begin the conversation again sends the card's text again", async () => {

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it, expect } from 'vitest';
@@ -125,10 +125,33 @@ it("a task's SessionStart hook runs node with no shell", () => {
   ]);
 });
 
-it('adds the allow rules it is given as permissions.allow, beside the hook', () => {
-  const settings = JSON.parse(hookSettings('/d/m', NODE, ['mcp__mainframe__*']));
+it("adds the allow rules it is given as permissions.allow, beside the hook; the manager's have no turn hooks", () => {
+  const settings = JSON.parse(hookSettings('/d/m', NODE, { manager: true, allow: ['mcp__mainframe__*'] }));
   expect(settings.permissions).toEqual({ allow: ['mcp__mainframe__*'] });
+  expect(Object.keys(settings.hooks)).toEqual(['SessionStart']);
 });
+
+it.each(['taskStart', 'taskReopen'] as const)(
+  "%s of a task given Mainframe's server passes its own mcp.json, only the owner can read, and allows its card tools",
+  (launch) => {
+    const dir = mkdtempSync(join(tmpdir(), 'mainframe-task-mcp-'));
+    const mcp = { url: 'http://127.0.0.1:5000/mcp', token: 'task-token' };
+    const { argv } = claudeAgent[launch]({ bin: 'claude', nodeBin: NODE, taskDir: dir, slug: 's', name: 'p-s', sessionId: U, prompt: 'P', addDir: '/b', mcp });
+    const file = join(dir, 'mcp.json');
+    expect(argv.slice(argv.indexOf('--add-dir'), argv.indexOf('--settings'))).toEqual(['--add-dir', '/b', '--mcp-config', file]);
+    expect(readFileSync(file, 'utf8')).toBe(mcpConfigJson(mcp.url, mcp.token));
+    if (process.platform !== 'win32') expect(statSync(file).mode & 0o777).toBe(0o600);
+    const settings = JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8'));
+    expect(settings.permissions.allow).toEqual(
+      ['card_get', 'card_comment', 'card_update', 'card_check_item', 'card_add_checklist_item', 'board_lists', 'card_move'].map((t) => `mcp__mainframe__${t}`),
+    );
+    expect(Object.keys(settings.hooks)).toEqual(['SessionStart', 'UserPromptSubmit', 'Stop']);
+
+    const plain = claudeAgent[launch]({ bin: 'claude', nodeBin: NODE, taskDir: dir, slug: 's', name: 'p-s', sessionId: U, prompt: 'P' });
+    expect(plain.argv).not.toContain('--mcp-config');
+    expect(JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8')).permissions).toBeUndefined();
+  },
+);
 
 it("the node path is the hook's command as it is, spaces and all", () => {
   const node = 'C:\\Program Files\\nodejs\\node.exe';

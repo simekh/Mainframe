@@ -22,10 +22,13 @@ export interface ModelPick { model?: string; effort?: string }
  */
 export interface LaunchBase { env?: Record<string, string>; warn?: (msg: string) => void }
 
-/** `nodeBin` is null when no node was found: Claude Code's adapter then throws, and OpenCode's needs none. */
-export interface TaskStart extends ModelPick, LaunchBase { bin: string; nodeBin: string | null; taskDir: string; slug: string; name: string; sessionId: string; prompt: string; addDir?: string }
+/** Mainframe's MCP server for one task, with that task's own token: given to a task of a Trello card, for its card tools. */
+export interface TaskMcp { url: string; token: string }
 
-export interface TaskReopen extends ModelPick, LaunchBase { bin: string; nodeBin: string | null; taskDir: string; slug: string; sessionId: string; prompt?: string; addDir?: string }
+/** `nodeBin` is null when no node was found: Claude Code's adapter then throws, and OpenCode's needs none. */
+export interface TaskStart extends ModelPick, LaunchBase { bin: string; nodeBin: string | null; taskDir: string; slug: string; name: string; sessionId: string; prompt: string; addDir?: string; mcp?: TaskMcp }
+
+export interface TaskReopen extends ModelPick, LaunchBase { bin: string; nodeBin: string | null; taskDir: string; slug: string; sessionId: string; prompt?: string; addDir?: string; mcp?: TaskMcp }
 
 /** What settings.json keeps of one agent. */
 export interface AgentSetting { enabled?: boolean; bin?: string; managerAgent?: string; syncModel?: string }

@@ -95,6 +95,22 @@ it("Codex's shell variables are dropped, the user's CODEX_HOME is not", () => {
   expect(codexAgent.droppedEnv).not.toContain('CODEX_HOME');
 });
 
+it("a task given Mainframe's server has it, its card tools approved, at start and at reopen, and its token in the launch's environment only", () => {
+  const mcp = { url: 'http://127.0.0.1:5/mcp', token: 'task-s3cret' };
+  const server = [
+    'mcp_servers.mainframe.url="http://127.0.0.1:5/mcp"',
+    'mcp_servers.mainframe.bearer_token_env_var="MAINFRAME_MCP_TOKEN"',
+    'mcp_servers.mainframe.tool_timeout_sec=360',
+    ...['card_get', 'card_comment', 'card_update', 'card_check_item', 'card_add_checklist_item', 'board_lists', 'card_move'].map(
+      (t) => `mcp_servers.mainframe.tools.${t}.approval_mode="approve"`,
+    ),
+  ].flatMap((v) => ['-c', v]);
+  const o = { bin: 'codex', nodeBin: null, taskDir: '/t', slug: 's', name: 'n', sessionId: 'x', prompt: 'P', mcp };
+  expect(codexAgent.taskStart(o)).toEqual({ argv: ['codex', ...server, 'P'], env: { MAINFRAME_MCP_TOKEN: 'task-s3cret' } });
+  expect(codexAgent.taskReopen(o)).toEqual({ argv: ['codex', 'resume', '--last', ...server, 'P'], env: { MAINFRAME_MCP_TOKEN: 'task-s3cret' } });
+  expect(codexAgent.taskStart({ ...o, mcp: undefined })).toEqual({ argv: ['codex', 'P'] });
+});
+
 describe('the manager on Codex', () => {
   const ID = '01a1e9f7-dc3e-7483-81d3-5c390b1a5b42';
   const pairs = [
@@ -104,7 +120,11 @@ describe('the manager on Codex', () => {
     'mcp_servers.mainframe.tools.list_sessions.approval_mode="approve"',
     'mcp_servers.mainframe.tools.sync_todo.approval_mode="approve"',
     'mcp_servers.mainframe.tools.close_session.approval_mode="approve"',
+    ...['cards_list', 'card_get', 'board_lists'].map((t) => `mcp_servers.mainframe.tools.${t}.approval_mode="approve"`),
     'mcp_servers.mainframe.tools.start_task.approval_mode="prompt"',
+    ...['card_create', 'card_update', 'card_move', 'card_comment', 'card_check_item', 'card_add_checklist_item', 'card_archive'].map(
+      (t) => `mcp_servers.mainframe.tools.${t}.approval_mode="prompt"`,
+    ),
     'developer_instructions="Role.\\n\\nBefore your first answer in a chat, call list_sessions."',
   ].flatMap((v) => ['-c', v]);
   const base = { codexBin: 'codex', url: 'http://127.0.0.1:5/mcp', rolePrompt: 'Role.' };

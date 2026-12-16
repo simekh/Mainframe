@@ -112,6 +112,19 @@ it('a card Mainframe moved itself is said to be in progress, rather than asked f
   expect(prompt).not.toContain('mark the card as in progress');
 });
 
+it.each([false, true])("with Mainframe's card tools, a card Mainframe read points at them, names no connector, and asks them for in progress unless it moved the card (moved %s)", (inProgress) => {
+  const prompt = openingPrompt({ ...t, description: '', card: { ...READ_CARD, inProgress }, cardText: CARD_TEXT, cardTools: true });
+  expect(prompt).toContain(
+    'Here is the card as Mainframe read it from Trello when the task started; it is your brief. ' +
+      "Mainframe's card tools (mainframe) read and update this card; card_get reads it as it is now. Use them as set out in this repo's CLAUDE.md. " +
+      (inProgress
+        ? 'Mainframe has moved the card to the in-progress list.'
+        : "If marking the card as in progress is part of this repo's CLAUDE.md, do it with those tools.") +
+      '\n\n' + CARD_TEXT,
+  );
+  expect(prompt).not.toContain('connector');
+});
+
 it("a card Mainframe read with no text says it has no description, and has no owner's words when there are none", () => {
   const prompt = openingPrompt({ ...t, description: ' ', card: READ_CARD, cardText: '' });
   expect(prompt).toContain('if it says how.\n\nThe card has no description.\n\n' + tail);
