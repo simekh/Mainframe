@@ -81,7 +81,7 @@ body,
 
 body {
   color: var(--fg);
-  font: 13px/1.4 var(--font-ui);
+  font: 14px/1.4 var(--font-ui);
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
   user-select: none;
@@ -199,7 +199,7 @@ html[data-platform='darwin'] .top-row {
   height: 46px;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   min-width: 0;
   padding: 6px 34px 4px 10px;
 }
@@ -219,7 +219,7 @@ html[data-platform='darwin'] .top-row {
 .rail-arrange button {
   display: grid;
   place-items: center;
-  width: 26px;
+  width: 24px;
   height: 24px;
   border: 1px solid transparent;
   border-radius: var(--radius-xs);
@@ -339,7 +339,7 @@ html[data-platform='darwin'] .top-row {
   border-radius: 999px;
   background: color-mix(in srgb, var(--warning) 16%, transparent);
   color: var(--warning);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   line-height: 18px;
   text-align: center;
@@ -465,7 +465,7 @@ html[data-platform='darwin'] .setup-titlebar {
   border: 1px solid var(--island-border);
   border-radius: var(--radius-lg);
   color: var(--fg-muted);
-  font: 13px/1.6 var(--font-mono);
+  font: 14px/1.6 var(--font-mono);
   user-select: text;
 }
 
@@ -611,7 +611,7 @@ html[data-platform='darwin'] .setup-titlebar {
 .setup-tick:checked::after {
   content: '✓';
   color: var(--accent-text);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1;
 }
 
@@ -630,7 +630,7 @@ html[data-platform='darwin'] .setup-titlebar {
 
 .setup-agent-version {
   color: var(--fg-subtle);
-  font: 12px var(--font-mono);
+  font: 13px var(--font-mono);
 }
 
 .setup-agent-actions {
@@ -749,7 +749,7 @@ html[data-platform='darwin'] .setup-titlebar {
 .panes-empty h2 {
   margin: 0 0 6px;
   color: var(--fg);
-  font: 600 17px/1.3 var(--font-display);
+  font: 600 18px/1.3 var(--font-display);
   letter-spacing: -0.025em;
 }
 
@@ -850,7 +850,7 @@ html[data-platform='darwin'] .setup-titlebar {
   gap: 4px;
   padding: 2px 0;
   color: var(--fg-subtle);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   line-height: 18px;
   white-space: nowrap;
@@ -1026,7 +1026,7 @@ html[data-platform='darwin'] .setup-titlebar {
   border-radius: var(--radius-xs);
   background: var(--bg-input);
   color: var(--fg);
-  font: 12px/1.5 var(--font-mono);
+  font: 13px/1.5 var(--font-mono);
   overflow-wrap: anywhere;
   user-select: text;
 }
@@ -1078,7 +1078,7 @@ html[data-platform='darwin'] .setup-titlebar {
 .trello-fields > label,
 .trello-key {
   color: var(--fg-muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 /* The label sets sit on their first row of chips, not centred on a wrapped block. */
@@ -1089,7 +1089,7 @@ html[data-platform='darwin'] .setup-titlebar {
 
 .trello-select {
   height: 30px;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .trello-select:disabled {
@@ -1109,7 +1109,7 @@ html[data-platform='darwin'] .setup-titlebar {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-xs);
   color: var(--fg-muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 18px;
 }
@@ -1128,7 +1128,7 @@ html[data-platform='darwin'] .setup-titlebar {
 .trello-none,
 .trello-hint {
   color: var(--fg-subtle);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .trello-none {
@@ -1311,7 +1311,7 @@ html[data-platform='darwin'] .setup-titlebar {
   padding: 0 8px;
   border-radius: var(--radius-sm);
   color: var(--fg-subtle);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   white-space: nowrap;
 }
@@ -1424,7 +1424,7 @@ html[data-platform='darwin'] .setup-titlebar {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   color: var(--fg-subtle);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 16px;
   overflow-wrap: anywhere;
 }
@@ -1443,7 +1443,7 @@ html[data-platform='darwin'] .setup-titlebar {
   border-radius: var(--radius-xs);
   background: color-mix(in srgb, var(--fg) 8%, transparent);
   color: var(--fg-muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 16px;
 }
@@ -1522,7 +1522,7 @@ html[data-platform='darwin'] .setup-titlebar {
 
 .finished-meta {
   color: var(--fg-subtle);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 16px;
 }
 
@@ -1534,13 +1534,13 @@ html[data-platform='darwin'] .setup-titlebar {
 /* Why the card didn't follow its task: the owner's to act on, as on a paused card. */
 .finished-problem {
   color: var(--warning);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 16px;
 }
 
 .finished-error {
   color: var(--error);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 16px;
 }
 
@@ -1592,7 +1592,7 @@ html[data-platform='darwin'] .setup-titlebar {
 
 .todo-reset {
   color: var(--fg-subtle);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .todo-reset:hover {
@@ -1651,7 +1651,7 @@ html[data-platform='darwin'] .setup-titlebar {
 .ticket-title {
   margin: 0;
   padding: 2px 32px 0 0;
-  font: 600 15px/1.35 var(--font-display);
+  font: 600 16px/1.35 var(--font-display);
   letter-spacing: -0.015em;
 }
 
@@ -1673,7 +1673,7 @@ html[data-platform='darwin'] .setup-titlebar {
 
 .ticket-link,
 .p-card-link {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
 }
 
@@ -1719,13 +1719,13 @@ html[data-platform='darwin'] .setup-titlebar {
 .md h6 {
   margin: 12px 0 4px;
   color: var(--fg);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   line-height: 1.4;
 }
 
 .md h3 {
-  font-size: 14px;
+  font-size: 15px;
 }
 
 .md strong {
@@ -1789,7 +1789,7 @@ html[data-platform='darwin'] .setup-titlebar {
 
 .md code {
   color: var(--fg);
-  font: 12px var(--font-mono);
+  font: 13px var(--font-mono);
 }
 
 /* A chip among the words; a code block is the box itself. */
@@ -1834,7 +1834,7 @@ html[data-platform='darwin'] .setup-titlebar {
 
 .md table {
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .md th,
@@ -1854,7 +1854,7 @@ html[data-platform='darwin'] .setup-titlebar {
 .ticket-checklist h4 {
   margin: 0 0 5px;
   color: var(--fg-subtle);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
 }
 
@@ -1925,7 +1925,7 @@ html[data-platform='darwin'] .setup-titlebar {
 
 .ticket-quiet {
   color: var(--fg-subtle);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
 }
 
@@ -1950,7 +1950,7 @@ html[data-platform='darwin'] .setup-titlebar {
   margin: 0;
   padding: 6px 10px;
   color: var(--fg-subtle);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 /* The card's labels are ticked; the rest keep the tick's room. */
@@ -1980,7 +1980,7 @@ html[data-platform='darwin'] .setup-titlebar {
 
 .ticket-field textarea.ticket-description-field {
   min-height: 200px;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .ticket-preview {
@@ -2055,7 +2055,7 @@ html[data-platform='darwin'] .setup-titlebar {
   border-radius: 0;
   background: none;
   color: var(--fg);
-  font: 13px/18px var(--font-ui);
+  font: 14px/18px var(--font-ui);
   outline: none;
 }
 
@@ -2117,7 +2117,7 @@ html[data-platform='darwin'] .setup-titlebar {
 .ticket-field textarea.ticket-comment-field {
   min-height: 0;
   padding: 6px 11px;
-  font-size: 13px;
+  font-size: 14px;
   field-sizing: content;
   max-height: 200px;
   resize: none;
@@ -2126,7 +2126,7 @@ html[data-platform='darwin'] .setup-titlebar {
 .ticket-comment-by {
   margin: 0 0 2px;
   color: var(--fg-subtle);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .ticket-comment-by strong {
@@ -2145,7 +2145,7 @@ html[data-platform='darwin'] .setup-titlebar {
   margin: auto 0 0;
   padding-top: 4px;
   color: var(--fg-subtle);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .ticket-field {
@@ -2184,7 +2184,7 @@ html[data-platform='darwin'] .setup-titlebar {
 .ticket-owner-note {
   margin: 0;
   color: var(--fg-subtle);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .ticket-actions {
@@ -2199,7 +2199,7 @@ html[data-platform='darwin'] .setup-titlebar {
   align-items: center;
   gap: 7px;
   color: var(--fg-muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .ticket-noq input {
@@ -2313,7 +2313,7 @@ kbd {
   border-radius: var(--radius-xs);
   background: var(--bg-input);
   color: var(--fg-muted);
-  font: 500 11px/1 var(--font-ui);
+  font: 500 12px/1 var(--font-ui);
   text-align: center;
 }
 
@@ -2397,7 +2397,7 @@ kbd {
   border-radius: 999px;
   background: color-mix(in srgb, var(--accent) 10%, transparent);
   color: var(--accent);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   white-space: nowrap;
 }
@@ -2491,7 +2491,7 @@ kbd {
   gap: 6px;
   margin: 0;
   padding: 0 2px 8px;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 500;
 }
 
@@ -2564,7 +2564,7 @@ kbd {
   padding: 10px 12px;
   border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--fg) 4.5%, transparent);
-  font-size: 14px;
+  font-size: 15px;
 }
 
 .card:hover {
@@ -2691,7 +2691,7 @@ kbd {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--fg-subtle);
   white-space: nowrap;
 }
@@ -2726,7 +2726,7 @@ kbd {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-xs);
   color: var(--fg-muted);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 16px;
 }
 
@@ -2742,7 +2742,7 @@ kbd {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font: 12px/16px var(--font-mono);
+  font: 13px/16px var(--font-mono);
   color: var(--fg-muted);
 }
 
@@ -2766,7 +2766,7 @@ kbd {
   align-items: center;
   gap: 8px;
   min-height: 24px;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .card-ask-label {
@@ -2816,7 +2816,7 @@ kbd {
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--fg) 7%, transparent);
   color: var(--fg);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
 }
 
@@ -2886,7 +2886,7 @@ kbd {
 
 .card-menu-hint {
   color: var(--fg-subtle);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 400;
 }
 
@@ -2984,7 +2984,7 @@ kbd {
 .g-badge b {
   display: block;
   color: var(--bg);
-  font: 700 8px/10px var(--font-ui);
+  font: 700 9px/10px var(--font-ui);
 }
 
 /* An outline is at rest. */
@@ -3015,7 +3015,7 @@ kbd {
 }
 
 .glyph.md .g-badge b {
-  font-size: 10px;
+  font-size: 11px;
   line-height: 13px;
 }
 
@@ -3298,7 +3298,7 @@ kbd {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font: 600 12px/1 var(--font-display);
+  font: 600 13px/1 var(--font-display);
   letter-spacing: 0.01em;
 }
 
@@ -3372,7 +3372,7 @@ kbd {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font: 600 17px/1.3 var(--font-display);
+  font: 600 18px/1.3 var(--font-display);
   letter-spacing: -0.025em;
 }
 
@@ -3414,7 +3414,7 @@ kbd {
 
 .p-branch {
   color: var(--fg-subtle);
-  font: 12px var(--font-mono);
+  font: 13px var(--font-mono);
 }
 
 .p-branch svg {
@@ -3473,7 +3473,7 @@ kbd {
   height: 32px;
   padding: 4px 16px 4px 12px;
   color: var(--fg-muted);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   text-align: left;
 }
@@ -3512,7 +3512,7 @@ kbd {
   display: inline-flex;
   gap: 6px;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -3533,7 +3533,7 @@ kbd {
   padding: 0 16px 8px 28px;
   overflow-y: auto;
   list-style: none;
-  font: 12px/22px var(--font-mono);
+  font: 13px/22px var(--font-mono);
   scrollbar-width: thin;
   scrollbar-color: var(--border-subtle) transparent;
 }
@@ -3728,7 +3728,7 @@ kbd {
   gap: 10px;
   min-width: 0;
   margin: 0;
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 400;
   color: var(--fg-muted);
 }
@@ -3805,13 +3805,13 @@ kbd {
 
 .iv-gone strong {
   color: var(--fg);
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
 }
 
 .iv-gone code {
   max-width: 60ch;
-  font: 11px var(--font-mono);
+  font: 12px var(--font-mono);
   overflow-wrap: anywhere;
 }
 
@@ -3821,7 +3821,7 @@ kbd {
   align-items: center;
   padding: 6px 10px;
   color: var(--fg-subtle);
-  font-size: 11.5px;
+  font-size: 12.5px;
 }
 
 .iv-nav > :last-child {
@@ -3898,7 +3898,7 @@ kbd {
 
 .nt h2 {
   margin: 0;
-  font: 600 17px/1.3 var(--font-display);
+  font: 600 18px/1.3 var(--font-display);
   letter-spacing: -0.025em;
 }
 
@@ -3909,7 +3909,7 @@ kbd {
 
 .nt code,
 .ticket-foot code {
-  font: 12px var(--font-mono);
+  font: 13px var(--font-mono);
   color: var(--fg-muted);
 }
 
@@ -3941,7 +3941,7 @@ kbd {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   color: var(--fg);
-  font: 14px/1.5 var(--font-ui);
+  font: 15px/1.5 var(--font-ui);
 }
 
 .nt textarea,
@@ -3975,7 +3975,7 @@ kbd {
   flex: 1;
   align-self: center;
   color: var(--fg-subtle);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .nt-file-list {
@@ -3999,7 +3999,7 @@ kbd {
   background: var(--bg-input);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
-  font-size: 12px;
+  font-size: 13px;
   color: var(--fg-muted);
 }
 
@@ -4050,7 +4050,7 @@ kbd {
 
 .nt-attach {
   height: 26px;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .nt-brief.dropping textarea {
@@ -4084,7 +4084,7 @@ kbd {
 .check .hint {
   grid-column: 2;
   color: var(--fg-subtle);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 /* The agent pick, and where Quick Add's todo goes: quiet radios on one line, set like the checkbox below them. */
@@ -4131,7 +4131,7 @@ kbd {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   color: var(--fg);
-  font: 14px var(--font-ui);
+  font: 15px var(--font-ui);
   accent-color: var(--accent);
 }
 
@@ -4145,7 +4145,7 @@ kbd {
 .nt-hint {
   margin: 0;
   color: var(--fg-subtle);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 /* Codex won't read CLAUDE.md: the hint, then the line to add set apart in an input-like well,
@@ -4178,7 +4178,7 @@ kbd {
   padding: 0 8px;
   min-width: 58px;
   justify-content: center;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .nt-warn,
@@ -4222,7 +4222,7 @@ kbd {
   margin-right: auto;
   align-self: center;
   color: var(--fg-subtle);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 /* --- Discard dialog: what would be lost, as a list along an error-coloured rule ------------- */
@@ -4246,7 +4246,7 @@ kbd {
 .discard-loss h3 {
   margin: 6px 0 0;
   color: var(--fg-muted);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
 }
 
@@ -4264,7 +4264,7 @@ kbd {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font: 12px/20px var(--font-mono);
+  font: 13px/20px var(--font-mono);
   color: var(--fg);
 }
 
@@ -4287,7 +4287,7 @@ kbd {
 .update-notes .md :is(h3, h4) {
   margin: 14px 0 4px;
   color: var(--fg-muted);
-  font: 500 12px/1.4 var(--font-mono);
+  font: 500 13px/1.4 var(--font-mono);
 }
 
 .update-notes .md > :first-child {
@@ -4310,7 +4310,7 @@ kbd {
 
 .update-by-hand code {
   color: var(--warning);
-  font: 12px var(--font-mono);
+  font: 13px var(--font-mono);
 }
 
 /* To copy into a terminal: selectable, and a line per command as it would be typed. */
@@ -4322,7 +4322,7 @@ kbd {
   border-radius: var(--radius-sm);
   background: var(--bg-input);
   color: var(--fg);
-  font: 12px/1.7 var(--font-mono);
+  font: 13px/1.7 var(--font-mono);
   user-select: text;
 }
 
@@ -4341,7 +4341,7 @@ kbd {
 
 .settings-head h2 {
   margin: 0;
-  font: 600 17px/1.3 var(--font-display);
+  font: 600 18px/1.3 var(--font-display);
   letter-spacing: -0.025em;
 }
 
@@ -4377,7 +4377,7 @@ kbd {
 .settings-title {
   margin: 0 0 10px;
   color: var(--fg-subtle);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -4414,7 +4414,7 @@ kbd {
 .settings-version {
   flex: none;
   color: var(--success);
-  font: 12px var(--font-mono);
+  font: 13px var(--font-mono);
 }
 
 .settings-why {
@@ -4431,7 +4431,7 @@ kbd {
   direction: rtl;
   text-align: left;
   color: var(--fg-subtle);
-  font: 12px var(--font-mono);
+  font: 13px var(--font-mono);
 }
 
 /* As in .file-list .path: the text keeps its own direction, so a leading `/` stays at the start. */
@@ -4485,7 +4485,7 @@ kbd {
 .settings-stepper button {
   width: 30px;
   color: var(--fg-muted);
-  font-size: 15px;
+  font-size: 16px;
 }
 
 .settings-stepper button:hover:not(:disabled) {
@@ -4510,7 +4510,7 @@ kbd {
   border-inline: 1px solid var(--border);
   background: var(--bg-input);
   color: var(--fg);
-  font: 12px var(--font-mono);
+  font: 13px var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
@@ -4559,7 +4559,7 @@ kbd {
   border-radius: var(--radius-sm);
   background: var(--bg);
   color: var(--fg);
-  font: 600 12px var(--font-mono);
+  font: 600 13px var(--font-mono);
 }
 
 .settings-swatch::after {
@@ -4598,7 +4598,7 @@ kbd {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   color: var(--fg);
-  font: 13px var(--font-ui);
+  font: 14px var(--font-ui);
   accent-color: var(--accent);
 }
 
@@ -4613,7 +4613,7 @@ kbd {
 .settings-quiet {
   margin: 2px 0 0;
   color: var(--fg-subtle);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .settings-hint {
@@ -4633,7 +4633,7 @@ kbd {
 .settings-advanced summary {
   width: fit-content;
   color: var(--fg-muted);
-  font-size: 12px;
+  font-size: 13px;
   cursor: pointer;
 }
 
@@ -4648,11 +4648,11 @@ kbd {
 }
 
 .settings-input {
-  font: 12px var(--font-mono);
+  font: 13px var(--font-mono);
 }
 
 .settings-hint code {
-  font: 11px var(--font-mono);
+  font: 12px var(--font-mono);
   color: var(--fg-muted);
   user-select: text;
 }
@@ -4682,7 +4682,7 @@ kbd {
   border-radius: var(--radius-md);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
   color: var(--fg-muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .default-fallback button {
