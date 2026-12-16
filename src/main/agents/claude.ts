@@ -58,12 +58,9 @@ export function startArgv(o: ModelPick & {
   name: string;
   claudeSessionId: string;
   settingsPath: string;
-  /** A folder the session may read without asking. `--add-dir` takes several values, so it goes before `--settings`, not before the prompt. */
-  addDir?: string;
   prompt: string;
 }): string[] {
-  const addDir = o.addDir === undefined ? [] : ['--add-dir', o.addDir];
-  return [o.claudeBin, '-w', o.slug, '-n', o.name, '--session-id', o.claudeSessionId, ...addDir, '--settings', o.settingsPath, ...pickFlags(o), o.prompt];
+  return [o.claudeBin, '-w', o.slug, '-n', o.name, '--session-id', o.claudeSessionId, '--settings', o.settingsPath, ...pickFlags(o), o.prompt];
 }
 
 export function reopenArgv(o: ModelPick & {
@@ -71,17 +68,14 @@ export function reopenArgv(o: ModelPick & {
   slug: string;
   claudeSessionId: string;
   settingsPath: string;
-  /** As for `startArgv`. */
-  addDir?: string;
   /** Sent to the resumed conversation as its next prompt: Claude starts no turn of its own after a resume. */
   prompt?: string;
 }): string[] {
   if (!isUuid(o.claudeSessionId)) throw new Error(`not a session id: ${o.claudeSessionId}`);
   const prompt = o.prompt === undefined ? [] : [o.prompt];
-  const addDir = o.addDir === undefined ? [] : ['--add-dir', o.addDir];
   // Claude Code makes a missing worktree, and its branch, from the default branch, and resets one that is there only
   // when it has no work of its own, so the task never runs in the main checkout.
-  return [o.claudeBin, '--worktree', o.slug, '--resume', o.claudeSessionId, ...addDir, '--settings', o.settingsPath, ...pickFlags(o), ...prompt];
+  return [o.claudeBin, '--worktree', o.slug, '--resume', o.claudeSessionId, '--settings', o.settingsPath, ...pickFlags(o), ...prompt];
 }
 
 /**
@@ -135,30 +129,35 @@ const SAVE_STDIN =
   "const fs=process.getBuiltinModule('node:fs'),t=process.argv[1],c=[];" +
   "process.stdin.on('data',(d)=>c.push(d)).on('end',()=>{fs.writeFileSync(t+'.tmp',Buffer.concat(c));fs.renameSync(t+'.tmp',t)})";
 
+/** What a session's settings file holds beyond its hooks: the manager's allow rules, or a task's readable folder. */
+type SettingsExtras = { allow?: string[]; addDir?: string };
+
 /**
  * The settings file of a session whose folder is `dir`: its SessionStart hook, and a task's two for TURN_FILE or, for the
- * manager, `managerAllow` as permission rules. A hook runs `nodeBin` with its arguments, no shell, so nothing is quoted and a path
- * may hold any character.
+ * manager, `allow` as permission rules. `addDir` is a folder the session may read without asking: here, not as `--add-dir`,
+ * which makes Claude Code ask whether to trust the folder at every start and resume. A hook runs `nodeBin` with its
+ * arguments, no shell, so nothing is quoted and a path may hold any character.
  */
-export function hookSettings(dir: string, nodeBin: string, managerAllow?: string[]): string {
+export function hookSettings(dir: string, nodeBin: string, { allow, addDir }: SettingsExtras = {}): string {
   const saveTo = (file: string) => {
     const hook = { type: 'command', command: nodeBin, args: ['-e', SAVE_STDIN, join(dir, file)], timeout: 10 };
     return [{ hooks: [hook] }];
   };
+  const permissions = { ...(allow && { allow }), ...(addDir !== undefined && { additionalDirectories: [addDir] }) };
   return JSON.stringify({
     hooks: {
       SessionStart: saveTo(SESSION_START_FILE),
-      ...(!managerAllow && { UserPromptSubmit: saveTo(TURN_FILE), Stop: saveTo(TURN_FILE) }),
+      ...(!allow && { UserPromptSubmit: saveTo(TURN_FILE), Stop: saveTo(TURN_FILE) }),
     },
-    ...(managerAllow && { permissions: { allow: managerAllow } }),
+    ...(Object.keys(permissions).length > 0 && { permissions }),
   });
 }
 
 /** Writes `hookSettings` into the session's folder, making the folder if it has gone; returns the file's path. */
-export function writeHookSettings(dir: string, nodeBin: string, managerAllow?: string[]): string {
+export function writeHookSettings(dir: string, nodeBin: string, extras?: SettingsExtras): string {
   mkdirSync(dir, { recursive: true });
   const settingsPath = join(dir, 'settings.json');
-  writeFileSync(settingsPath, hookSettings(dir, nodeBin, managerAllow));
+  writeFileSync(settingsPath, hookSettings(dir, nodeBin, extras));
   return settingsPath;
 }
 
@@ -229,7 +228,7 @@ const MANAGER_ALLOWED_TOOLS = ['mcp__mainframe__list_sessions', 'mcp__mainframe_
 
 /** Writes the manager's settings.json and mcp.json into its folder, on every launch: the port and the token change with each run of the app. */
 async function claudeManagerLaunch(o: ManagerLaunch): Promise<LaunchArgs> {
-  const settingsPath = writeHookSettings(o.dir, needNode(o.nodeBin), MANAGER_ALLOWED_TOOLS);
+  const settingsPath = writeHookSettings(o.dir, needNode(o.nodeBin), { allow: MANAGER_ALLOWED_TOOLS });
   const mcpConfigPath = join(o.dir, 'mcp.json');
   // Made anew, as the mode is only for a file that is made here; one that was there would keep its own.
   rmSync(mcpConfigPath, { force: true });
@@ -300,8 +299,7 @@ export const claudeAgent: AgentAdapter = {
       slug: o.slug,
       name: o.name,
       claudeSessionId: o.sessionId,
-      settingsPath: writeHookSettings(o.taskDir, needNode(o.nodeBin)),
-      ...(o.addDir && { addDir: o.addDir }),
+      settingsPath: writeHookSettings(o.taskDir, needNode(o.nodeBin), { addDir: o.addDir }),
       model: o.model,
       effort: o.effort,
       prompt: o.prompt,
@@ -313,8 +311,7 @@ export const claudeAgent: AgentAdapter = {
       claudeBin: o.bin,
       slug: o.slug,
       claudeSessionId: o.sessionId,
-      settingsPath: writeHookSettings(o.taskDir, needNode(o.nodeBin)),
-      ...(o.addDir && { addDir: o.addDir }),
+      settingsPath: writeHookSettings(o.taskDir, needNode(o.nodeBin), { addDir: o.addDir }),
       model: o.model,
       effort: o.effort,
       prompt: o.prompt,
