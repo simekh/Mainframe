@@ -113,7 +113,7 @@ The flow follows the path terminal text already uses:
 - **Terminal font:** `TerminalText` gets `font: 'jetbrains-mono' | 'intel-one-mono' | 'atkinson-hyperlegible-mono'`, with JetBrains Mono when missing. A saved `terminalText` without `font` still parses.
 - **Defaults:** `TERMINAL_TEXT_DEFAULT` becomes `{ fontSize: 13, lineHeight: 1.5, font: 'jetbrains-mono' }`.
 - **IPC:** a `setTheme` IPC call, validated in main like `setTerminalText`. `setTerminalText` accepts `font`. The `SettingsView` carries `theme`.
-- **Startup:** the `RendererConfig` from `getConfig` carries the saved theme, so the first paint is right, before Settings has loaded, which happens only once the projects start. `settingsView` carries every change after that.
+- **Startup:** main reads the saved theme before it creates a window and passes it with the page load, the way `?view=diff` is passed (for example `?theme=ink`). The page sets `data-theme` before its first paint, before `getConfig` or Settings have answered. Settings load only once the projects start. `settingsView` carries every change after that. *(Builder check: `getConfig` is async and the setup screen renders before it answers, so it can't carry the theme in time.)*
 - **Window background:** main gives each window, including the diff window, its theme's background colour when it is made.
 
 ### Applying a change live
@@ -146,7 +146,7 @@ Every `font-size` in `app.css` goes up 1 px, in both themes. That includes the s
 
 ## Tests
 
-- **Contrast:** for both themes, every text colour on every surface it sits on passes AA. This covers the interface pairs and the 16 terminal colours plus bold and link on the terminal background.
+- **Contrast:** for both themes, every text colour on every surface it sits on passes AA. This covers the interface pairs, and the terminal colours plus bold and link on the terminal background. Palette black is left out, because programs use it as a background, and it can't pass in either theme: Ink's is about 1.4:1, and Classic's is too. *(My call, from the builder check.)*
 - **Settings:** a saved theme and font are read back; a missing or bad one falls back to Ink and JetBrains Mono; a bad `setTheme` value or font is refused.
 - **Live change:** an open terminal takes the new theme and font without a restart (e2e: switch in Settings, then check `term.options.theme.background` or the pane's colour).
 - **First paint:** a window opens in the saved theme (e2e: launch with Classic saved, then check `data-theme` before Settings loads).
