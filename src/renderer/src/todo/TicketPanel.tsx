@@ -8,6 +8,7 @@ import { openLinkLogged } from '../openLink';
 import ResumeIcon from '../panel/ResumeIcon';
 import { useProject } from '../projects/projectContext';
 import { isFocused } from '../projects/projectsStore';
+import { reopenErrorOf } from '../tasksStore';
 import { trelloSignedIn } from '../settings/trelloStore';
 import { addingTo, dismissNotice, noticeOf, submitNewCard } from './cardEditStore';
 import LiveTicket from './LiveTicket';
@@ -313,6 +314,13 @@ export default function TicketPanel(props: {
         <Match when={reopenId()}>
           {(taskId) => (
             <footer class="ticket-foot">
+              <Show when={reopenErrorOf(project.dir, taskId(), 'todo')}>
+                {(why) => (
+                  <p class="ticket-error" data-testid="ticket-error" role="alert">
+                    {why()}
+                  </p>
+                )}
+              </Show>
               <div class="ticket-actions">
                 <button class="btn" data-testid="ticket-reopen" onMouseDown={keepFocus} onClick={() => props.onReopen(taskId())}>
                   <ResumeIcon />

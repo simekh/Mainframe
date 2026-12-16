@@ -3,6 +3,7 @@
 ## Unreleased
 
 New: Task sessions and the manager read and update a Trello project's cards through Mainframe, with or without a Trello connector of their own; the manager asks you before it changes a card.
+Fixed: A Reopen that fails now says why where you clicked it, on the card, in the side panel or in the Todo panel, instead of seeming to do nothing.
 Fixed: A task with attached files starts and restarts at once, instead of waiting at Claude Code's question about trusting the files' folder.
 New: Edit your Trello cards in the Todo panel: add, change, comment, move, rank by drag and archive them.
 New: Pick an in-progress list for a Trello project, and Mainframe moves a card there when its task starts, and back on Put back or Discard.
