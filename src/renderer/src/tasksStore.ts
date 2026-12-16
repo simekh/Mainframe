@@ -63,8 +63,11 @@ function setTasks(dir: string, tasks: TaskView[]): void {
     // Keyed, so cards and terminals stay mounted across changes.
     setStore('projects', dir, 'tasks', reconcile(tasks, { key: 'id' }));
     setStore('projects', dir, 'terminals', updateTerminals(unwrap(store.projects[dir].terminals), tasks));
-    // A task reopened from anywhere has nothing left to say of a failed Reopen.
-    for (const task of tasks) if (task.session && store.projects[dir].reopenFailed[task.id]) setReopenFailed(dir, task.id, undefined);
+    // A failed Reopen has nothing left to say once its task runs, reopened from anywhere, or is gone.
+    for (const id of Object.keys(store.projects[dir].reopenFailed)) {
+      const task = tasks.find((t) => t.id === id);
+      if (!task || task.session) setReopenFailed(dir, id, undefined);
+    }
     if (started) select(dir, started);
   });
 }

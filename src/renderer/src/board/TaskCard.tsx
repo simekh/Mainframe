@@ -30,7 +30,6 @@ export default function TaskCard(props: {
   const project = useProject();
   const selected = () => props.task.id === tasksOf(project.dir).selectedId;
   const suggesting = () => isSuggesting(props.task);
-  const reopen = () => void reopenTask(project.dir, props.task.id, 'card');
   const reopenError = () => reopenErrorOf(project.dir, props.task.id, 'card');
   // Not awaited: a card's task runs its agent a whole turn first, and shows in Working meanwhile.
   const putBack = () => {
@@ -158,7 +157,7 @@ export default function TaskCard(props: {
                   data-testid="reopen"
                   aria-label={`Reopen ${props.task.title}`}
                   onMouseDown={keepFocus}
-                  onClick={reopen}
+                  onClick={() => void reopenTask(project.dir, props.task.id, 'card')}
                 >
                   Reopen
                 </button>
