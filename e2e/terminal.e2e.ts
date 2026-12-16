@@ -102,12 +102,12 @@ test('an emoji takes two columns, as Claude Code counts it, so its tables line u
   await app.close();
 });
 
-test("bold text and links take the theme's colours", async () => {
-  for (const [theme, bold, link] of [
-    [undefined, '#f5a03a', '#7cb4ff'], // Ink, the default
-    ['classic' as const, '#addb67', '#82aaff'],
-  ] as const) {
-    const { app, page } = await launchApp({}, undefined, { settings: { welcomeSeen: true, ...(theme && { theme }) } });
+for (const [theme, saved, bold, link] of [
+  ['Ink, the default', {}, '#f5a03a', '#7cb4ff'],
+  ['Classic', { theme: 'classic' as const }, '#addb67', '#82aaff'],
+] as const) {
+  test(`bold text and links take the theme's colours: ${theme}`, async () => {
+    const { app, page } = await launchApp({}, undefined, { settings: { welcomeSeen: true, ...saved } });
     const a = await startTask(page);
     // The words are built by the shell and the https kept in a variable, so the echoed command line
     // holds none of them.
@@ -123,8 +123,8 @@ test("bold text and links take the theme's colours", async () => {
     expect(await styleOf(page, a, 'link-42')).toEqual([{ fg: link, bold: false, underline: true }]);
     expect(await styleOf(page, a, 'after-42')).toEqual([{ fg: 'default', bold: false, underline: false }]);
     await app.close();
-  }
-});
+  });
+}
 
 test('switching tasks keeps each one intact and shows only the selected one', async () => {
   const { app, page } = await launchApp();

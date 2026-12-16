@@ -85,10 +85,8 @@ describe('AgentsInUse', () => {
     expect(agents({}, { claude: found(C), opencode: missing, codex: missing }).inUse()).toEqual({ adapter: ADAPTERS.claude, bin: C, setting: {} });
   });
 
-  it.each([
-    ['nothing saved', {}, TERMINAL_TEXT_DEFAULT],
-  ])('Settings shows the terminal text with %s, the default filling what is missing', (_case, settings: AppSettings, shown) => {
-    expect(onDisk(settings, both).a.view().terminalText).toEqual(shown);
+  it('Settings shows the default terminal text until one is saved', () => {
+    expect(onDisk({}, both).a.view().terminalText).toEqual(TERMINAL_TEXT_DEFAULT);
   });
 
   it.each([
