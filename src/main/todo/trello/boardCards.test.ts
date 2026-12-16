@@ -114,16 +114,11 @@ describe('changeCard', () => {
 
   it('makes a checklist the card has none of by that name, then adds the item to it', async () => {
     const api = fakeApi();
-    let made = false;
     const send: typeof api.send = async (method, path, body) => {
-      if (path.endsWith('/checklists')) made = true;
-      return api.send(method, path, body);
+      await api.send(method, path, body);
+      return (path.endsWith('/checklists') ? { id: 'k9' } : {}) as never;
     };
-    const get: typeof api.get = async (p) => {
-      const card = (await api.get(p)) as typeof CARD;
-      return (made ? { ...card, checklists: [...card.checklists, { id: 'k9', name: 'Done when', pos: 9, checkItems: [] }] } : card) as never;
-    };
-    await changeCard({ get, send }, pick, MINE, { kind: 'addItem', checklist: 'Done when', text: 'Tests' });
+    await changeCard({ get: api.get, send }, pick, MINE, { kind: 'addItem', checklist: 'Done when', text: 'Tests' });
     expect(api.writes).toEqual([
       ['POST', `/1/cards/${MINE}/checklists`, { name: 'Done when', pos: 'bottom' }],
       ['POST', '/1/checklists/k9/checkItems', { name: 'Tests', pos: 'bottom' }],

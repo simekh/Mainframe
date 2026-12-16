@@ -6,19 +6,20 @@ import { createMcpHandler, McpServer, type AuthInfo } from '@modelcontextprotoco
 
 const MCP_PATH = '/mcp';
 
-/** Whose token a request carries: the manager's, or one task's. */
-export type McpScope = { kind: 'manager' } | { kind: 'task'; taskId: string };
+/** Whose token a request carries: the manager's, or that of a task whose Trello card is `cardId`. */
+export type McpScope = { kind: 'manager' } | { kind: 'task'; cardId: string };
 
 const newToken = () => randomBytes(32).toString('hex');
 
 /**
  * Serves MCP over Streamable HTTP on this machine only, for the manager session and the task sessions. Each request
  * gets a fresh server, which `register` fills with the tools of the request's scope. A request needs a token, as
- * `Authorization: Bearer <token>`: `token` is the manager's, `tokenFor` a task's. All are made anew each run.
+ * `Authorization: Bearer <token>`: `token` is the manager's, `tokenFor` a task's, the same for the task all run. All are
+ * made anew each run.
  */
 export async function startMcpServer(
   register: (server: McpServer, scope: McpScope) => void,
-): Promise<{ url: string; token: string; tokenFor(taskId: string): string; close(): Promise<void> }> {
+): Promise<{ url: string; token: string; tokenFor(taskId: string, cardId: string): string; close(): Promise<void> }> {
   const token = newToken();
   const scopes = new Map<string, McpScope>([[token, { kind: 'manager' }]]);
   const taskTokens = new Map<string, string>();
@@ -62,13 +63,13 @@ export async function startMcpServer(
   return {
     url: `http://${address}:${port}${MCP_PATH}`,
     token,
-    tokenFor: (taskId) => {
+    tokenFor: (taskId, cardId) => {
       let made = taskTokens.get(taskId);
       if (made === undefined) {
         made = newToken();
         taskTokens.set(taskId, made);
-        scopes.set(made, { kind: 'task', taskId });
       }
+      scopes.set(made, { kind: 'task', cardId });
       return made;
     },
     close: async () => {

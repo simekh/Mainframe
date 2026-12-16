@@ -46,8 +46,7 @@ function opencodeTaskEnv({ model, effort, mcp, env = {}, warn = console.warn }: 
     config = null;
   }
   if (typeof config !== 'object' || config === null || Array.isArray(config)) {
-    const without = [pick && `its model ${model}`, mcp && "Mainframe's card tools"].filter(Boolean).join(' or ');
-    warn(`OPENCODE_CONFIG_CONTENT is not a JSON object, so the task runs without ${without}.`);
+    warn("OPENCODE_CONFIG_CONTENT is not a JSON object, so the task runs without what Mainframe adds to it: its model, its card tools.");
     return OPENCODE_ENV;
   }
   const { mcp: ownMcp, permissions: ownRules } = config as { mcp?: { servers?: object }; permissions?: unknown };

@@ -1,7 +1,8 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
 import type { TrelloPick } from '../../shared/types';
-import { boardLists, changeCard, createOnList, findCard, getCard, listCards, type CardChange } from '../todo/trello/boardCards';
+import { changeCard, createOnList, findCard, getCard, listCards, type CardChange } from '../todo/trello/boardCards';
+import { openLists } from '../todo/trello/trelloSource';
 import type { TrelloApi } from '../todo/trello/trelloApi';
 import type { TodoService } from '../todo/todoService';
 import { failure, text } from './managerTools';
@@ -50,7 +51,7 @@ function registerCardTools(server: McpServer, { api, todo }: Deps, cardId: strin
   server.registerTool(
     'board_lists',
     { description: `The open lists of this project's Trello board, in order, with their ids: card_move${manager ? ' and card_create take' : ' takes'} one.`, inputSchema: z.object({}) },
-    () => answer(false, async (pick) => ({ lists: await boardLists(api, pick) })),
+    () => answer(false, async (pick) => ({ lists: await openLists(api, pick.boardId) })),
   );
   server.registerTool(
     'card_comment',

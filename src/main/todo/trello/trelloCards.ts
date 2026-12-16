@@ -6,7 +6,7 @@ import { byPos, LABELS, readable } from './trelloSource';
 type Api = Pick<TrelloApi, 'get' | 'send'>;
 type Pos = 'top' | 'bottom' | number;
 
-const cardPath = (cardId: string) => `/1/cards/${encodeURIComponent(cardId)}`;
+export const cardPath = (cardId: string) => `/1/cards/${encodeURIComponent(cardId)}`;
 
 const CARD = z.object({
   id: z.string(),

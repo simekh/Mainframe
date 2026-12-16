@@ -1082,7 +1082,7 @@ export class TaskService {
   /** The launch that resumes the task's conversation, `claudeSessionId`. */
   private reopenLaunch(task: TaskRecord, bin: string, prompt: string | undefined, { model, effort }: ModelPick): LaunchArgs {
     return ADAPTERS[agentOf(task)].taskReopen({
-      ...this.mcpOf(task),
+      mcp: this.mcpOf(task),
       bin,
       nodeBin: this.deps.nodeBin,
       taskDir: this.taskDir(task.id),
@@ -1124,7 +1124,7 @@ export class TaskService {
         name: task.name,
         sessionId: task.claudeSessionId,
         ...pick,
-        ...mcp,
+        mcp,
         env: this.deps.env,
         warn: this.warn,
         prompt: openingPrompt({
@@ -1134,7 +1134,7 @@ export class TaskService {
           noQuestions: task.noQuestions ?? false,
           card: task.card,
           cardText,
-          cardTools: mcp.mcp !== undefined,
+          cardTools: mcp !== undefined,
           descriptionFile,
           attachments,
           continuing,
@@ -1154,9 +1154,8 @@ export class TaskService {
   }
 
   /** The task's server for its card tools, as a launch takes it: none for a task that has no Trello card. */
-  private mcpOf(task: TaskRecord): { mcp?: TaskMcp } {
-    const mcp = this.deps.cardTools?.({ id: task.id, card: task.card ?? null });
-    return mcp ? { mcp } : {};
+  private mcpOf(task: TaskRecord): TaskMcp | undefined {
+    return this.deps.cardTools?.({ id: task.id, card: task.card ?? null }) ?? undefined;
   }
 
   private view(task: TaskRecord): TaskView {

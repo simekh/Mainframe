@@ -395,7 +395,10 @@ async function start(
       },
       onDiscarded: (task) => todo.returnDiscarded(task),
       // Asked at each launch, after the server below has started.
-      cardTools: (task): TaskMcp | null => (todo.trelloCardOf(task.card) ? { url: mcp.url, token: mcp.tokenFor(task.id) } : null),
+      cardTools: (task): TaskMcp | null => {
+        const cardId = todo.trelloCardOf(task.card);
+        return cardId ? { url: mcp.url, token: mcp.tokenFor(task.id, cardId) } : null;
+      },
     });
     const todo = new TodoService({
       projectDir: dir,
@@ -417,8 +420,7 @@ async function start(
         registerManagerCardTools(server, { api: trelloApi, todo });
         return;
       }
-      const cardId = todo.trelloCardOf(service.list().find((t) => t.id === scope.taskId)?.card ?? null);
-      if (cardId) registerTaskCardTools(server, { api: trelloApi, todo, cardId });
+      registerTaskCardTools(server, { api: trelloApi, todo, cardId: scope.cardId });
     });
     const manager = new ManagerService({
       projectDir: dir,

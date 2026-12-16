@@ -76,16 +76,18 @@ export async function listBoards(api: Api): Promise<TrelloBoardRef[]> {
   return readable(() => BOARDS.parse(raw));
 }
 
+/** A board's open lists, in list order. */
+export async function openLists(api: Api, boardId: string): Promise<{ id: string; name: string }[]> {
+  const lists = await api.get<unknown>(`/1/boards/${encodeURIComponent(boardId)}/lists`, { fields: 'name,pos', filter: 'open' });
+  return readable(() => LISTS.parse(lists).sort(byPos).map(({ id, name }) => ({ id, name })));
+}
+
 /** A board's open lists (in list order) and its labels, for the owner to pick from. */
 export async function boardChoices(api: Api, boardId: string): Promise<TrelloBoardChoices> {
-  const board = `/1/boards/${encodeURIComponent(boardId)}`;
   const [lists, labels] = await Promise.all([
-    api.get<unknown>(`${board}/lists`, { fields: 'name,pos', filter: 'open' }),
-    api.get<unknown>(`${board}/labels`, { fields: 'name,color', limit: '1000' }),
+    openLists(api, boardId),
+    api.get<unknown>(`/1/boards/${encodeURIComponent(boardId)}/labels`, { fields: 'name,color', limit: '1000' }),
   ]);
-  return readable(() => ({
-    lists: LISTS.parse(lists).sort(byPos).map(({ id, name }) => ({ id, name })),
-    // Parsing keeps only the fields named.
-    labels: LABELS.parse(labels),
-  }));
+  // Parsing keeps only the fields named.
+  return { lists, labels: readable(() => LABELS.parse(labels)) };
 }

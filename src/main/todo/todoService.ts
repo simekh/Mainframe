@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { editedList } from '../../shared/cardEdits';
 import type { AgentName, CardEdit, CardEditResult, LiveCard, NewCard, TaskCardRef, TaskView, TodoAsk, TodoCard, TodoItemRef, TodoNote, TodoNoteDraft, TodoSource, TodoView, TrelloPick } from '../../shared/types';
-import { cardKey, sameCard } from '../../shared/cardKey';
+import { cardKey, sameCard, trelloId } from '../../shared/cardKey';
 import { cheapestKnown, type AgentAdapter, type AgentInUse, type AgentSetting, type SyncAdapter, type SyncRunSpec } from '../agents/agent';
 import { projectKey } from '../tasks/naming';
 import type { TaskService } from '../tasks/taskService';
@@ -31,11 +31,6 @@ function cardProblem(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-/** A card's id as Trello's own calls take it; null for another tracker's, which must never reach them. */
-function trelloId(id: string): string | null {
-  const key = cardKey(id);
-  return /^[0-9a-f]{24}$/i.test(key) ? key : null;
-}
 
 /** A card's description, then each checklist with its ticked and unticked items: empty when it has neither. */
 const cardText = ({ description, checklists }: Pick<TodoCard, 'description' | 'checklists'>): string =>

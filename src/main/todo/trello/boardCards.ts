@@ -1,9 +1,9 @@
-import { cardKey } from '../../../shared/cardKey';
+import { trelloId } from '../../../shared/cardKey';
 import { labelName } from '../../../shared/labelName';
 import type { NewCard, TrelloLabel, TrelloPick } from '../../../shared/types';
 import type { TrelloApi } from './trelloApi';
-import { editCard, readCard, titleOf } from './trelloCards';
-import { byPos } from './trelloSource';
+import { cardPath, readCard, titleOf } from './trelloCards';
+import { byPos, openLists } from './trelloSource';
 
 /**
  * What the sessions' and the manager's card tools do, on the project's board only: every card and list they name is
@@ -46,18 +46,11 @@ export type CardChange =
   | { kind: 'archive' };
 
 const enc = encodeURIComponent;
-const cardPath = (cardId: string) => `/1/cards/${enc(cardId)}`;
 const notOnBoard = (what: string) => new Error(`No ${what} on this project's board`);
 const names = (labels: TrelloLabel[]) => labels.flatMap((l) => labelName(l) || []);
 
-/** The board's open lists, in order. */
-export async function boardLists(api: Api, pick: TrelloPick): Promise<{ id: string; name: string }[]> {
-  const lists = await api.get<{ id: string; name: string; pos: number }[]>(`/1/boards/${enc(pick.boardId)}/lists`, { fields: 'name,pos', filter: 'open' });
-  return lists.sort(byPos).map(({ id, name }) => ({ id, name }));
-}
-
 async function checkList(api: Api, pick: TrelloPick, listId: string): Promise<void> {
-  if (!(await boardLists(api, pick)).some((l) => l.id === listId)) throw notOnBoard(`open list ${listId}`);
+  if (!(await openLists(api, pick.boardId)).some((l) => l.id === listId)) throw notOnBoard(`open list ${listId}`);
 }
 
 async function placeOf(api: Api, pick: TrelloPick, cardId: string, ref = cardId): Promise<{ idList: string; idShort: number; shortUrl: string }> {
@@ -75,15 +68,15 @@ export async function findCard(api: Api, pick: TrelloPick, ref: string): Promise
     if (!found) throw notOnBoard(`open card ${ref}`);
     return found.id;
   }
-  const id = cardKey(ref.trim());
-  if (!/^[0-9a-f]{24}$/i.test(id)) throw notOnBoard(`card ${ref}`);
+  const id = trelloId(ref.trim());
+  if (!id) throw notOnBoard(`card ${ref}`);
   await placeOf(api, pick, id, ref);
   return id;
 }
 
+/** The card; one on another board is refused before its text leaves here. */
 export async function getCard(api: Api, pick: TrelloPick, cardId: string): Promise<BoardCard> {
-  const place = await placeOf(api, pick, cardId);
-  const [card, lists] = await Promise.all([readCard(api, cardId), boardLists(api, pick)]);
+  const [place, card, lists] = await Promise.all([placeOf(api, pick, cardId), readCard(api, cardId), openLists(api, pick.boardId)]);
   return {
     id: card.id,
     number: `#${place.idShort}`,
@@ -133,28 +126,23 @@ export async function changeCard(api: Api, pick: TrelloPick, cardId: string, cha
       await api.send('PUT', cardPath(cardId), { idList: change.listId, pos: change.at });
       return;
     case 'comment':
-      await editCard(api, pick, cardId, { kind: 'comment', text: change.text });
+      await api.send('POST', `${cardPath(cardId)}/actions/comments`, { text: change.text });
       return;
     case 'tick': {
       const { checklists } = await readCard(api, cardId);
       if (!checklists.some((c) => c.items.some((i) => i.id === change.itemId))) throw new Error(`No checklist item ${change.itemId} on this card`);
-      await editCard(api, pick, cardId, { kind: 'tick', itemId: change.itemId, done: change.done });
+      await api.send('PUT', `${cardPath(cardId)}/checkItem/${enc(change.itemId)}`, { state: change.done ? 'complete' : 'incomplete' });
       return;
     }
     case 'addItem': {
-      const named = (lists: { id: string; name: string }[]) =>
-        lists.find((c) => c.id === change.checklist) ?? lists.find((c) => c.name === change.checklist);
-      let checklist = named((await readCard(api, cardId)).checklists);
-      if (!checklist) {
-        const made = await editCard(api, pick, cardId, { kind: 'addChecklist', name: change.checklist });
-        checklist = made.kind === 'saved' ? made.card?.checklists.findLast((c) => c.name === change.checklist) : undefined;
-        if (!checklist) throw new Error(`Made the checklist ${change.checklist}, but couldn't read it back to add the item`);
-      }
-      await editCard(api, pick, cardId, { kind: 'addItem', checklistId: checklist.id, text: change.text });
+      const { checklists } = await readCard(api, cardId);
+      const named = checklists.find((c) => c.id === change.checklist) ?? checklists.find((c) => c.name === change.checklist);
+      const checklistId = named?.id ?? ((await api.send('POST', `${cardPath(cardId)}/checklists`, { name: change.checklist, pos: 'bottom' })) as { id: string }).id;
+      await api.send('POST', `/1/checklists/${enc(checklistId)}/checkItems`, { name: change.text, pos: 'bottom' });
       return;
     }
     case 'archive':
-      await editCard(api, pick, cardId, { kind: 'archive', on: true });
+      await api.send('PUT', cardPath(cardId), { closed: true });
       return;
   }
 }

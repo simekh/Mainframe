@@ -247,9 +247,8 @@ function writeMcpConfig(dir: string, mcp: TaskMcp): string {
 
 /** A task's settings.json and, for one given Mainframe's server, its mcp.json, whose card tools it may call without asking. */
 function taskFiles(o: { taskDir: string; nodeBin: string | null; mcp?: TaskMcp }): { settingsPath: string; mcpConfigPath?: string } {
-  if (!o.mcp) return { settingsPath: writeHookSettings(o.taskDir, needNode(o.nodeBin)) };
-  const settingsPath = writeHookSettings(o.taskDir, needNode(o.nodeBin), { allow: mainframeTools(TASK_CARD_TOOLS) });
-  return { settingsPath, mcpConfigPath: writeMcpConfig(o.taskDir, o.mcp) };
+  const settingsPath = writeHookSettings(o.taskDir, needNode(o.nodeBin), { allow: o.mcp && mainframeTools(TASK_CARD_TOOLS) });
+  return o.mcp ? { settingsPath, mcpConfigPath: writeMcpConfig(o.taskDir, o.mcp) } : { settingsPath };
 }
 
 /** Writes the manager's settings.json and mcp.json into its folder, on every launch. */
