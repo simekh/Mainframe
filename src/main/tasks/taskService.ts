@@ -1153,8 +1153,9 @@ export class TaskService {
     return build(file);
   }
 
-  /** The task's server for its card tools, as a launch takes it: none for a task that has no Trello card. */
+  /** The task's server for its card tools, as a launch takes it: none for a task that has no Trello card, or whose agent can't take it. */
   private mcpOf(task: TaskRecord): TaskMcp | undefined {
+    if (ADAPTERS[agentOf(task)].takesMcp?.(this.deps.env) === false) return undefined;
     return this.deps.cardTools?.({ id: task.id, card: task.card ?? null }) ?? undefined;
   }
 

@@ -416,6 +416,16 @@ it("a task given card tools has Mainframe's server at start and at reopen, and i
   expect(asked).toEqual([{ id: view.id, card: READ_CARD }, { id: view.id, card: READ_CARD }]);
 });
 
+it("an OpenCode task whose own OPENCODE_CONFIG_CONTENT can't take Mainframe's server isn't told it has card tools", async () => {
+  const t = setup();
+  t.cardTools.answer = () => ({ url: 'http://127.0.0.1:5/mcp', token: 'task-token' });
+  t.env.OPENCODE_CONFIG_CONTENT = '["not an object"]';
+  const view = await t.service.start({ ...NEW_TASK, agent: 'opencode', card: READ_CARD });
+  const { argv, env } = t.service.launchSpec(view.session!.id);
+  expect(argv.at(-1)).not.toContain("Mainframe's card tools");
+  expect(env?.OPENCODE_CONFIG_CONTENT).toBeUndefined();
+});
+
 it("a reopen that must begin the conversation again sends the card's text again", async () => {
   const { service } = setup();
   const view = await service.start({ ...NEW_TASK, card: READ_CARD });

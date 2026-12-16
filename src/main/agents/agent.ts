@@ -107,6 +107,8 @@ export interface AgentAdapter {
   newSessionId(uuid: () => string): string;
   taskStart(o: TaskStart): LaunchArgs;
   taskReopen(o: TaskReopen): LaunchArgs;
+  /** Whether a task's launch in `env` can carry Mainframe's server; always, unless the agent says. */
+  takesMcp?(env: Record<string, string>): boolean;
   /** The models and efforts a new task can pick; rejects with an Error that names the agent when it can't list them. */
   taskModels(o: { bin: string; dataDir: string; env: Record<string, string> }): Promise<ModelChoices>;
   /** The conversation the agent last recorded in the task's folder (Claude Code's SessionStart hook); null when there is none, and always for an agent that records no session (OpenCode, Codex). */

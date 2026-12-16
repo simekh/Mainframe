@@ -38,14 +38,8 @@ function modelPick({ model, effort }: ModelPick, warn: (msg: string) => void) {
 function opencodeTaskEnv({ model, effort, mcp, env = {}, warn = console.warn }: ModelPick & LaunchBase & { mcp?: TaskMcp }): Record<string, string> {
   const pick = modelPick({ model, effort }, warn);
   if (pick === undefined && mcp === undefined) return OPENCODE_ENV;
-  let config: unknown = {};
-  const own = env.OPENCODE_CONFIG_CONTENT;
-  try {
-    if (own !== undefined) config = JSON.parse(own);
-  } catch {
-    config = null;
-  }
-  if (typeof config !== 'object' || config === null || Array.isArray(config)) {
+  const config = ownConfig(env);
+  if (config === null) {
     warn("OPENCODE_CONFIG_CONTENT is not a JSON object, so the task runs without what Mainframe adds to it: its model, its card tools.");
     return OPENCODE_ENV;
   }
@@ -56,6 +50,17 @@ function opencodeTaskEnv({ model, effort, mcp, env = {}, warn = console.warn }: 
     permissions: Array.isArray(ownRules) || ownRules === undefined ? [...(ownRules ?? []), ...rules(TASK_CARD_TOOLS, 'allow')] : ownRules,
   };
   return { ...OPENCODE_ENV, OPENCODE_CONFIG_CONTENT: JSON.stringify({ ...config, ...(pick && { model: pick }), ...server }) };
+}
+
+/** The user's own OPENCODE_CONFIG_CONTENT, `{}` when there is none; null when it isn't a JSON object, which Mainframe can't add to. */
+function ownConfig(env: Record<string, string>): object | null {
+  let config: unknown = {};
+  try {
+    if (env.OPENCODE_CONFIG_CONTENT !== undefined) config = JSON.parse(env.OPENCODE_CONFIG_CONTENT);
+  } catch {
+    return null;
+  }
+  return typeof config === 'object' && config !== null && !Array.isArray(config) ? config : null;
 }
 
 const SESSION_ID = /^ses_[0-9a-f]{28}$/;
@@ -231,6 +236,7 @@ export function makeOpencodeAgent({ run = runOpencode }: { run?: typeof runOpenc
     newSessionId: newOpencodeSessionId,
     // No `addDir`: OpenCode reads outside the project by default.
     taskStart: (o) => ({ argv: opencodeStartArgv({ opencodeBin: o.bin, sessionId: o.sessionId, prompt: o.prompt }), env: opencodeTaskEnv(o) }),
+    takesMcp: (env) => ownConfig(env) !== null,
     taskReopen: (o) => ({ argv: opencodeReopenArgv({ opencodeBin: o.bin, sessionId: o.sessionId, prompt: o.prompt }), env: opencodeTaskEnv(o) }),
     taskModels: ({ bin, dataDir, env }) => listTaskModels(run, { bin, dir: listsDirOf(dataDir), env }),
     // OpenCode has no SessionStart hook: its task keeps the session Mainframe started, and its manager the chat manager.json saved.
