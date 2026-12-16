@@ -5,9 +5,12 @@ import {
   type AgentName,
   type SettingsView,
   type SyncModel,
+  TERMINAL_FONTS,
   TERMINAL_TEXT_LIMITS,
+  type TerminalFont,
   type TerminalText,
 } from '../../../shared/types';
+import { THEMES, type ThemeName } from '../../../shared/theme';
 import { errorMessage } from '../bridgeError';
 import { notifyProblem } from '../notify/notifyStore';
 import { checkLine } from '../setup/setupCopy';
@@ -254,8 +257,15 @@ function NotificationsSection(props: { on: boolean }) {
   );
 }
 
-/** The terminals' text size and line height, applied to every open terminal as it is saved. */
-function TerminalTextSection(props: { text: TerminalText }) {
+const THEME_LABELS: Record<ThemeName, string> = { ink: 'Ink', classic: 'Classic' };
+const FONT_LABELS: Record<TerminalFont, string> = {
+  'jetbrains-mono': 'JetBrains Mono',
+  'intel-one-mono': 'Intel One Mono',
+  'atkinson-hyperlegible-mono': 'Atkinson Hyperlegible Mono',
+};
+
+/** The colour theme, the terminals' font, text size and line height, applied everywhere as each is saved. */
+function TextAndColoursSection(props: { text: TerminalText; theme: ThemeName }) {
   const [error, setError] = createSignal<string | null>(null);
   const save = (patch: Partial<TerminalText>) => {
     setError(null);
@@ -265,10 +275,60 @@ function TerminalTextSection(props: { text: TerminalText }) {
     });
   };
   return (
-    <section class="settings-section" aria-labelledby="settings-terminal-text">
-      <h3 id="settings-terminal-text" class="settings-title">
-        Terminal text
+    <section class="settings-section" aria-labelledby="settings-text-and-colours">
+      <h3 id="settings-text-and-colours" class="settings-title">
+        Text and colours
       </h3>
+      <div class="settings-row">
+        <span class="settings-key" id="settings-theme-label">
+          Theme
+        </span>
+        <div class="settings-themes" role="group" aria-labelledby="settings-theme-label">
+          <For each={THEMES}>
+            {(name) => (
+              <button
+                type="button"
+                class="settings-theme"
+                data-testid={`settings-theme-${name}`}
+                aria-pressed={props.theme === name ? 'true' : 'false'}
+                onClick={() => {
+                  if (props.theme === name) return;
+                  setError(null);
+                  window.mainframe.setTheme(name).catch((err: unknown) => setError(errorMessage(err)));
+                }}
+              >
+                <span class="settings-swatch" data-theme={name} aria-hidden="true">
+                  Aa
+                </span>
+                {THEME_LABELS[name]}
+              </button>
+            )}
+          </For>
+        </div>
+      </div>
+      <div class="settings-row">
+        <label class="settings-key" for="settings-terminal-font">
+          Terminal font
+        </label>
+        <select
+          id="settings-terminal-font"
+          class="settings-select"
+          data-testid="settings-terminal-font"
+          onChange={(e) => {
+            const select = e.currentTarget;
+            // After a refusal the choice shows what is saved again.
+            save({ font: select.value as TerminalFont }).catch(() => (select.value = props.text.font));
+          }}
+        >
+          <For each={TERMINAL_FONTS}>
+            {(font) => (
+              <option value={font} selected={props.text.font === font}>
+                {FONT_LABELS[font]}
+              </option>
+            )}
+          </For>
+        </select>
+      </div>
       <div class="settings-row">
         <span class="settings-key" id="settings-font-size-label">
           Size
@@ -406,7 +466,7 @@ export default function SettingsDialog() {
             </Show>
             <TrelloSection />
             <NotificationsSection on={view().notify} />
-            <TerminalTextSection text={view().terminalText} />
+            <TextAndColoursSection text={view().terminalText} theme={view().theme} />
             <MainframeSection />
           </>
         )}

@@ -1,5 +1,7 @@
 /* Mainframe in Parallel Code's default look (its styles.css, html[data-look='parallel-code']).
    Blue-black frame, rounded panels, one cyan accent. */
+/* [data-theme='classic'] lets a settings swatch show Classic's colours inside an Ink window. */
+[data-theme='classic'],
 :root {
   --bg: #080c10;
   --bg-elevated: #161e26;
@@ -40,6 +42,7 @@
 
 /* Ink: plain neutral greys, orange where Classic is cyan. Variables it doesn't set are Classic's.
    themeColours.test.ts checks every text colour for AA contrast on these surfaces. */
+[data-theme='ink'],
 html[data-theme='ink'] {
   --bg: #050505;
   --bg-elevated: #18181a;
@@ -4509,6 +4512,62 @@ kbd {
   color: var(--fg);
   font: 12px var(--font-mono);
   font-variant-numeric: tabular-nums;
+}
+
+/* The theme buttons: each carries a swatch that is set to its own theme, so the colours are that theme's. */
+.settings-themes {
+  display: inline-flex;
+  gap: 8px;
+}
+
+.settings-theme {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 12px 0 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-input);
+  color: var(--fg-muted);
+}
+
+.settings-theme:hover:not([aria-pressed='true']) {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.settings-theme[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--fg);
+  font-weight: 600;
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.settings-theme:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--border-focus);
+}
+
+.settings-swatch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 46px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--fg);
+  font: 600 12px var(--font-mono);
+}
+
+.settings-swatch::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
 }
 
 /* The saved default that doesn't work: listed, so the stand-in can replace it, but not choosable. */
