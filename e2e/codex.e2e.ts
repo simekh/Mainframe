@@ -3,6 +3,7 @@ import os from 'node:os';
 import { join } from 'node:path';
 import { test, expect } from '@playwright/test';
 import type { AppSettings } from '../src/main/setup/settings';
+import { MANAGER_CARD_READS, MANAGER_CARD_WRITES } from '../src/main/mcp/cardToolNames';
 import { MANAGER_TOOL_TIMEOUT_MS } from '../src/main/todo/syncRun';
 import { cleanUp, fakeCodex, launchApp, launchWithCodex, removeAfterTest } from './launch';
 import {
@@ -126,10 +127,8 @@ test("the manager starts on Codex with Mainframe's server, its tools' approvals 
     expect.stringMatching(/^mcp_servers\.mainframe\.url="http:\/\/127\.0\.0\.1:\d+\/[^"]*"$/),
     'mcp_servers.mainframe.bearer_token_env_var="MAINFRAME_MCP_TOKEN"',
     `mcp_servers.mainframe.tool_timeout_sec=${MANAGER_TOOL_TIMEOUT_MS / 1000}`,
-    'mcp_servers.mainframe.tools.list_sessions.approval_mode="approve"',
-    'mcp_servers.mainframe.tools.sync_todo.approval_mode="approve"',
-    'mcp_servers.mainframe.tools.close_session.approval_mode="approve"',
-    'mcp_servers.mainframe.tools.start_task.approval_mode="prompt"',
+    ...['list_sessions', 'sync_todo', 'close_session', ...MANAGER_CARD_READS].map((tool) => `mcp_servers.mainframe.tools.${tool}.approval_mode="approve"`),
+    ...['start_task', ...MANAGER_CARD_WRITES].map((tool) => `mcp_servers.mainframe.tools.${tool}.approval_mode="prompt"`),
     expect.stringMatching(/^developer_instructions=.*call list_sessions/s),
   ]);
 

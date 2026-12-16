@@ -2,6 +2,7 @@ import { existsSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync
 import { join } from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
 import { ADAPTERS } from '../src/main/agents/adapters';
+import { MANAGER_CARD_READS } from '../src/main/mcp/cardToolNames';
 import { rolePrompt } from '../src/main/manager/rolePrompt';
 import { cleanUp, launchApp, setWindowWidth } from './launch';
 import {
@@ -71,7 +72,9 @@ test("the manager starts with the app in the main checkout, with Mainframe's too
   ]);
 
   const { hooks, permissions } = JSON.parse(readFileSync(settings, 'utf8'));
-  expect(permissions).toEqual({ allow: ['mcp__mainframe__list_sessions', 'mcp__mainframe__sync_todo', 'mcp__mainframe__close_session'] });
+  expect(permissions).toEqual({
+    allow: ['list_sessions', 'sync_todo', 'close_session', ...MANAGER_CARD_READS].map((tool) => `mcp__mainframe__${tool}`),
+  });
   expect(hooks.SessionStart[0].hooks[0].args).toContain(join(managerDir(dataDir), 'session-start.json'));
 
   // Windows has no owner-only mode bits (spec §10.2).
