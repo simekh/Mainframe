@@ -3,6 +3,7 @@ import { basename, isAbsolute } from 'node:path';
 import { ipcMain, shell } from 'electron';
 import { IPC } from '../shared/ipc';
 import { isImageFile } from '../shared/imageLabels';
+import { isThemeName } from '../shared/theme';
 import { isAgentName, type AgentChoice, type AgentName, type DiffView, type ImageEntry, type Ping, type RendererConfig, type TaskAttachment, type TodoItemRef, type TerminalText, type TodoNoteDraft } from '../shared/types';
 import { resolveClipboardPaste, type ClipboardReader } from './clipboard';
 import { readImages, recordImages, unchanged } from './images/imageLog';
@@ -157,6 +158,10 @@ export function registerSettingsIpc(agents: AgentsInUse, pickAgent: (name: Agent
     agents.setTerminalText(patch);
   });
   ipcMain.handle(IPC.setNotify, (_e, on: unknown) => agents.setNotify(on === true));
+  ipcMain.handle(IPC.setTheme, (_e, name: unknown) => {
+    if (!isThemeName(name)) throw new Error('Unknown theme');
+    agents.setTheme(name);
+  });
   ipcMain.handle(IPC.opencodeChoices, () => agents.opencodeChoices());
   ipcMain.handle(IPC.taskModelChoices, (_e, agent: unknown) => agents.taskModelChoices(agentOf(agent)));
 }

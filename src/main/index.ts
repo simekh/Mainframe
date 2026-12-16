@@ -17,6 +17,7 @@ import {
   type OpenDialogOptions,
 } from 'electron';
 import { IPC } from '../shared/ipc';
+import { THEME_DEFAULT, WINDOW_BACKGROUND, type ThemeName } from '../shared/theme';
 import { AGENT_NAMES, TRELLO_PORTS, type AgentName, type ImageEntry, type ProgramCheck } from '../shared/types';
 import { clearPasteFolder } from './clipboard';
 import { loadConfig, type AppConfig } from './config';
@@ -38,7 +39,7 @@ import { buildSpawnEnv } from './pty/spawnEnv';
 import { localFiles, SessionHost } from './pty/sessionHost';
 import { AgentsInUse } from './setup/agentsInUse';
 import { runVersion } from './setup/programChecks';
-import type { AppSettings } from './setup/settings';
+import { readSettings, type AppSettings } from './setup/settings';
 import { SetupFlow } from './setup/setupFlow';
 import { FINISH_CHECK_MS, TaskService } from './tasks/taskService';
 import { TaskRecords } from './tasks/taskStore';
@@ -49,7 +50,7 @@ import { cardToList, cardToProgress, createCard, editCard, readCard } from './to
 import { readList } from './todo/trello/trelloSource';
 import { UPDATE_EXIT_CODE, UpdateService } from './updates/updateService';
 import { isDevToolsKey, isSettingsKey, zoomKey } from './windowKeys';
-import { APP_BACKGROUND, ICON_PNG, WINDOW_ICON, webPreferences } from './windowOptions';
+import { ICON_PNG, WINDOW_ICON, webPreferences } from './windowOptions';
 import { nextZoomLevel, readZoomLevel, writeZoomLevel, zoomFactorOf, type ZoomStep } from './zoom';
 
 const onMac = process.platform === 'darwin';
@@ -98,7 +99,7 @@ function windowZoom(dataDir: string) {
 }
 type WindowZoom = ReturnType<typeof windowZoom>;
 
-function createWindow(e2e: boolean, zoom: WindowZoom): BrowserWindow {
+function createWindow(e2e: boolean, zoom: WindowZoom, theme: ThemeName): BrowserWindow {
   const win = new BrowserWindow({
     title: 'Mainframe',
     width: 1400,
@@ -109,7 +110,7 @@ function createWindow(e2e: boolean, zoom: WindowZoom): BrowserWindow {
     show: !(e2e && onMac),
     // macOS only: in an e2e run the window may be larger than the runner's screen (MAINFRAME_E2E=1).
     enableLargerThanScreen: e2e,
-    backgroundColor: APP_BACKGROUND,
+    backgroundColor: WINDOW_BACKGROUND[theme],
     icon: WINDOW_ICON,
     // On the Mac the window buttons sit at the left of the page's top row, which is the window's title bar.
     // Windows and Linux keep the system's own title bar, with its buttons.
@@ -117,7 +118,7 @@ function createWindow(e2e: boolean, zoom: WindowZoom): BrowserWindow {
     webPreferences: webPreferences(zoom.factor()),
   });
   prepareWebContents(win, editMenuItems, zoom);
-  loadPage(win);
+  loadPage(win, undefined, theme);
   return win;
 }
 
@@ -161,11 +162,15 @@ function prepareWebContents(
   }
 }
 
-/** The renderer's page; `view` picks the diff window's instead of Mainframe's. */
-function loadPage(win: BrowserWindow, view?: 'diff'): void {
+/**
+ * The renderer's page; `view` picks the diff window's instead of Mainframe's. `theme` rides in the query, so the page
+ * has it before its first paint.
+ */
+function loadPage(win: BrowserWindow, view: 'diff' | undefined, theme: ThemeName): void {
+  const query: Record<string, string> = { ...(view && { view }), theme };
   const devUrl = process.env.ELECTRON_RENDERER_URL;
-  if (devUrl) void win.loadURL(view ? `${devUrl}?view=${view}` : devUrl);
-  else void win.loadFile(join(__dirname, '../renderer/index.html'), view && { query: { view } });
+  if (devUrl) void win.loadURL(`${devUrl}?${new URLSearchParams(query)}`);
+  else void win.loadFile(join(__dirname, '../renderer/index.html'), { query });
 }
 
 /** One path from a dialog on the window; undefined when the user cancels. Looked up at each call, so an e2e run can answer it. */
@@ -262,6 +267,7 @@ async function start(
   projectDirs: string[],
   win: BrowserWindow,
   zoom: WindowZoom,
+  theme: () => ThemeName,
 ): Promise<void> {
   // Pasted images get one file each; empty the folder at start so they don't pile up. One the agent took has a copy in
   // its conversation's folder.
@@ -490,9 +496,10 @@ async function start(
     parent: win,
     dataDir: config.dataDir,
     hidden: config.e2e && onMac,
+    theme,
     prepare: (w) => {
       prepareWebContents(w, copyMenuItems, zoom);
-      loadPage(w, 'diff');
+      loadPage(w, 'diff', theme());
     },
     warn: console.warn,
   });
@@ -555,7 +562,9 @@ async function launch(config: AppConfig): Promise<void> {
   Menu.setApplicationMenu(onMac ? buildMenu({ zoom: zoom.step }) : null);
   // Before the window: a page takes the schemes it can load from when it loads, so one handled later is unknown to it.
   registerImageProtocol((sessionId) => imageLookup(sessionId));
-  const win = createWindow(config.e2e, zoom);
+  // The theme the windows show: the saved one at first, then the last one sent. A diff window opened later takes it.
+  let theme = readSettings(config.dataDir, console.warn).theme ?? THEME_DEFAULT;
+  const win = createWindow(config.e2e, zoom, theme);
   // Mainframe was opened again on this data folder: that one has quit, and this one comes forward.
   app.on('second-instance', () => {
     if (win.isDestroyed()) return;
@@ -583,7 +592,15 @@ async function launch(config: AppConfig): Promise<void> {
       lookup,
       nodeBin: programs.nodeBin,
       env: programs.env,
-      onChange: (view) => sendTo(win, IPC.settingsChanged, view),
+      onChange: (view) => {
+        sendTo(win, IPC.settingsChanged, view);
+        if (view.theme === theme) return;
+        theme = view.theme;
+        for (const w of BrowserWindow.getAllWindows()) {
+          w.setBackgroundColor(WINDOW_BACKGROUND[theme]);
+          sendTo(w, IPC.themeChanged, theme);
+        }
+      },
     });
   const flow = new SetupFlow({
     dataDir: config.dataDir,
@@ -595,7 +612,7 @@ async function launch(config: AppConfig): Promise<void> {
     pickFolder: () => pickProjectFolder(win),
     onChange: (view) => sendTo(win, IPC.setupChanged, view),
     start: async (found, dirs) => {
-      if (!quitting) await start(config, programs, agentsFrom(found), dirs, win, zoom);
+      if (!quitting) await start(config, programs, agentsFrom(found), dirs, win, zoom, () => theme);
     },
     warn: console.warn,
   });

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
+import { THEMES, type ThemeName } from '../../shared/theme';
 import { AGENT_ORDER, type AgentName, type TerminalText } from '../../shared/types';
 import type { AgentSetting } from '../agents/agent';
 import { writeJsonAtomic } from '../tasks/taskStore';
@@ -23,6 +24,8 @@ export interface AppSettings {
   terminalText?: TerminalText;
   /** Whether a card that needs the user pings them; on while unset. */
   notify?: boolean;
+  /** The colour theme; Ink while unset. */
+  theme?: ThemeName;
 }
 
 const agentName = z.enum(AGENT_ORDER);
@@ -40,6 +43,7 @@ const settingsV2 = z.object({
   // One it can't use drops only itself: the rest of the file is kept, and so not overwritten by the next save.
   terminalText: z.object({ fontSize: z.number(), lineHeight: z.number() }).optional().catch(undefined),
   notify: z.boolean().optional().catch(undefined),
+  theme: z.enum(THEMES).optional().catch(undefined),
 });
 const settingsV1 = z.object({ version: z.literal(1), claudeBin: z.string().optional(), welcomeSeen: z.boolean().optional() });
 

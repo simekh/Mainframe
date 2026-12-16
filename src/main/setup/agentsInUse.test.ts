@@ -125,6 +125,14 @@ describe('AgentsInUse', () => {
     expect(a.notifyOn()).toBe(on);
   });
 
+  it('Settings shows Ink until a theme is saved, and a saved theme is kept and sent', () => {
+    const h = onDisk({}, both);
+    expect(h.a.view().theme).toBe('ink');
+    h.a.setTheme('classic');
+    expect(h.saved()?.theme).toBe('classic');
+    expect(h.sent.at(-1)?.theme).toBe('classic');
+  });
+
   it('turning notifications off saves it and tells the page', () => {
     const h = onDisk({}, both);
     h.a.setNotify(false);
@@ -225,6 +233,7 @@ describe('AgentsInUse', () => {
       runDefault: 'opencode',
       terminalText: TERMINAL_TEXT_DEFAULT,
       notify: true,
+      theme: 'ink',
     });
   });
 

@@ -1,3 +1,4 @@
+import type { ThemeName } from './theme';
 import type {
   AgentChoice,
   AgentName,
@@ -117,6 +118,8 @@ export const IPC = {
   setAgentOptions: 'settings:set-options',
   setTerminalText: 'settings:set-terminal-text',
   setNotify: 'settings:set-notify',
+  setTheme: 'settings:set-theme',
+  themeChanged: 'theme:changed',
   opencodeChoices: 'settings:opencode-choices',
   taskModelChoices: 'tasks:model-choices',
   showSettings: 'settings:show',
@@ -285,6 +288,10 @@ export interface MainframeApi {
   setTerminalText(patch: Partial<TerminalText>): Promise<void>;
   /** Turns the pings for a card that needs the user on or off. */
   setNotify(on: boolean): Promise<void>;
+  /** Saves the colour theme; every window follows it. */
+  setTheme(name: ThemeName): Promise<void>;
+  /** Each change of theme, sent to every window, the diff window's too. */
+  onTheme(cb: (name: ThemeName) => void): () => void;
   opencodeChoices(): Promise<OpencodeChoices>;
   /** The models and efforts New Task offers for `agent`; the whole app's, like Settings. */
   taskModelChoices(agent: AgentName): Promise<ModelChoices>;

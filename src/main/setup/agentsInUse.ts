@@ -1,3 +1,4 @@
+import { THEME_DEFAULT, type ThemeName } from '../../shared/theme';
 import { AGENT_NAMES, MIN_AGENT_VERSION, TERMINAL_TEXT_DEFAULT, TERMINAL_TEXT_LIMITS, type AgentName, type ModelChoices, type OpencodeChoices, type ProgramCheck, type SettingsView, type TerminalText } from '../../shared/types';
 import { ADAPTERS } from '../agents/adapters';
 import type { AgentInUse, AgentSetting } from '../agents/agent';
@@ -109,7 +110,7 @@ export class AgentsInUse {
       return { ...status[name], ...(managerAgent !== undefined && { managerAgent }), ...(syncModel !== undefined && { syncModel }) };
     };
     const inUse = this.defaultAgent();
-    return { agents: { claude: agentView('claude'), opencode: agentView('opencode'), codex: agentView('codex') }, defaultAgent: settings.defaultAgent ?? inUse, runDefault: inUse, terminalText: this.terminalText(), notify: this.notifyOn() };
+    return { agents: { claude: agentView('claude'), opencode: agentView('opencode'), codex: agentView('codex') }, defaultAgent: settings.defaultAgent ?? inUse, runDefault: inUse, terminalText: this.terminalText(), notify: this.notifyOn(), theme: this.theme() };
   }
 
   setTicked(name: AgentName, ticked: boolean): void {
@@ -161,6 +162,15 @@ export class AgentsInUse {
 
   setNotify(on: boolean): void {
     this.save({ ...this.deps.settings, notify: on });
+  }
+
+  /** The colour theme every window shows: Ink unless another is saved. */
+  theme(): ThemeName {
+    return this.deps.settings.theme ?? THEME_DEFAULT;
+  }
+
+  setTheme(name: ThemeName): void {
+    this.save({ ...this.deps.settings, theme: name });
   }
 
   /** OpenCode's primary agents and its models, for Settings. */

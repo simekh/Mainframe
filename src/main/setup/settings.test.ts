@@ -41,8 +41,11 @@ describe('settings.json', () => {
     expect(warnings).toEqual([]);
   });
 
-  it('terminal text it cannot use drops only itself, and the other settings are kept', () => {
-    writeFileSync(file(), JSON.stringify({ version: 2, defaultAgent: 'opencode', welcomeSeen: true, terminalText: { fontSize: '14', lineHeight: 1.2 } }));
+  it.each([
+    ['terminal text', { terminalText: { fontSize: '14', lineHeight: 1.2 } }],
+    ['a theme', { theme: 'sepia' }],
+  ])('%s it cannot use drops only itself, and the other settings are kept', (_case, unusable) => {
+    writeFileSync(file(), JSON.stringify({ version: 2, defaultAgent: 'opencode', welcomeSeen: true, ...unusable }));
     expect(readSettings(dataDir, warn)).toEqual({ defaultAgent: 'opencode', welcomeSeen: true });
   });
 
