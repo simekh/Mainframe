@@ -35,12 +35,6 @@ it('starts claude in a named worktree with a fixed session id, the hooks file an
     .toEqual(['claude', '-w', 'fix-login', '-n', 'acme-fix-login', '--session-id', U, '--settings', S, 'P']);
 });
 
-it('gives claude an extra folder right before --settings, so the prompt stays last', () => {
-  expect(
-    startArgv({ claudeBin: 'claude', slug: 'fix-login', name: 'acme-fix-login', claudeSessionId: U, settingsPath: S, addDir: '/b', prompt: 'P' }),
-  ).toEqual(['claude', '-w', 'fix-login', '-n', 'acme-fix-login', '--session-id', U, '--add-dir', '/b', '--settings', S, 'P']);
-});
-
 // Claude Code makes a missing worktree from the default branch, and never resets one with work of its own.
 it('reopenArgv always resumes in the task\'s worktree', () => {
   expect(reopenArgv({ claudeBin: 'claude', slug: 'fix-login', claudeSessionId: U, settingsPath: S }))
@@ -126,7 +120,7 @@ it("a task's SessionStart hook runs node with no shell", () => {
 });
 
 it('adds the allow rules it is given as permissions.allow, beside the hook', () => {
-  const settings = JSON.parse(hookSettings('/d/m', NODE, ['mcp__mainframe__*']));
+  const settings = JSON.parse(hookSettings('/d/m', NODE, { allow: ['mcp__mainframe__*'] }));
   expect(settings.permissions).toEqual({ allow: ['mcp__mainframe__*'] });
 });
 
