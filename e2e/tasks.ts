@@ -39,6 +39,10 @@ export const screen = (page: Page, taskId: string) =>
 export const termSize = (page: Page, taskId: string) =>
   page.evaluate((id) => window.__mainframeE2E.termSize(id), taskId);
 
+/** The task terminal's text options, its font as xterm's font family. */
+export const termText = (page: Page, taskId: string) =>
+  page.evaluate((id) => window.__mainframeE2E.termText(id), taskId);
+
 /** The size the task's session was first spawned at. */
 export const firstSpawn = (page: Page, taskId: string) =>
   page.evaluate((id) => window.__mainframeE2E.firstSpawn(id), taskId);

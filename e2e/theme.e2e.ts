@@ -1,10 +1,10 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect } from '@playwright/test';
 import { readSettings } from '../src/main/setup/settings';
 import { cleanUp, launchApp } from './launch';
-import { card, fitSize, repo, startTask, termSize } from './tasks';
+import { card, fitSize, repo, startTask, termSize, termText } from './tasks';
 
 test.afterEach(cleanUp);
 
@@ -51,7 +51,6 @@ test('a theme picked in Settings reaches every terminal, the one off screen too'
   await app.close();
 });
 
-const termText = (page: Page, taskId: string) => page.evaluate((id) => window.__mainframeE2E.termText(id), taskId);
 
 test('the terminal font changes from Settings without a restart, and is kept', async () => {
   const { app, page, dataDir } = await launchApp();

@@ -96,14 +96,10 @@ export class AgentsInUse {
     return { adapter: ADAPTERS[agent], bin: this.bin(agent)!, setting: this.deps.settings.agents?.[agent] ?? {} };
   }
 
-  /**
-   * The saved text settings, or the defaults when nothing is saved or a saved value is outside its limits. A text
-   * saved before fonts, or with a font this build doesn't know, shows in the default font.
-   */
+  /** The saved text settings, or the defaults when nothing is saved or a saved value is outside its limits. */
   private terminalText(): TerminalText {
     const saved = this.deps.settings.terminalText;
-    if (!saved || !textInLimits(saved)) return TERMINAL_TEXT_DEFAULT;
-    return { ...TERMINAL_TEXT_DEFAULT, ...saved, font: isTerminalFont(saved.font) ? saved.font : TERMINAL_TEXT_DEFAULT.font };
+    return saved && textInLimits(saved) ? saved : TERMINAL_TEXT_DEFAULT;
   }
 
   view(): SettingsView {

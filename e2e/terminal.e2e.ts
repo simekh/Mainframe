@@ -4,7 +4,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { readSettings } from '../src/main/setup/settings';
 import { isProcessRunning } from '../src/main/testing/isProcessRunning';
 import { cleanUp, launchApp, launchWithCodex } from './launch';
-import { card, cardIn, dropFile, firstSpawn, fitSize, ids, pngFile, repo, run, screen, sendLine, settled, startTask, styleOf, TASK_TERMINAL, termSize } from './tasks';
+import { card, cardIn, dropFile, firstSpawn, fitSize, ids, pngFile, repo, run, screen, sendLine, settled, startTask, styleOf, TASK_TERMINAL, termSize, termText } from './tasks';
 
 test.afterEach(cleanUp);
 
@@ -38,7 +38,6 @@ test('the terminal is measured in the bundled JetBrains Mono at medium weight, l
 });
 
 /** The task's terminal's font size, line height and font family, as xterm has them. */
-const termText = (page: Page, taskId: string) => page.evaluate((id) => window.__mainframeE2E.termText(id), taskId);
 const JETBRAINS = "'JetBrains Mono', monospace";
 
 /** Clicks the stepper's button `times` times, each once the value shows the step before. */

@@ -52,9 +52,9 @@ describe('settings.json', () => {
   it.each([
     ['no font, saved before there were fonts', {}],
     ['an unknown font', { font: 'comic-sans' }],
-  ])('terminal text with %s keeps its size and line height', (_case, font) => {
+  ])('terminal text with %s keeps its size and line height, in the default font', (_case, font) => {
     writeFileSync(file(), JSON.stringify({ version: 2, terminalText: { fontSize: 14, lineHeight: 1.2, ...font } }));
-    expect(readSettings(dataDir, warn).terminalText).toEqual({ fontSize: 14, lineHeight: 1.2 });
+    expect(readSettings(dataDir, warn).terminalText).toEqual({ fontSize: 14, lineHeight: 1.2, font: 'jetbrains-mono' });
   });
 
   it('holds each entry on its own', () => {

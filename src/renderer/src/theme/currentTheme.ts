@@ -1,4 +1,4 @@
-import { createRenderEffect, createRoot, createSignal, type Accessor } from 'solid-js';
+import { createRenderEffect, createRoot, createSignal } from 'solid-js';
 import { isThemeName, THEME_DEFAULT, type ThemeName } from '../../../shared/theme';
 
 /**
@@ -6,10 +6,10 @@ import { isThemeName, THEME_DEFAULT, type ThemeName } from '../../../shared/them
  * sends each change to every window; both views read it from here.
  */
 const fromQuery = new URLSearchParams(location.search).get('theme');
-const [current, setCurrent] = createSignal<ThemeName>(isThemeName(fromQuery) ? fromQuery : THEME_DEFAULT);
-window.mainframe.onTheme(setCurrent);
+const [theme, setTheme] = createSignal<ThemeName>(isThemeName(fromQuery) ? fromQuery : THEME_DEFAULT);
+window.mainframe.onTheme(setTheme);
 
-export const theme: Accessor<ThemeName> = current;
+export { theme };
 
 // A render effect runs at once, so html[data-theme] is set before main.tsx renders a view.
-createRoot(() => createRenderEffect(() => (document.documentElement.dataset.theme = current())));
+createRoot(() => createRenderEffect(() => (document.documentElement.dataset.theme = theme())));

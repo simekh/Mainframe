@@ -118,7 +118,7 @@ function createWindow(e2e: boolean, zoom: WindowZoom, theme: ThemeName): Browser
     webPreferences: webPreferences(zoom.factor()),
   });
   prepareWebContents(win, editMenuItems, zoom);
-  loadPage(win, undefined, theme);
+  loadPage(win, theme);
   return win;
 }
 
@@ -166,7 +166,7 @@ function prepareWebContents(
  * The renderer's page; `view` picks the diff window's instead of Mainframe's. `theme` rides in the query, so the page
  * has it before its first paint.
  */
-function loadPage(win: BrowserWindow, view: 'diff' | undefined, theme: ThemeName): void {
+function loadPage(win: BrowserWindow, theme: ThemeName, view?: 'diff'): void {
   const query: Record<string, string> = { ...(view && { view }), theme };
   const devUrl = process.env.ELECTRON_RENDERER_URL;
   if (devUrl) void win.loadURL(`${devUrl}?${new URLSearchParams(query)}`);
@@ -499,7 +499,7 @@ async function start(
     theme,
     prepare: (w) => {
       prepareWebContents(w, copyMenuItems, zoom);
-      loadPage(w, 'diff', theme());
+      loadPage(w, theme(), 'diff');
     },
     warn: console.warn,
   });

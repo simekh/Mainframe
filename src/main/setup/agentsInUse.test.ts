@@ -87,8 +87,6 @@ describe('AgentsInUse', () => {
 
   it.each([
     ['nothing saved', {}, TERMINAL_TEXT_DEFAULT],
-    ['a text saved before fonts', { terminalText: { fontSize: 14, lineHeight: 1.2 } }, { fontSize: 14, lineHeight: 1.2, font: 'jetbrains-mono' }],
-    ['an unknown font', { terminalText: { fontSize: 14, lineHeight: 1.2, font: 'comic-sans' as TerminalFont } }, { fontSize: 14, lineHeight: 1.2, font: 'jetbrains-mono' }],
   ])('Settings shows the terminal text with %s, the default filling what is missing', (_case, settings: AppSettings, shown) => {
     expect(onDisk(settings, both).a.view().terminalText).toEqual(shown);
   });
@@ -116,7 +114,7 @@ describe('AgentsInUse', () => {
   });
 
   it('a saved text outside the limits shows as the default, and either stepper repairs it', () => {
-    for (const terminalText of [{ fontSize: 99, lineHeight: 1 }, { fontSize: 13, lineHeight: 0.2 }]) {
+    for (const terminalText of [{ fontSize: 99, lineHeight: 1, font: 'jetbrains-mono' as const }, { fontSize: 13, lineHeight: 0.2, font: 'jetbrains-mono' as const }]) {
       const h = onDisk({ terminalText }, both);
       expect(h.a.view().terminalText).toEqual(TERMINAL_TEXT_DEFAULT);
       h.a.setTerminalText({ lineHeight: 1.2 });

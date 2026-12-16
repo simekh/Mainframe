@@ -42,8 +42,7 @@
 
 /* Ink: plain neutral greys, orange where Classic is cyan. Variables it doesn't set are Classic's.
    themeColours.test.ts checks every text colour for AA contrast on these surfaces. */
-[data-theme='ink'],
-html[data-theme='ink'] {
+[data-theme='ink'] {
   --bg: #050505;
   --bg-elevated: #18181a;
   --bg-input: #09090a;

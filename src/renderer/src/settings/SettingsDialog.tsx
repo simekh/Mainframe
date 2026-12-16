@@ -14,6 +14,7 @@ import { THEMES, type ThemeName } from '../../../shared/theme';
 import { errorMessage } from '../bridgeError';
 import { notifyProblem } from '../notify/notifyStore';
 import { checkLine } from '../setup/setupCopy';
+import { TERMINAL_FONT_FAMILY } from '../terminal/terminalOptions';
 import { checkNow, updateView, versionOf } from '../updates/updateStore';
 import { defaultChoice, works } from './defaultChoice';
 import { closeSettings, settingsOpen, settingsView } from './settingsStore';
@@ -258,11 +259,6 @@ function NotificationsSection(props: { on: boolean }) {
 }
 
 const THEME_LABELS: Record<ThemeName, string> = { ink: 'Ink', classic: 'Classic' };
-const FONT_LABELS: Record<TerminalFont, string> = {
-  'jetbrains-mono': 'JetBrains Mono',
-  'intel-one-mono': 'Intel One Mono',
-  'atkinson-hyperlegible-mono': 'Atkinson Hyperlegible Mono',
-};
 
 /** The colour theme, the terminals' font, text size and line height, applied everywhere as each is saved. */
 function TextAndColoursSection(props: { text: TerminalText; theme: ThemeName }) {
@@ -323,7 +319,7 @@ function TextAndColoursSection(props: { text: TerminalText; theme: ThemeName }) 
           <For each={TERMINAL_FONTS}>
             {(font) => (
               <option value={font} selected={props.text.font === font}>
-                {FONT_LABELS[font]}
+                {TERMINAL_FONT_FAMILY[font]}
               </option>
             )}
           </For>

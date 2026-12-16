@@ -17,7 +17,7 @@ function variablesOf(selector: string): Record<string, string> {
 /** Classic is `:root`; Ink overrides it and inherits the rest. */
 const VARIABLES: Record<ThemeName, Record<string, string>> = {
   classic: variablesOf(':root'),
-  ink: { ...variablesOf(':root'), ...variablesOf("html[data-theme='ink']") },
+  ink: { ...variablesOf(':root'), ...variablesOf("[data-theme='ink']") },
 };
 
 function luminance(hex: string): number {
