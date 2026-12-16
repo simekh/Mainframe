@@ -52,7 +52,8 @@ function opencodeTaskEnv({ model, effort, mcp, env = {}, warn = console.warn }: 
   const { mcp: ownMcp, permissions: ownRules } = config as { mcp?: { servers?: object }; permissions?: unknown };
   const server = mcp && {
     mcp: { ...ownMcp, servers: { ...ownMcp?.servers, mainframe: mainframeServer(mcp) } },
-    permissions: [...(Array.isArray(ownRules) ? ownRules : []), ...rules(TASK_CARD_TOOLS, 'allow')],
+    // Rules that aren't a list are the user's to keep: OpenCode allows the tools anyway unless they say otherwise.
+    permissions: Array.isArray(ownRules) || ownRules === undefined ? [...(ownRules ?? []), ...rules(TASK_CARD_TOOLS, 'allow')] : ownRules,
   };
   return { ...OPENCODE_ENV, OPENCODE_CONFIG_CONTENT: JSON.stringify({ ...config, ...(pick && { model: pick }), ...server }) };
 }
