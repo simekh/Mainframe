@@ -59,20 +59,14 @@ export function startArgv(o: ModelPick & {
   name: string;
   claudeSessionId: string;
   settingsPath: string;
-  /** A folder the session may read without asking. `--add-dir` takes several values, so it goes before `--settings`, not before the prompt. */
-  addDir?: string;
-  /** The task's own entry for Mainframe's server; `--mcp-config` takes several values too. */
+  /** The task's own entry for Mainframe's server. `--mcp-config` takes several values, so it goes before `--settings`, not before the prompt. */
   mcpConfigPath?: string;
   prompt: string;
 }): string[] {
-  return [o.claudeBin, '-w', o.slug, '-n', o.name, '--session-id', o.claudeSessionId, ...dirAndMcp(o), '--settings', o.settingsPath, ...pickFlags(o), o.prompt];
+  return [o.claudeBin, '-w', o.slug, '-n', o.name, '--session-id', o.claudeSessionId, ...mcpFlag(o), '--settings', o.settingsPath, ...pickFlags(o), o.prompt];
 }
 
-/** `--add-dir` and `--mcp-config`, as a task's launch has them: each takes several values, so `--settings` follows. */
-const dirAndMcp = (o: { addDir?: string; mcpConfigPath?: string }): string[] => [
-  ...(o.addDir === undefined ? [] : ['--add-dir', o.addDir]),
-  ...(o.mcpConfigPath === undefined ? [] : ['--mcp-config', o.mcpConfigPath]),
-];
+const mcpFlag = (o: { mcpConfigPath?: string }): string[] => (o.mcpConfigPath === undefined ? [] : ['--mcp-config', o.mcpConfigPath]);
 
 export function reopenArgv(o: ModelPick & {
   claudeBin: string;
@@ -80,7 +74,6 @@ export function reopenArgv(o: ModelPick & {
   claudeSessionId: string;
   settingsPath: string;
   /** As for `startArgv`. */
-  addDir?: string;
   mcpConfigPath?: string;
   /** Sent to the resumed conversation as its next prompt: Claude starts no turn of its own after a resume. */
   prompt?: string;
@@ -89,7 +82,7 @@ export function reopenArgv(o: ModelPick & {
   const prompt = o.prompt === undefined ? [] : [o.prompt];
   // Claude Code makes a missing worktree, and its branch, from the default branch, and resets one that is there only
   // when it has no work of its own, so the task never runs in the main checkout.
-  return [o.claudeBin, '--worktree', o.slug, '--resume', o.claudeSessionId, ...dirAndMcp(o), '--settings', o.settingsPath, ...pickFlags(o), ...prompt];
+  return [o.claudeBin, '--worktree', o.slug, '--resume', o.claudeSessionId, ...mcpFlag(o), '--settings', o.settingsPath, ...pickFlags(o), ...prompt];
 }
 
 /**
@@ -143,30 +136,35 @@ const SAVE_STDIN =
   "const fs=process.getBuiltinModule('node:fs'),t=process.argv[1],c=[];" +
   "process.stdin.on('data',(d)=>c.push(d)).on('end',()=>{fs.writeFileSync(t+'.tmp',Buffer.concat(c));fs.renameSync(t+'.tmp',t)})";
 
+/** What a session's settings file holds beyond its hooks: allow rules, a task's readable folder, and whether it is the manager's. */
+type SettingsExtras = { manager?: boolean; allow?: string[]; addDir?: string };
+
 /**
  * The settings file of a session whose folder is `dir`: its SessionStart hook, a task's two for TURN_FILE (none for the
- * manager), and `allow` as permission rules. A hook runs `nodeBin` with its arguments, no shell, so nothing is quoted and a
- * path may hold any character.
+ * manager), and `allow` as permission rules. `addDir` is a folder the session may read without asking: here, not as
+ * `--add-dir`, which makes Claude Code ask whether to trust the folder at every start and resume. A hook runs `nodeBin`
+ * with its arguments, no shell, so nothing is quoted and a path may hold any character.
  */
-export function hookSettings(dir: string, nodeBin: string, o: { manager?: boolean; allow?: string[] } = {}): string {
+export function hookSettings(dir: string, nodeBin: string, { manager, allow, addDir }: SettingsExtras = {}): string {
   const saveTo = (file: string) => {
     const hook = { type: 'command', command: nodeBin, args: ['-e', SAVE_STDIN, join(dir, file)], timeout: 10 };
     return [{ hooks: [hook] }];
   };
+  const permissions = { ...(allow && { allow }), ...(addDir !== undefined && { additionalDirectories: [addDir] }) };
   return JSON.stringify({
     hooks: {
       SessionStart: saveTo(SESSION_START_FILE),
-      ...(!o.manager && { UserPromptSubmit: saveTo(TURN_FILE), Stop: saveTo(TURN_FILE) }),
+      ...(!manager && { UserPromptSubmit: saveTo(TURN_FILE), Stop: saveTo(TURN_FILE) }),
     },
-    ...(o.allow && { permissions: { allow: o.allow } }),
+    ...(Object.keys(permissions).length > 0 && { permissions }),
   });
 }
 
 /** Writes `hookSettings` into the session's folder, making the folder if it has gone; returns the file's path. */
-export function writeHookSettings(dir: string, nodeBin: string, o: { manager?: boolean; allow?: string[] } = {}): string {
+export function writeHookSettings(dir: string, nodeBin: string, extras?: SettingsExtras): string {
   mkdirSync(dir, { recursive: true });
   const settingsPath = join(dir, 'settings.json');
-  writeFileSync(settingsPath, hookSettings(dir, nodeBin, o));
+  writeFileSync(settingsPath, hookSettings(dir, nodeBin, extras));
   return settingsPath;
 }
 
@@ -246,8 +244,8 @@ function writeMcpConfig(dir: string, mcp: TaskMcp): string {
 }
 
 /** A task's settings.json and, for one given Mainframe's server, its mcp.json, whose card tools it may call without asking. */
-function taskFiles(o: { taskDir: string; nodeBin: string | null; mcp?: TaskMcp }): { settingsPath: string; mcpConfigPath?: string } {
-  const settingsPath = writeHookSettings(o.taskDir, needNode(o.nodeBin), { allow: o.mcp && mainframeTools(TASK_CARD_TOOLS) });
+function taskFiles(o: { taskDir: string; nodeBin: string | null; addDir?: string; mcp?: TaskMcp }): { settingsPath: string; mcpConfigPath?: string } {
+  const settingsPath = writeHookSettings(o.taskDir, needNode(o.nodeBin), { allow: o.mcp && mainframeTools(TASK_CARD_TOOLS), addDir: o.addDir });
   return o.mcp ? { settingsPath, mcpConfigPath: writeMcpConfig(o.taskDir, o.mcp) } : { settingsPath };
 }
 
@@ -322,7 +320,6 @@ export const claudeAgent: AgentAdapter = {
       name: o.name,
       claudeSessionId: o.sessionId,
       ...taskFiles(o),
-      ...(o.addDir && { addDir: o.addDir }),
       model: o.model,
       effort: o.effort,
       prompt: o.prompt,
@@ -335,7 +332,6 @@ export const claudeAgent: AgentAdapter = {
       slug: o.slug,
       claudeSessionId: o.sessionId,
       ...taskFiles(o),
-      ...(o.addDir && { addDir: o.addDir }),
       model: o.model,
       effort: o.effort,
       prompt: o.prompt,

@@ -3,6 +3,7 @@
 ## Unreleased
 
 New: Task sessions and the manager read and update a Trello project's cards through Mainframe, with or without a Trello connector of their own; the manager asks you before it changes a card.
+Fixed: A task with attached files starts and restarts at once, instead of waiting at Claude Code's question about trusting the files' folder.
 New: Edit your Trello cards in the Todo panel: add, change, comment, move, rank by drag and archive them.
 New: Pick an in-progress list for a Trello project, and Mainframe moves a card there when its task starts, and back on Put back or Discard.
 Fixed: A merged task goes to Done only when its last message asks you nothing; one that asks stays in Needs you, and so does an OpenCode or Codex task, whose messages Mainframe can't read.

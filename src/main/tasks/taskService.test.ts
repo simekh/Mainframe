@@ -209,6 +209,11 @@ it('start trims the title and passes noQuestions on to the opening prompt', asyn
 /** Over 32,000 characters once quoted, as typed: with leading spaces and a trailing newline. */
 const LONG = `  ${'Users get logged out. '.repeat(1000)}\n`;
 
+/** The folders a task's settings file lets its session read beyond its worktree; none when it has no `permissions`. */
+function readableDirs(taskDir: string): string[] | undefined {
+  return JSON.parse(readFileSync(join(taskDir, 'settings.json'), 'utf8')).permissions?.additionalDirectories;
+}
+
 /** The launch of "Fix login" with `description`, as `start` builds it for a session whose folder is `taskDir`. */
 function expectedStart(claudeSessionId: string, taskDir: string, description: string, brief?: { dir: string; file: string }): string[] {
   return startArgv({
@@ -217,7 +222,6 @@ function expectedStart(claudeSessionId: string, taskDir: string, description: st
     name: 'acme-fix-login',
     claudeSessionId,
     settingsPath: join(taskDir, 'settings.json'),
-    ...(brief && { addDir: brief.dir }),
     prompt: openingPrompt({
       agent: 'claude',
       ...CLAUDE_FOLDERS,
@@ -237,6 +241,7 @@ it('on Windows, a description too long for the command line goes to a file the s
   const brief = { dir: join(taskDir(view.id), 'brief'), file: join(taskDir(view.id), 'brief', 'description.md') };
   const { argv } = service.launchSpec(view.session!.id);
   expect(argv).toEqual(expectedStart(readState()[0].claudeSessionId, taskDir(view.id), LONG, brief));
+  expect(readableDirs(taskDir(view.id))).toEqual([brief.dir]);
   expect(readFileSync(brief.file, 'utf8')).toBe(LONG);
   expect(view.description).toBe(LONG);
 });
@@ -300,13 +305,14 @@ describe('attached files', () => {
         name: 'acme-fix-login',
         claudeSessionId: readState()[0].claudeSessionId,
         settingsPath: join(taskDir(view.id), 'settings.json'),
-        addDir: brief,
         prompt: openingPrompt({
           agent: 'claude', ...CLAUDE_FOLDERS, title: 'Fix login', description: NEW_TASK.description, branch: 'worktree-fix-login',
           noQuestions: false, attachments: { dir, names },
         }),
       }),
     );
+    // In the settings file, not as `--add-dir`: Claude Code asks whether to trust an `--add-dir` folder, at every start.
+    expect(readableDirs(taskDir(view.id))).toEqual([brief]);
   });
 
   it('a reopen that resumes the chat still gives Claude Code their folder', async () => {
@@ -318,7 +324,8 @@ describe('attached files', () => {
     const reopened = await service.reopen(view.id);
     const argv = service.launchSpec(reopened.session!.id).argv;
     expect(argv).toContain('--resume');
-    expect(argv.slice(argv.indexOf('--add-dir'), argv.indexOf('--add-dir') + 2)).toEqual(['--add-dir', join(taskDir(view.id), 'brief')]);
+    expect(argv).not.toContain('--add-dir');
+    expect(readableDirs(taskDir(view.id))).toEqual([join(taskDir(view.id), 'brief')]);
   });
 
   it.each([

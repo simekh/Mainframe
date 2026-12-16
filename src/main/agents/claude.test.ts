@@ -35,12 +35,6 @@ it('starts claude in a named worktree with a fixed session id, the hooks file an
     .toEqual(['claude', '-w', 'fix-login', '-n', 'acme-fix-login', '--session-id', U, '--settings', S, 'P']);
 });
 
-it('gives claude an extra folder right before --settings, so the prompt stays last', () => {
-  expect(
-    startArgv({ claudeBin: 'claude', slug: 'fix-login', name: 'acme-fix-login', claudeSessionId: U, settingsPath: S, addDir: '/b', prompt: 'P' }),
-  ).toEqual(['claude', '-w', 'fix-login', '-n', 'acme-fix-login', '--session-id', U, '--add-dir', '/b', '--settings', S, 'P']);
-});
-
 // Claude Code makes a missing worktree from the default branch, and never resets one with work of its own.
 it('reopenArgv always resumes in the task\'s worktree', () => {
   expect(reopenArgv({ claudeBin: 'claude', slug: 'fix-login', claudeSessionId: U, settingsPath: S }))
@@ -138,7 +132,7 @@ it.each(['taskStart', 'taskReopen'] as const)(
     const mcp = { url: 'http://127.0.0.1:5000/mcp', token: 'task-token' };
     const { argv } = claudeAgent[launch]({ bin: 'claude', nodeBin: NODE, taskDir: dir, slug: 's', name: 'p-s', sessionId: U, prompt: 'P', addDir: '/b', mcp });
     const file = join(dir, 'mcp.json');
-    expect(argv.slice(argv.indexOf('--add-dir'), argv.indexOf('--settings'))).toEqual(['--add-dir', '/b', '--mcp-config', file]);
+    expect(argv.slice(argv.indexOf('--mcp-config'), argv.indexOf('--settings'))).toEqual(['--mcp-config', file]);
     expect(readFileSync(file, 'utf8')).toBe(mcpConfigJson(mcp.url, mcp.token));
     if (process.platform !== 'win32') expect(statSync(file).mode & 0o777).toBe(0o600);
     const settings = JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8'));
