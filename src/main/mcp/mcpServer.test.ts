@@ -65,6 +65,23 @@ it('lists the tools that register added, for a request with the token', async ()
   expect(response.body).toContain('Answers pong');
 });
 
+it("a task's token gets the tools register added for that task, the manager's token the manager's", async () => {
+  const server = await start((s, scope) => {
+    const who = scope.kind === 'task' ? scope.taskId : 'manager';
+    s.registerTool(`who_${who}`, { description: who }, async () => ({ content: [{ type: 'text', text: who }] }));
+  });
+  const { url, token, tokenFor } = server;
+  const t1 = tokenFor('t1');
+  expect(tokenFor('t1')).toBe(t1);
+  expect(t1).toMatch(/^[0-9a-f]{64}$/);
+  expect(new Set([token, t1, tokenFor('t2')]).size).toBe(3);
+
+  expect((await post(url, bearer(t1))).body).toContain('"name":"who_t1"');
+  expect((await post(url, bearer(t1))).body).not.toContain('who_manager');
+  expect((await post(url, bearer(token))).body).toContain('"name":"who_manager"');
+  expect((await post(url, bearer('1'.repeat(64)))).status).toBe(401);
+});
+
 it('refuses a request whose Host or Origin is not the machine itself, even with the token', async () => {
   const { url, token } = await start();
   expect((await post(url, { ...bearer(token), host: 'evil.example' })).status).toBe(403);
