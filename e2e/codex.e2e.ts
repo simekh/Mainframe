@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import { join } from 'node:path';
 import { test, expect } from '@playwright/test';
@@ -65,12 +65,13 @@ test('a Reopen that fails says why where it was clicked, until the next try', as
   await sendLine(page, id, `${report('working')}; ${report('idle')}`);
   await expect(cardIn(page, 'needs-you', id)).toHaveCount(1);
   await closeTask(page, id);
-  // Its folder gone, and its branch checked out in the main checkout: git won't add the folder back.
-  rmSync(join(main, '.mainframe', 'worktrees', 'fix-login'), { recursive: true, force: true });
-  git('-C', main, 'worktree', 'prune');
+  // Paused, its session has let go of the folder. Then the folder goes, and its branch is checked out in the main
+  // checkout: git won't add the folder back.
+  const paused = cardIn(page, 'paused', id);
+  await expect(paused).toHaveCount(1);
+  git('-C', main, 'worktree', 'remove', '--force', join(main, '.mainframe', 'worktrees', 'fix-login'));
   git('-C', main, 'checkout', '-q', 'worktree-fix-login');
 
-  const paused = cardIn(page, 'paused', id);
   await paused.getByTestId('reopen').click();
   // git's own words, without the command line.
   await expect(paused.getByTestId('reopen-error')).toHaveText(/^Couldn't reopen: fatal: 'worktree-fix-login' is already/);
