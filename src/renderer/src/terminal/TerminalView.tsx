@@ -25,7 +25,7 @@ import { KITTY_COPY_KEY, watchProgramCopy } from './programCopy';
 import { redrawAllTerminals, registerTerminal, unregisterTerminal } from './registry';
 import { hasSuggestion } from './suggestion';
 import { createTerminalHttpLinkHandler } from './terminalLinks';
-import { BOLD_AND_LINK_COLORS, platformTerminalOptions, TERMINAL_OPTIONS } from './terminalOptions';
+import { platformTerminalOptions, TERMINAL_OPTIONS, TERMINAL_THEMES } from './terminalOptions';
 import { terminalTextChanged } from './terminalText';
 import { createTermStyler } from './termStyle';
 import { recordSharedWebglContextLoss, WEBGL_REATTACH_DELAY_MS } from './webglLoss';
@@ -80,6 +80,7 @@ export default function TerminalView(props: {
     });
     const term = new Terminal({
       ...TERMINAL_OPTIONS,
+      theme: TERMINAL_THEMES.classic.theme,
       ...(settingsView()?.terminalText ?? TERMINAL_TEXT_DEFAULT),
       ...platformTerminalOptions(api.platform, props.config.windowsBuild),
       linkHandler: { activate: openLink, allowNonHttpProtocols: false },
@@ -237,7 +238,7 @@ export default function TerminalView(props: {
     let cancelFlush: (() => void) | undefined;
     // One styler per terminal: it follows the output across writes. The flow still counts the
     // PTY's own bytes, the payload it hands over here.
-    const style = createTermStyler(BOLD_AND_LINK_COLORS);
+    const style = createTermStyler(TERMINAL_THEMES.classic);
     const flow = new OutputFlow({
       write: (data, done) => term.write(style(data), done),
       pause: () => api.pause(id),

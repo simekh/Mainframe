@@ -7,7 +7,7 @@
   --island: #10161c;
   --island-border: #29343d;
   --task-container-bg: #0e141a;
-  --terminal: #13191f; /* matches TERMINAL_BACKGROUND in terminalOptions.ts */
+  --terminal: #13191f; /* the xterm background in TERMINAL_THEMES (terminalOptions.ts) */
   --border: #394752;
   --border-subtle: #2b3741;
   --border-focus: #67d9ed;
@@ -36,6 +36,32 @@
   /* The row along the window's top: every panel and strip starts under it. */
   --row-height: 46px;
   color-scheme: dark;
+}
+
+/* Ink: plain neutral greys, orange where Classic is cyan. Variables it doesn't set are Classic's.
+   themeColours.test.ts checks every text colour for AA contrast on these surfaces. */
+html[data-theme='ink'] {
+  --bg: #050505;
+  --bg-elevated: #18181a;
+  --bg-input: #09090a;
+  --island: #0e0e0f;
+  --island-border: #26262a;
+  --task-container-bg: #0a0a0b;
+  --terminal: #0b0b0c; /* the xterm background in TERMINAL_THEMES (terminalOptions.ts) */
+  --border: #2f2f34;
+  --border-subtle: #222226;
+  --border-focus: #f5a03a;
+  --hover: #202023;
+  --fg: #e8e8e8;
+  --fg-muted: #b5b5b8;
+  --fg-subtle: #929297;
+  --accent: #f5a03a;
+  --accent-hover: #f8b765;
+  --accent-text: #0b0b0c;
+  --success: #8fd3a8;
+  --warning: #f5c46b;
+  --error: #f2837d;
+  --project: #8ab4f8;
 }
 
 * {
@@ -104,6 +130,11 @@ button {
     linear-gradient(120deg, color-mix(in srgb, var(--accent) 12%, transparent), transparent 40%),
     radial-gradient(80% 50% at 50% 100%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 70%);
   opacity: 0.7;
+}
+
+/* Ink is plain: no wash. */
+html[data-theme='ink'] .app::before {
+  opacity: 0;
 }
 
 /* --- The top row: the window's title bar ----------------------------------------------------- */
@@ -3670,7 +3701,7 @@ kbd {
 }
 
 .image-viewer::backdrop {
-  background: rgba(5, 8, 11, 0.85);
+  background: color-mix(in srgb, var(--bg) 85%, transparent);
 }
 
 .iv {
@@ -3852,7 +3883,7 @@ kbd {
 }
 
 .nt-dialog::backdrop {
-  background: rgba(3, 6, 9, 0.6);
+  background: color-mix(in srgb, var(--bg) 60%, transparent);
 }
 
 .nt {
