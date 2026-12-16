@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+New: Choose a colour theme in Settings: Ink, the new default, or Classic, the previous look.
+New: Choose the terminals' font in Settings: JetBrains Mono, Intel One Mono or Atkinson Hyperlegible Mono.
+Fixed: Text is easier to read: the terminals use a medium-weight font with more space between lines by default, and the interface text is slightly larger.
 New: Edit your Trello cards in the Todo panel: add, change, comment, move, rank by drag and archive them.
 New: Pick an in-progress list for a Trello project, and Mainframe moves a card there when its task starts, and back on Put back or Discard.
 Fixed: A merged task goes to Done only when its last message asks you nothing; one that asks stays in Needs you, and so does an OpenCode or Codex task, whose messages Mainframe can't read.
