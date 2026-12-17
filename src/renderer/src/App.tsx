@@ -26,7 +26,12 @@ import '@fontsource/inter/400.css';
 import '@fontsource/inter/500.css';
 import '@fontsource/inter/600.css';
 import '@fontsource/sora/600.css';
+import '@fontsource/atkinson-hyperlegible-mono/500.css';
+import '@fontsource/atkinson-hyperlegible-mono/700.css';
+import '@fontsource/intel-one-mono/500.css';
+import '@fontsource/intel-one-mono/700.css';
 import '@fontsource/jetbrains-mono/400.css';
+import '@fontsource/jetbrains-mono/500.css';
 import '@fontsource/jetbrains-mono/700.css';
 import './app.css';
 
@@ -56,8 +61,9 @@ function installE2eHooks(): void {
     termSize: (taskId) => sizeOf(terminalOfTask(taskId)),
     termText: (taskId) => {
       const options = terminalOfTask(taskId)?.options;
-      return options ? { fontSize: options.fontSize, lineHeight: options.lineHeight } : null;
+      return options ? { fontSize: options.fontSize, lineHeight: options.lineHeight, font: options.fontFamily } : null;
     },
+    termTheme: (taskId) => terminalOfTask(taskId)?.options.theme?.background ?? null,
     managerScreen: () => textOf(managerTerminal()),
     managerTermSize: () => sizeOf(managerTerminal()),
     select: (taskId, column, row, length) => terminalOfTask(taskId)?.select(column, row, length),

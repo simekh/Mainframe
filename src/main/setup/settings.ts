@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { AGENT_ORDER, type AgentName, type TerminalText } from '../../shared/types';
+import { THEMES, type ThemeName } from '../../shared/theme';
+import { AGENT_ORDER, TERMINAL_FONTS, TERMINAL_TEXT_DEFAULT, type AgentName, type TerminalText } from '../../shared/types';
 import type { AgentSetting } from '../agents/agent';
 import { writeJsonAtomic } from '../tasks/taskStore';
 
@@ -19,10 +20,12 @@ export interface AppSettings {
   defaultAgent?: AgentName;
   /** The welcome has been shown and a first project chosen. Kept apart from the agents, so it holds when MAINFRAME_CLAUDE_BIN is set. */
   welcomeSeen?: boolean;
-  /** The terminal panes' text size and line height; the defaults while unset. */
+  /** The terminal panes' text size, line height and font; the defaults while unset. */
   terminalText?: TerminalText;
   /** Whether a card that needs the user pings them; on while unset. */
   notify?: boolean;
+  /** The colour theme; Ember while unset. */
+  theme?: ThemeName;
 }
 
 const agentName = z.enum(AGENT_ORDER);
@@ -38,8 +41,12 @@ const settingsV2 = z.object({
   defaultAgent: agentName.optional(),
   welcomeSeen: z.boolean().optional(),
   // One it can't use drops only itself: the rest of the file is kept, and so not overwritten by the next save.
-  terminalText: z.object({ fontSize: z.number(), lineHeight: z.number() }).optional().catch(undefined),
+  terminalText: z
+    .object({ fontSize: z.number(), lineHeight: z.number(), font: z.enum(TERMINAL_FONTS).catch(TERMINAL_TEXT_DEFAULT.font) })
+    .optional()
+    .catch(undefined),
   notify: z.boolean().optional().catch(undefined),
+  theme: z.enum(THEMES).optional().catch(undefined),
 });
 const settingsV1 = z.object({ version: z.literal(1), claudeBin: z.string().optional(), welcomeSeen: z.boolean().optional() });
 

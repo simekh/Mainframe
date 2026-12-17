@@ -2,6 +2,7 @@ import { copyFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, rena
 import os from 'node:os';
 import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import { test, expect } from '@playwright/test';
 import { cleanUp, fakeClaude, launchApp, removeAfterTest } from './launch';
 import {
@@ -251,8 +252,8 @@ test('tasks reopened at startup start at the size their terminal shows', async (
   // Its first time on screen puts it in WebGL, which can fit fewer columns: it fits again, so it
   // fills the well, and its session takes that size.
   await card(page, id).click();
+  await expect.poll(async () => isDeepStrictEqual(await termSize(page, id), await fitSize(page, id))).toBe(true);
   const size = (await termSize(page, id))!;
-  expect(await fitSize(page, id)).toEqual(size);
   await sendAfterResize((line) => run(page, line), 'stty size');
   await expect.poll(() => screen(page, id)).toMatch(new RegExp(`^${size.rows} ${size.cols}$`, 'm'));
   expect(await termSize(page, id)).toEqual(size);

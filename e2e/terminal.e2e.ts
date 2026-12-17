@@ -4,7 +4,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { readSettings } from '../src/main/setup/settings';
 import { isProcessRunning } from '../src/main/testing/isProcessRunning';
 import { cleanUp, launchApp, launchWithCodex } from './launch';
-import { card, cardIn, dropFile, firstSpawn, fitSize, ids, pngFile, repo, run, screen, sendLine, settled, startTask, styleOf, TASK_TERMINAL, termSize } from './tasks';
+import { card, cardIn, dropFile, firstSpawn, fitSize, ids, pngFile, repo, run, screen, sendLine, settled, startTask, styleOf, TASK_TERMINAL, termSize, termText } from './tasks';
 
 test.afterEach(cleanUp);
 
@@ -15,19 +15,21 @@ async function shellPid(page: Page, taskId: string, tag: string): Promise<number
   return Number((await screen(page, taskId)).match(new RegExp(`${tag}-pid-(\\d+)`))![1]);
 }
 
-test('the terminal is measured in the bundled JetBrains Mono, loaded before it opens', async () => {
+test('the terminal is measured in the bundled JetBrains Mono at medium weight, loaded before it opens', async () => {
   const { app, page } = await launchApp();
   const a = await startTask(page);
   const rows = (await screen(page, a)).split('\n').length; // a fresh shell's buffer is exactly one screen
   const { loaded, cellHeight, fontCellHeight } = await page.evaluate((r) => {
-    const loaded = [...document.fonts].some((f) => f.family.replace(/["']/g, '') === 'JetBrains Mono' && f.status === 'loaded');
+    const loaded = [...document.fonts].some(
+      (f) => f.family.replace(/["']/g, '') === 'JetBrains Mono' && f.weight === '500' && f.status === 'loaded',
+    );
     const screenEl = document.querySelector<HTMLElement>('.well > .terminal:not(.terminal--hidden) .xterm-screen')!;
-    // xterm's own measurement: font box height, rounded to device pixels.
+    // xterm's own measurement: the font box's height in whole device pixels, times the line height of 1.5.
     const ctx = new OffscreenCanvas(10, 10).getContext('2d')!;
-    ctx.font = "13px 'JetBrains Mono', monospace";
+    ctx.font = "500 13px 'JetBrains Mono', monospace";
     const m = ctx.measureText('W');
     const dpr = window.devicePixelRatio;
-    const fontCellHeight = Math.floor((m.fontBoundingBoxAscent + m.fontBoundingBoxDescent) * dpr) / dpr;
+    const fontCellHeight = Math.floor(Math.ceil((m.fontBoundingBoxAscent + m.fontBoundingBoxDescent) * dpr) * 1.5) / dpr;
     return { loaded, cellHeight: screenEl.getBoundingClientRect().height / r, fontCellHeight };
   }, rows);
   expect(loaded).toBe(true);
@@ -35,8 +37,8 @@ test('the terminal is measured in the bundled JetBrains Mono, loaded before it o
   await app.close();
 });
 
-/** The task's terminal's font size and line height, as xterm has them. */
-const termText = (page: Page, taskId: string) => page.evaluate((id) => window.__mainframeE2E.termText(id), taskId);
+/** The task's terminal's font size, line height and font family, as xterm has them. */
+const JETBRAINS = "'JetBrains Mono', monospace";
 
 /** Clicks the stepper's button `times` times, each once the value shows the step before. */
 async function step(page: Page, testId: string, label: 'Smaller' | 'Larger', values: string[]) {
@@ -53,11 +55,11 @@ test('terminal text size and line height change from Settings without a restart'
   const b = await startTask(page, 'B');
   const a = await startTask(page);
   const before = (await termSize(page, a))!;
-  expect(await termText(page, a)).toEqual({ fontSize: 13, lineHeight: 1 });
+  expect(await termText(page, a)).toEqual({ fontSize: 13, lineHeight: 1.5, font: JETBRAINS });
 
   await page.getByTestId('settings-open').click();
   await expect(page.getByTestId('settings-font-size')).toContainText('13 px');
-  await expect(page.getByTestId('settings-line-height')).toContainText('1.0');
+  await expect(page.getByTestId('settings-line-height')).toContainText('1.5');
   await step(page, 'settings-font-size', 'Larger', ['14 px', '15 px', '16 px']);
   // Two quick clicks go two steps, also before the first is saved.
   const sizeStepper = page.getByTestId('settings-font-size');
@@ -65,8 +67,10 @@ test('terminal text size and line height change from Settings without a restart'
   await expect(sizeStepper).toContainText('18 px');
   await sizeStepper.getByRole('button', { name: 'Smaller' }).dblclick();
   await expect(sizeStepper).toContainText('16 px');
-  await step(page, 'settings-line-height', 'Larger', ['1.1', '1.2', '1.3']);
-  await expect.poll(() => termText(page, a)).toEqual({ fontSize: 16, lineHeight: 1.3 });
+  // 1.6 is the largest.
+  await step(page, 'settings-line-height', 'Larger', ['1.6']);
+  await step(page, 'settings-line-height', 'Smaller', ['1.5', '1.4']);
+  await expect.poll(() => termText(page, a)).toEqual({ fontSize: 16, lineHeight: 1.4, font: JETBRAINS });
   await expect.poll(async () => (await termSize(page, a))!.rows).toBeLessThan(before.rows);
 
   // The session itself was resized: its shell reports the terminal's new size.
@@ -81,7 +85,7 @@ test('terminal text size and line height change from Settings without a restart'
   await app.close();
 
   const again = await launchApp({ MAINFRAME_DATA_DIR: dataDir }, undefined, { settings: readSettings(dataDir, () => {}) });
-  await expect.poll(() => termText(again.page, a)).toEqual({ fontSize: 16, lineHeight: 1.3 });
+  await expect.poll(() => termText(again.page, a)).toEqual({ fontSize: 16, lineHeight: 1.4, font: JETBRAINS });
   // Opened at it, not changed once open: its session started with the fewer rows the larger text gives.
   expect((await firstSpawn(again.page, a))!.rows).toBeLessThan(before.rows);
   await again.app.close();
@@ -98,24 +102,29 @@ test('an emoji takes two columns, as Claude Code counts it, so its tables line u
   await app.close();
 });
 
-test("bold text and links take the owner's colours", async () => {
-  const { app, page } = await launchApp();
-  const a = await startTask(page);
-  // The words are built by the shell and the https kept in a variable, so the echoed command line
-  // holds none of them.
-  await run(
-    page,
-    "u=https; printf '\\033[1m%s\\033[22m %s \\033]8;;%s\\033\\\\%s\\033]8;;\\033\\\\ %s\\n' " +
-      'bold-$((40+2)) plain-$((40+2)) "${u}://example.com/" link-$((40+2)) after-$((40+2))',
-  );
-  await expect.poll(() => screen(page, a)).toContain('after-42');
-  expect(await styleOf(page, a, 'bold-42')).toEqual([{ fg: '#addb67', bold: true, underline: false }]);
-  expect(await styleOf(page, a, 'plain-42')).toEqual([{ fg: 'default', bold: false, underline: false }]);
-  // The underline is xterm's own, under every OSC 8 link.
-  expect(await styleOf(page, a, 'link-42')).toEqual([{ fg: '#82aaff', bold: false, underline: true }]);
-  expect(await styleOf(page, a, 'after-42')).toEqual([{ fg: 'default', bold: false, underline: false }]);
-  await app.close();
-});
+for (const [theme, saved, bold, link] of [
+  ['Ember, the default', {}, '#f5a03a', '#7cb4ff'],
+  ['Midnight', { theme: 'midnight' as const }, '#addb67', '#82aaff'],
+] as const) {
+  test(`bold text and links take the theme's colours: ${theme}`, async () => {
+    const { app, page } = await launchApp({}, undefined, { settings: { welcomeSeen: true, ...saved } });
+    const a = await startTask(page);
+    // The words are built by the shell and the https kept in a variable, so the echoed command line
+    // holds none of them.
+    await run(
+      page,
+      "u=https; printf '\\033[1m%s\\033[22m %s \\033]8;;%s\\033\\\\%s\\033]8;;\\033\\\\ %s\\n' " +
+        'bold-$((40+2)) plain-$((40+2)) "${u}://example.com/" link-$((40+2)) after-$((40+2))',
+    );
+    await expect.poll(() => screen(page, a)).toContain('after-42');
+    expect(await styleOf(page, a, 'bold-42')).toEqual([{ fg: bold, bold: true, underline: false }]);
+    expect(await styleOf(page, a, 'plain-42')).toEqual([{ fg: 'default', bold: false, underline: false }]);
+    // The underline is xterm's own, under every OSC 8 link.
+    expect(await styleOf(page, a, 'link-42')).toEqual([{ fg: link, bold: false, underline: true }]);
+    expect(await styleOf(page, a, 'after-42')).toEqual([{ fg: 'default', bold: false, underline: false }]);
+    await app.close();
+  });
+}
 
 test('switching tasks keeps each one intact and shows only the selected one', async () => {
   const { app, page } = await launchApp();

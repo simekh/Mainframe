@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { test, expect, type Locator } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { cleanUp, launchApp } from './launch';
 import {
   card, cardIn, fitSize, git, launches, repo, run, screen, sendAfterResize, sendLine, settled, startTask, termSize,
@@ -213,17 +213,26 @@ test('the terminal runs to the bottom of the panel', async () => {
 
 const borderColor = (well: Locator) => well.evaluate((el) => getComputedStyle(el).borderTopColor);
 
+/** The theme's colour in a CSS variable, a `#rrggbb` there, as a computed style gives it: `rgb(r, g, b)`. */
+async function themeColour(page: Page, variable: string): Promise<string> {
+  const hex = await page.evaluate((name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim(), variable);
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
 test("the terminal's well shows the focus ring while the terminal has the focus", async () => {
   const { app, page } = await launchApp();
   await startTask(page);
   const well = page.locator('.well');
-  // --border-focus, then --island-border.
-  await expect.poll(() => borderColor(well)).toBe('rgb(103, 217, 237)');
+  const focused = await themeColour(page, '--border-focus');
+  const unfocused = await themeColour(page, '--island-border');
+  expect(focused).not.toBe(unfocused);
+  await expect.poll(() => borderColor(well)).toBe(focused);
   // The title takes no focus, so a click on it leaves the focus on the page itself.
   await page.getByTestId('panel-title').click();
-  await expect.poll(() => borderColor(well)).toBe('rgb(41, 52, 61)');
+  await expect.poll(() => borderColor(well)).toBe(unfocused);
   await page.locator('.well > .terminal:not(.terminal--hidden)').click();
-  await expect.poll(() => borderColor(well)).toBe('rgb(103, 217, 237)');
+  await expect.poll(() => borderColor(well)).toBe(focused);
   await app.close();
 });
 

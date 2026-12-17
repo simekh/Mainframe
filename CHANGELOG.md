@@ -3,6 +3,9 @@
 ## Unreleased
 
 Fixed: On a Mac, Mainframe's notification banners show its own icon instead of Electron's, and a deleted copy of Mainframe no longer makes macOS refuse them.
+New: Choose a colour theme in Settings: Ember, the new default, or Midnight, the previous look.
+New: Choose the terminals' font in Settings: JetBrains Mono, Intel One Mono or Atkinson Hyperlegible Mono.
+Fixed: Text is easier to read: the terminals use a medium-weight font with more space between lines by default, and the interface text is slightly larger.
 New: Task sessions and the manager read and update a Trello project's cards through Mainframe, with or without a Trello connector of their own; the manager asks you before it changes a card.
 Fixed: A Reopen that fails now says why where you clicked it, on the card, in the side panel or in the Todo panel, instead of seeming to do nothing.
 Fixed: A task with attached files starts and restarts at once, instead of waiting at Claude Code's question about trusting the files' folder.
