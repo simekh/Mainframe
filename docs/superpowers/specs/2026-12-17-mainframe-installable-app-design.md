@@ -189,15 +189,25 @@ here; this script is Mainframe's own.
 
 ## Plan order: prove the unknowns first
 
-Three things the design rests on couldn't be confirmed from the docs. The plan's first tasks prove them with throwaway
-builds, before the rest is built, and the design changes if one fails:
+Three things the design rests on couldn't be confirmed from the docs. The plan's first tasks prove what this Mac and CI
+can prove, with throwaway builds, before the rest is built, and the design changes if one fails. The owner can't run
+Windows or Linux: **a friend tries those later, by hand. Windows and Linux are built best effort until then** (owner,
+2026-12-17), so the parts below that need a PC or a Linux desktop wait for that friend and don't block the merge:
 
 1. A signed, notarized Mac build with Electron 44: a session starts and its terminal works (node-pty and `spawn-helper`
    under hardened runtime), notifications show, and a Finder launch finds `claude`.
 2. An unsigned Windows NSIS build updates itself to a second test version, and a signed Mac build does the same
-   (designer's call to add the Mac: Squirrel.Mac would otherwise first be tried on a real release). The test versions
-   are published releases (the updater never sees drafts) on a test feed, never the real release feed.
-3. The `.deb` and the AppImage start on Ubuntu 24.04 (CI's runner), the `.deb` with its sandbox, the AppImage without.
+   (designer's call to add the Mac: Squirrel.Mac would otherwise first be tried on a real release). On this Mac the
+   test feed is a local HTTP server with two test versions (electron-updater's generic feed, for the test only), so
+   nothing is published. The Windows update is the friend's check, on the first real release that has installers.
+   A failure there is fixed in the next release; until then a friend can always download the new Setup by hand.
+3. The `.deb` and the AppImage start on Ubuntu 24.04 on CI's runner (under xvfb, as `test.yml`'s start checks do), the
+   `.deb` with its sandbox, the AppImage without. The Windows Setup installs and the app starts on CI's Windows runner,
+   if a silent install can run there (builder's call). The friend's later check covers the Start menu, the launcher,
+   SmartScreen and updates.
+
+The Linux package's maintainer is the owner's GitHub noreply address, in `package.json`'s `author` (designer's call; the
+owner can change it).
 
 ## Known limits
 
