@@ -1,10 +1,10 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, expect, type ElectronApplication, type Locator, type Page } from '@playwright/test';
 import { closeFakeTrellos, FAKE_USERNAME, fakeCardId, fakeId, startFakeTrello, type FakeBoard, type FakeCard, type FakeTrello } from './fakeTrello';
 import { cleanUp, launchApp, removeAfterTest } from './launch';
-import { card, cardIn, closeTask, dragRow, ids, launches, openedLinks, projectPane as pane, railRow, repo, syncLaunches } from './tasks';
+import { card, cardIn, closeTask, dragRow, ids, launches, mcpCall, openedLinks, projectPane as pane, railRow, repo, syncLaunches } from './tasks';
 
 test.afterEach(async () => {
   await cleanUp();
@@ -315,6 +315,13 @@ test("the card follows its task: in progress on Start and Continue, and back to 
   expect(fake.list('To do')).toEqual([12, 19]);
   expect(launches(dataDir)[0].args.join(' ')).toContain('Mainframe has moved the card to the in-progress list.');
   await expect(cardRow(page, 15)).toHaveCount(0);
+
+  // The session reaches its own card through Mainframe's server, with the token in its own mcp.json.
+  const { args } = launches(dataDir)[0];
+  const server = JSON.parse(readFileSync(args[args.indexOf('--mcp-config') + 1], 'utf8')).mcpServers.mainframe;
+  const commented = await mcpCall(dataDir, 'tools/call', { name: 'card_comment', arguments: { text: 'Started here' } }, { server });
+  expect(commented.body?.result?.isError).toBeFalsy();
+  expect(fake.card(15).comments[0]).toBe('Started here');
   const [id] = await ids(page);
 
   // Put back runs no session: Mainframe moves the card itself.

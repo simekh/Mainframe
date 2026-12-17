@@ -12,7 +12,7 @@ import ResizeEdge from '../panel/ResizeEdge';
 import { useProject } from '../projects/projectContext';
 import { connectTrello, disconnectTrello, trelloConnection, trelloSignedIn } from '../settings/trelloStore';
 import { createRowDrag } from '../rowDrag';
-import { reopenTask, startTask, startTodoItem, tasksOf } from '../tasksStore';
+import { reopenErrorOf, reopenTask, startTask, startTodoItem, tasksOf } from '../tasksStore';
 import { plainText } from './markdown';
 import { dismissNotice, listedCards, noticeOf, settleCard, submitEdit } from './cardEditStore';
 import FinishedList from './FinishedList';
@@ -277,12 +277,14 @@ export default function TodoPanel(props: {
   // own choice here, as Start anyway is.
   const continueItem = (item: TodoItem) => void start(item, { noQuestions: false, ownersCard: item.forOwner });
 
-  // As the board's Reopen; the card leaves the list, so its ticket goes.
-  const reopen = (taskId: string) => {
+  // As the board's Reopen; the card leaves the list, so its ticket goes. One that fails opens it again, which says why,
+  // as a failed Start's does. When its item has left the list, or another item's ticket is open meanwhile, it is logged:
+  // its ticket still says why once opened.
+  const reopen = async (key: string, taskId: string) => {
     props.onTicketChange(null);
-    reopenTask(project.dir, taskId).catch((err: unknown) =>
-      console.error(`[tasks] could not reopen task ${taskId}: ${errorMessage(err)}`),
-    );
+    if (await reopenTask(project.dir, taskId, 'todo')) return;
+    if (itemByKey().has(key) && ticketFreeFor(key)) openTicket(key);
+    else console.error(`[todo] could not reopen ${key} for ${project.dir}: ${reopenErrorOf(project.dir, taskId, 'todo')}`);
   };
 
   let aside!: HTMLElement;
@@ -756,7 +758,7 @@ export default function TodoPanel(props: {
                                       data-testid="todo-reopen"
                                       aria-label={`Reopen ${item().title}`}
                                       onMouseDown={keepFocus}
-                                      onClick={() => reopen(taskId())}
+                                      onClick={() => void reopen(key, taskId())}
                                     >
                                       Reopen
                                     </button>
@@ -856,7 +858,7 @@ export default function TodoPanel(props: {
                     starting={starting() || checking()}
                     onClose={() => props.onTicketChange(null)}
                     onStart={(o) => void start(item(), o)}
-                    onReopen={reopen}
+                    onReopen={(taskId) => void reopen(key, taskId)}
                   />
                 );
               }}

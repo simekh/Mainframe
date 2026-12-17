@@ -5,8 +5,8 @@ import type { StartCheck } from '../../shared/types';
 import type { TaskService } from '../tasks/taskService';
 import type { TodoService } from '../todo/todoService';
 
-const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] });
-const failure = (err: unknown) => ({ content: [{ type: 'text' as const, text: err instanceof Error ? err.message : String(err) }], isError: true });
+export const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] });
+export const failure = (err: unknown) => ({ content: [{ type: 'text' as const, text: err instanceof Error ? err.message : String(err) }], isError: true });
 
 /** What the owner must do in the Todo panel before a sync can read the list, for each thing it asks. */
 const NEEDS_OWNER = {

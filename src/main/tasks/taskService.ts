@@ -5,7 +5,7 @@ import { basename, dirname, extname, join } from 'node:path';
 import { AGENT_NAMES, isEnded, MIN_AGENT_VERSION, type AgentName, type ChangedFile, type DiffResult, type ModelChoice, type DiscardPreview, type ProgramState, type ProgramStatus, type StartCheck, type TaskAttachment, type TaskCardRef, type TaskGitState, type TaskPlace, type TaskView } from '../../shared/types';
 import { sameCard } from '../../shared/cardKey';
 import { ADAPTERS } from '../agents/adapters';
-import type { LaunchArgs, ModelPick } from '../agents/agent';
+import type { LaunchArgs, ModelPick, TaskMcp } from '../agents/agent';
 import { FolderLeftError, type GitQueries } from '../git';
 import { clearImages } from '../images/imageLog';
 import type { AgentsInUse } from '../setup/agentsInUse';
@@ -59,6 +59,8 @@ export interface TaskServiceDeps {
   onChange(tasks: TaskView[]): void;
   /** A task has moved to Discarded, by hand or by a round. */
   onDiscarded(task: TaskView): void;
+  /** Mainframe's server for a task's card tools, with the task's own token; null for a task that has none (no Trello card). Asked at each launch. */
+  cardTools?(task: { id: string; card: TaskCardRef | null }): TaskMcp | null;
   newId?: () => string;
   now?: () => number;
   warn?: (msg: string) => void;
@@ -1080,6 +1082,7 @@ export class TaskService {
   /** The launch that resumes the task's conversation, `claudeSessionId`. */
   private reopenLaunch(task: TaskRecord, bin: string, prompt: string | undefined, { model, effort }: ModelPick): LaunchArgs {
     return ADAPTERS[agentOf(task)].taskReopen({
+      mcp: this.mcpOf(task),
       bin,
       nodeBin: this.deps.nodeBin,
       taskDir: this.taskDir(task.id),
@@ -1109,6 +1112,7 @@ export class TaskService {
   ): LaunchArgs {
     const agent = agentOf(task);
     const cardText = task.card?.text;
+    const mcp = this.mcpOf(task);
     const briefDir = this.briefDir(task.id);
     const attachments = task.attachments?.length ? { dir: this.attachmentsDir(task.id), names: task.attachments } : undefined;
     const build = (descriptionFile?: string) =>
@@ -1120,6 +1124,7 @@ export class TaskService {
         name: task.name,
         sessionId: task.claudeSessionId,
         ...pick,
+        mcp,
         env: this.deps.env,
         warn: this.warn,
         prompt: openingPrompt({
@@ -1129,6 +1134,7 @@ export class TaskService {
           noQuestions: task.noQuestions ?? false,
           card: task.card,
           cardText,
+          cardTools: mcp !== undefined,
           descriptionFile,
           attachments,
           continuing,
@@ -1145,6 +1151,12 @@ export class TaskService {
     mkdirSync(briefDir, { recursive: true });
     writeFileSync(file, cardText === undefined ? task.description : cardBrief(cardText, task.description), 'utf8');
     return build(file);
+  }
+
+  /** The task's server for its card tools, as a launch takes it: none for a task that has no Trello card, or whose agent can't take it. */
+  private mcpOf(task: TaskRecord): TaskMcp | undefined {
+    if (ADAPTERS[agentOf(task)].takesMcp?.(this.deps.env) === false) return undefined;
+    return this.deps.cardTools?.({ id: task.id, card: task.card ?? null }) ?? undefined;
   }
 
   private view(task: TaskRecord): TaskView {

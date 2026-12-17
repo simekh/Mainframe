@@ -5,39 +5,62 @@ import { join, posix, win32 } from 'node:path';
 import { MIN_OPENCODE_VERSION, type OpencodeChoices, type ProgramCheck } from '../../shared/types';
 import { findExecutable, type ExecutableFiles, type ExecutableLookup } from '../pty/findExecutable';
 import { checkProgram, findProgram, type FindOptions, type VersionRunner } from '../setup/programChecks';
-import type { AgentAdapter, Instructions, LaunchArgs, LaunchBase, ManagerLaunch, ModelPick } from './agent';
+import { MANAGER_CARD_READS, MANAGER_CARD_WRITES, TASK_CARD_TOOLS } from '../mcp/cardToolNames';
+import type { AgentAdapter, Instructions, LaunchArgs, LaunchBase, ManagerLaunch, ModelPick, TaskMcp } from './agent';
 import { apiList, listModels, listTaskModels, makeOpencodeSync } from './opencodeSync';
 
 /** OpenCode's own tabs would sit inside Mainframe's terminal: switched off for the session. */
 export const OPENCODE_ENV: Record<string, string> = { OPENCODE_CLI_CONFIG_CONTENT: '{"tabs":{"mode":"off"}}' };
 
-/**
- * A task's environment: OPENCODE_ENV, plus the picked model in OPENCODE_CONFIG_CONTENT, added to the one already in `env`
- * (the user's own) with its other keys kept. The interactive `opencode` takes no model flag, so config is the only way in;
- * a variant without a model has none. The model goes as an object, since OpenCode's TUI drops a variant given in the
- * `provider/model#variant` string. An OPENCODE_CONFIG_CONTENT that isn't a JSON object is left as it is, with no pick,
- * as is a model that isn't `provider/model`.
- */
-function opencodeTaskEnv({ model, effort, env = {}, warn = console.warn }: ModelPick & LaunchBase): Record<string, string> {
-  if (model === undefined) return OPENCODE_ENV;
+/** Mainframe's server, as OpenCode's config names a remote MCP server. */
+const mainframeServer = ({ url, token }: TaskMcp) => ({ type: 'remote', url, headers: { Authorization: `Bearer ${token}` }, oauth: false });
+
+const rules = (names: string[], effect: 'allow' | 'ask') => names.map((name) => ({ action: `mainframe_${name}`, resource: '*', effect }));
+
+/** The model pick as OpenCode's config takes it; undefined for none, and with a warning for a model that isn't `provider/model`. */
+function modelPick({ model, effort }: ModelPick, warn: (msg: string) => void) {
+  if (model === undefined) return undefined;
   const slash = model.indexOf('/');
   if (slash < 1 || slash === model.length - 1) {
     warn(`${model} is not an OpenCode model (provider/model), so the task runs on OpenCode's own choice.`);
+    return undefined;
+  }
+  return { providerID: model.slice(0, slash), model: model.slice(slash + 1), ...(effort !== undefined && { variant: effort }) };
+}
+
+/**
+ * A task's environment: OPENCODE_ENV, plus in OPENCODE_CONFIG_CONTENT the picked model and, for a task given Mainframe's
+ * server, that server with its card tools allowed, added to the one already in `env` (the user's own) with its other keys,
+ * servers and rules kept. The interactive `opencode` takes no model flag, so config is the only way in; a variant without a
+ * model has none. The model goes as an object, since OpenCode's TUI drops a variant given in the `provider/model#variant`
+ * string. An OPENCODE_CONFIG_CONTENT that isn't a JSON object is left as it is, with neither.
+ */
+function opencodeTaskEnv({ model, effort, mcp, env = {}, warn = console.warn }: ModelPick & LaunchBase & { mcp?: TaskMcp }): Record<string, string> {
+  const pick = modelPick({ model, effort }, warn);
+  if (pick === undefined && mcp === undefined) return OPENCODE_ENV;
+  const config = ownConfig(env);
+  if (config === null) {
+    warn("OPENCODE_CONFIG_CONTENT is not a JSON object, so the task runs without what Mainframe adds to it: its model, its card tools.");
     return OPENCODE_ENV;
   }
+  const { mcp: ownMcp, permissions: ownRules } = config as { mcp?: { servers?: object }; permissions?: unknown };
+  const server = mcp && {
+    mcp: { ...ownMcp, servers: { ...ownMcp?.servers, mainframe: mainframeServer(mcp) } },
+    // Rules that aren't a list are the user's to keep: OpenCode allows the tools anyway unless they say otherwise.
+    permissions: Array.isArray(ownRules) || ownRules === undefined ? [...(ownRules ?? []), ...rules(TASK_CARD_TOOLS, 'allow')] : ownRules,
+  };
+  return { ...OPENCODE_ENV, OPENCODE_CONFIG_CONTENT: JSON.stringify({ ...config, ...(pick && { model: pick }), ...server }) };
+}
+
+/** The user's own OPENCODE_CONFIG_CONTENT, `{}` when there is none; null when it isn't a JSON object, which Mainframe can't add to. */
+function ownConfig(env: Record<string, string>): object | null {
   let config: unknown = {};
-  const own = env.OPENCODE_CONFIG_CONTENT;
   try {
-    if (own !== undefined) config = JSON.parse(own);
+    if (env.OPENCODE_CONFIG_CONTENT !== undefined) config = JSON.parse(env.OPENCODE_CONFIG_CONTENT);
   } catch {
-    config = null;
+    return null;
   }
-  if (typeof config !== 'object' || config === null || Array.isArray(config)) {
-    warn(`OPENCODE_CONFIG_CONTENT is not a JSON object, so the task runs without its model ${model}, on OpenCode's own choice.`);
-    return OPENCODE_ENV;
-  }
-  const pick = { providerID: model.slice(0, slash), model: model.slice(slash + 1), ...(effort !== undefined && { variant: effort }) };
-  return { ...OPENCODE_ENV, OPENCODE_CONFIG_CONTENT: JSON.stringify({ ...config, model: pick }) };
+  return typeof config === 'object' && config !== null && !Array.isArray(config) ? config : null;
 }
 
 const SESSION_ID = /^ses_[0-9a-f]{28}$/;
@@ -142,13 +165,12 @@ export async function opencodeChoices(o: { bin: string; dataDir: string; env: Re
 
 /**
  * What the manager may call without asking. A close does not ask: it is the owner's own Close session, which removes only
- * a worktree whose work is all merged. Starting a task asks: OpenCode otherwise allows every tool.
+ * a worktree whose work is all merged; nor does a card tool that only reads. Starting a task and changing a card ask:
+ * OpenCode otherwise allows every tool.
  */
 const MANAGER_RULES = [
-  { action: 'mainframe_list_sessions', resource: '*', effect: 'allow' },
-  { action: 'mainframe_sync_todo', resource: '*', effect: 'allow' },
-  { action: 'mainframe_close_session', resource: '*', effect: 'allow' },
-  { action: 'mainframe_start_task', resource: '*', effect: 'ask' },
+  ...rules(['list_sessions', 'sync_todo', 'close_session', ...MANAGER_CARD_READS], 'allow'),
+  ...rules(['start_task', ...MANAGER_CARD_WRITES], 'ask'),
 ];
 
 /**
@@ -158,7 +180,7 @@ const MANAGER_RULES = [
  */
 export function managerConfig(o: { url: string; token: string; rolesFile: string; agentIds: string[]; defaultAgent?: string }): string {
   return JSON.stringify({
-    mcp: { servers: { mainframe: { type: 'remote', url: o.url, headers: { Authorization: `Bearer ${o.token}` }, oauth: false } } },
+    mcp: { servers: { mainframe: mainframeServer(o) } },
     permissions: MANAGER_RULES,
     agents: Object.fromEntries(o.agentIds.map((id) => [id, { permissions: MANAGER_RULES }])),
     instructions: [o.rolesFile],
@@ -214,6 +236,7 @@ export function makeOpencodeAgent({ run = runOpencode }: { run?: typeof runOpenc
     newSessionId: newOpencodeSessionId,
     // No `addDir`: OpenCode reads outside the project by default.
     taskStart: (o) => ({ argv: opencodeStartArgv({ opencodeBin: o.bin, sessionId: o.sessionId, prompt: o.prompt }), env: opencodeTaskEnv(o) }),
+    takesMcp: (env) => ownConfig(env) !== null,
     taskReopen: (o) => ({ argv: opencodeReopenArgv({ opencodeBin: o.bin, sessionId: o.sessionId, prompt: o.prompt }), env: opencodeTaskEnv(o) }),
     taskModels: ({ bin, dataDir, env }) => listTaskModels(run, { bin, dir: listsDirOf(dataDir), env }),
     // OpenCode has no SessionStart hook: its task keeps the session Mainframe started, and its manager the chat manager.json saved.

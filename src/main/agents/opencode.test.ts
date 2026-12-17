@@ -54,7 +54,7 @@ describe('a task on a picked model', () => {
   const id = newOpencodeSessionId();
   const start = { bin: 'oc', nodeBin: null, taskDir: '/t', slug: 's', name: 'n', sessionId: id, prompt: 'P' };
   const reopen = { bin: 'oc', nodeBin: null, taskDir: '/t', slug: 's', sessionId: id };
-  const envFor = (pick: { model?: string; effort?: string; env?: Record<string, string>; warn?: (msg: string) => void }) => [
+  const envFor = (pick: { model?: string; effort?: string; env?: Record<string, string>; warn?: (msg: string) => void; mcp?: { url: string; token: string } }) => [
     opencodeAgent.taskStart({ ...start, ...pick }).env,
     opencodeAgent.taskReopen({ ...reopen, ...pick }).env,
   ];
@@ -90,6 +90,21 @@ describe('a task on a picked model', () => {
       expect(envFor({ model, warn: (msg) => warnings.push(msg) })).toEqual([OPENCODE_ENV, OPENCODE_ENV]);
       expect(warnings).toEqual(Array(2).fill(expect.stringContaining(model)));
     }
+  });
+
+  it("a task given Mainframe's server has it beside the user's own servers, with its card tools allowed after the user's rules, model or not", () => {
+    const mcp = { url: 'http://127.0.0.1:5/mcp', token: 'task-token' };
+    const own = { theme: 'dark', mcp: { servers: { mine: { type: 'local' } } }, permissions: [{ action: '*', resource: '*', effect: 'ask' }] };
+    const allowed = ['card_get', 'card_comment', 'card_update', 'card_check_item', 'card_add_checklist_item', 'board_lists', 'card_move'].map(
+      (t) => ({ action: `mainframe_${t}`, resource: '*', effect: 'allow' }),
+    );
+    const server = { type: 'remote', url: mcp.url, headers: { Authorization: 'Bearer task-token' }, oauth: false };
+    expect(envFor({ mcp, env: { OPENCODE_CONFIG_CONTENT: JSON.stringify(own) } }).map(config)).toEqual(
+      Array(2).fill({ theme: 'dark', mcp: { servers: { mine: { type: 'local' }, mainframe: server } }, permissions: [...own.permissions, ...allowed] }),
+    );
+    expect(envFor({ mcp, model: 'prov/big' }).map(config)).toEqual(
+      Array(2).fill({ model: { providerID: 'prov', model: 'big' }, mcp: { servers: { mainframe: server } }, permissions: allowed }),
+    );
   });
 
   it('with no pick, or a variant without a model, the env is OPENCODE_ENV', () => {
@@ -165,10 +180,10 @@ describe('findOpencode', () => {
 });
 
 const RULES = [
-  { action: 'mainframe_list_sessions', resource: '*', effect: 'allow' },
-  { action: 'mainframe_sync_todo', resource: '*', effect: 'allow' },
-  { action: 'mainframe_close_session', resource: '*', effect: 'allow' },
-  { action: 'mainframe_start_task', resource: '*', effect: 'ask' },
+  ...['list_sessions', 'sync_todo', 'close_session', 'cards_list', 'card_get', 'board_lists'].map((t) => ({ action: `mainframe_${t}`, resource: '*', effect: 'allow' })),
+  ...['start_task', 'card_create', 'card_update', 'card_move', 'card_comment', 'card_check_item', 'card_add_checklist_item', 'card_archive'].map(
+    (t) => ({ action: `mainframe_${t}`, resource: '*', effect: 'ask' }),
+  ),
 ];
 
 it("managerConfig is Mainframe's server, its rules at the top and under every agent, and the role prompt's file", () => {

@@ -130,7 +130,7 @@ function setup(todoFile?: string, agent: AgentInUse = CLAUDE) {
       writes.push({ asked, land: (result = { kind: 'saved', card: LIVE }) => resolve(result as never), fail: reject }),
     );
   const trello: TodoServiceDeps['trello'] = {
-    card: (id) => write('card', id),
+    card: (id) => control.card(id),
     edit: (_pick, id, edit) => write('edit', id, edit),
     create: (_pick, made) => write('create', made),
     toProgress: (_pick, id) => write('toProgress', id),
@@ -142,6 +142,8 @@ function setup(todoFile?: string, agent: AgentInUse = CLAUDE) {
 
   const starts: Parameters<TaskService['start']>[0][] = [];
   const control = {
+    /** What Trello answers for a card as it is now: by default it can't be reached, so a start takes the synced copy. */
+    card: (_id: string): Promise<LiveCard> => Promise.reject(new TrelloError('offline', "Can't reach Trello")),
     startFails: null as Error | null,
     /** The card of a task whose start is still under way: the list leaves that task out. */
     starting: null as string | null,
@@ -1769,6 +1771,29 @@ it('writes run one at a time, in the order asked, and one that fails does not st
   expect(t.writes).toHaveLength(3);
 });
 
+it("an agent's board call refuses a project not on Trello; a change waits its turn after the panel's, is worded as the panel's, and the list is read after it", async () => {
+  await expect(setup().service.onBoard(async () => 'read', { write: false })).rejects.toThrow("doesn't read its list from Trello");
+
+  const t = await onTrello();
+  expect(await t.service.onBoard(async (pick) => pick.boardId, { write: false })).toBe(PICK.boardId);
+  await expect(t.service.onBoard(() => Promise.reject(new TrelloError('offline', 'x')), { write: false })).rejects.toThrow("Can't reach Trello");
+
+  const panel = t.service.editCard(HEX, tick('a'));
+  const order: string[] = [];
+  const agent = t.service.onBoard(async () => (order.push('agent'), 'changed'), { write: true });
+  await flush();
+  expect(order).toEqual([]);
+  t.writes[0].land();
+  await flush();
+  expect(await agent).toBe('changed');
+  expect(t.reads.length).toBeGreaterThan(0);
+  while (t.reads.length > 0) {
+    t.reads.shift()!.resolve();
+    await flush();
+  }
+  await panel;
+});
+
 it('an edit answers once the list is read again, also when that read fails', async () => {
   const t = await onTrello();
   let answered = false;
@@ -1860,11 +1885,11 @@ it.each([
   [new TrelloError('http', 'Trello answered 400: no'), 'Trello answered 400: no'],
 ])('a Trello call that fails with %s says why', async (err, reason) => {
   const t = await onTrello();
+  t.control.card = () => Promise.reject(err);
   const edit = expect(t.service.editCard(HEX, tick('a'))).rejects.toThrow(reason);
   const opened = expect(t.service.openCard(HEX)).rejects.toThrow(reason);
   await flush();
   t.writes[0].fail(err);
-  t.writes[1].fail(err);
   await Promise.all([edit, opened]);
 });
 
@@ -1897,6 +1922,30 @@ async function landed(t: Setup): Promise<unknown[][]> {
   return t.writes.map((w) => w.asked);
 }
 const start = (t: Setup) => t.service.startItem({ kind: 'card', id: HEX }, { noQuestions: false });
+
+it("a Trello card's task starts from the card as Trello has it once the changes on their way have landed, or from the synced copy when it can't be read", async () => {
+  const t = await onTrello(PICK, [card(HEX, { title: 'Synced', description: 'Old text' })]);
+  const asked: string[] = [];
+  t.control.card = async (id) => {
+    asked.push(id);
+    return { ...LIVE, title: 'Live', description: 'New text', checklists: [{ id: 'k', name: 'Steps', items: [{ id: 'i', text: 'Do it', done: true }] }] };
+  };
+  const draft = t.service.editCard(HEX, tick('a'));
+  const starting = start(t);
+  await flush();
+  expect(asked).toEqual([]);
+  t.writes[0].land();
+  await starting;
+  expect(asked).toEqual([HEX]);
+  expect(t.starts[0]).toMatchObject({ title: 'Live', card: { text: 'New text\n\nChecklist: Steps\n- [x] Do it' } });
+  t.lastRead().resolve([card(HEX, { title: 'Synced', description: 'Old text' })]);
+  await draft;
+
+  t.control.card = () => Promise.reject(new TrelloError('busy', 'x'));
+  t.taskViews.length = 0;
+  await start(t);
+  expect(t.starts[1]).toMatchObject({ title: 'Synced', card: { text: 'Old text' } });
+});
 
 it('a start moves the card to in progress, then starts its task saying so, and reads the list again', async () => {
   const t = await onTrello(MOVING);

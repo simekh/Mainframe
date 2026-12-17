@@ -4,10 +4,9 @@ import { AGENT_NAMES, type RendererConfig, type TaskView } from '../../../shared
 import { now } from '../board/ageClock';
 import { cardAge, glyphOf, stateLabel } from '../board/lanes';
 import StatusGlyph from '../board/StatusGlyph';
-import { errorMessage } from '../bridgeError';
 import { openLinkLogged } from '../openLink';
 import { useProject } from '../projects/projectContext';
-import { closeTask, reopenTask, sessionOf, tasksOf, terminalOf } from '../tasksStore';
+import { closeTask, reopenErrorOf, reopenTask, sessionOf, tasksOf, terminalOf } from '../tasksStore';
 import TerminalView from '../terminal/TerminalView';
 import ChangedFiles from './ChangedFiles';
 import ResumeIcon from './ResumeIcon';
@@ -25,8 +24,7 @@ export default function SessionPanel(props: { task: TaskView | undefined; config
   const project = useProject();
   // None while the project's pane is off screen: its terminals keep their size and let go of WebGL.
   const shownTerminal = () => (props.task && project.shown() ? terminalOf(project.dir, props.task.id) : null);
-  const reopen = (id: string) =>
-    reopenTask(project.dir, id).catch((err: unknown) => console.error(`[tasks] could not reopen task ${id}: ${errorMessage(err)}`));
+  const reopenError = () => (props.task ? reopenErrorOf(project.dir, props.task.id, 'panel') : null);
 
   return (
     <div class="session" hidden={!props.task}>
@@ -51,7 +49,7 @@ export default function SessionPanel(props: { task: TaskView | undefined; config
                         class="btn"
                         data-testid="panel-reopen"
                         onMouseDown={keepFocus}
-                        onClick={() => reopen(task().id)}
+                        onClick={() => void reopenTask(project.dir, task().id, 'panel')}
                       >
                         <ResumeIcon />
                         Reopen
@@ -130,6 +128,13 @@ export default function SessionPanel(props: { task: TaskView | undefined; config
             )}
           </Show>
         </div>
+        <Show when={reopenError()}>
+          {(why) => (
+            <p class="p-error" data-testid="panel-reopen-error" role="alert">
+              {why()}
+            </p>
+          )}
+        </Show>
       </header>
 
       <ChangedFiles taskId={props.task?.id ?? null} running={!!props.task?.session} />

@@ -6,7 +6,7 @@ import { byPos, LABELS, readable } from './trelloSource';
 type Api = Pick<TrelloApi, 'get' | 'send'>;
 type Pos = 'top' | 'bottom' | number;
 
-const cardPath = (cardId: string) => `/1/cards/${encodeURIComponent(cardId)}`;
+export const cardPath = (cardId: string) => `/1/cards/${encodeURIComponent(cardId)}`;
 
 const CARD = z.object({
   id: z.string(),
@@ -67,7 +67,7 @@ export async function readCard(api: Api, cardId: string): Promise<LiveCard> {
 }
 
 /** Trello trims no title and takes an empty one, so Mainframe does the first and refuses the second. */
-function titleOf(title: string): string {
+export function titleOf(title: string): string {
   if (!title.trim()) throw new Error('A card needs a title');
   return title.trim();
 }

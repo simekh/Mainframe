@@ -251,6 +251,13 @@ No tool deletes, and no tool touches another board. Tool results put card text i
 - **A dragged row lands once its leading edge passes another row's middle,** in the project list too: cards are of unlike heights, and by the rows' middles a tall one could never be dropped last.
 - Removing a checklist item deletes it, as Trello has no archive for items.
 
+**Settled while building part 3 (2026-12-16):**
+- **One server per project, a token per scope.** The manager's token, and one per task made at its first launch of the app run; the request's token picks the tools. A task has card tools only while its project reads Trello and its card is a Trello card; its prompt mentions them only then.
+- **The manager's card tools are always there,** answering an error on a project not on Trello: a client fixes its tool list when it connects, so tools added later would not show until a relaunch. They name a card by id or number (`#12`), the number looked up among the board's open cards.
+- **Every card and list a tool names is checked to be on the project's board** before anything is read or written; a checklist item is checked to be on the card. A checklist named by a name the card lacks is made.
+- **Tool changes go through the panel's queue,** so they land in order with the owner's edits, a quit waits for them, and the list is read again after each.
+- **A start reads the card as it is now,** after the changes on their way, for its title and text; the synced copy stands in when Trello can't be read.
+
 ## 12. Research notes (2026-11-23)
 
 - **Prior art:** JetBrains' Trello task server, Raycast's Trello extension and the Obsidian "Trello" plugin ship one legacy key and have users paste a never-expiring token; n8n and some Obsidian plugins make each user create a key. No desktop tool found used OAuth 2.0 yet (it arrived 2026-09-15).

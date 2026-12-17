@@ -2,6 +2,7 @@ import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
 import { ADAPTERS } from '../src/main/agents/adapters';
+import { MANAGER_CARD_READS, MANAGER_CARD_WRITES } from '../src/main/mcp/cardToolNames';
 import { rolePrompt } from '../src/main/manager/rolePrompt';
 import type { AppSettings } from '../src/main/setup/settings';
 import { cleanUp, fakeOpencode, launchApp, launchWithOpencode, pressWindowKey } from './launch';
@@ -137,10 +138,8 @@ test("the manager starts on OpenCode with Mainframe's server, its rules and its 
     oauth: false,
   });
   const rules = [
-    { action: 'mainframe_list_sessions', resource: '*', effect: 'allow' },
-    { action: 'mainframe_sync_todo', resource: '*', effect: 'allow' },
-    { action: 'mainframe_close_session', resource: '*', effect: 'allow' },
-    { action: 'mainframe_start_task', resource: '*', effect: 'ask' },
+    ...['list_sessions', 'sync_todo', 'close_session', ...MANAGER_CARD_READS].map((tool) => ({ action: `mainframe_${tool}`, resource: '*', effect: 'allow' })),
+    ...['start_task', ...MANAGER_CARD_WRITES].map((tool) => ({ action: `mainframe_${tool}`, resource: '*', effect: 'ask' })),
   ];
   // At the top and under every agent `api agent.list` gives, as the chat may run on any of them.
   expect(config.permissions).toEqual(rules);

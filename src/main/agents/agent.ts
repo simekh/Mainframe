@@ -22,10 +22,13 @@ export interface ModelPick { model?: string; effort?: string }
  */
 export interface LaunchBase { env?: Record<string, string>; warn?: (msg: string) => void }
 
-/** `nodeBin` is null when no node was found: Claude Code's adapter then throws, and OpenCode's needs none. */
-export interface TaskStart extends ModelPick, LaunchBase { bin: string; nodeBin: string | null; taskDir: string; slug: string; name: string; sessionId: string; prompt: string; addDir?: string }
+/** Mainframe's MCP server for one task, with that task's own token: given to a task of a Trello card, for its card tools. */
+export interface TaskMcp { url: string; token: string }
 
-export interface TaskReopen extends ModelPick, LaunchBase { bin: string; nodeBin: string | null; taskDir: string; slug: string; sessionId: string; prompt?: string; addDir?: string }
+/** `nodeBin` is null when no node was found: Claude Code's adapter then throws, and OpenCode's needs none. */
+export interface TaskStart extends ModelPick, LaunchBase { bin: string; nodeBin: string | null; taskDir: string; slug: string; name: string; sessionId: string; prompt: string; addDir?: string; mcp?: TaskMcp }
+
+export interface TaskReopen extends ModelPick, LaunchBase { bin: string; nodeBin: string | null; taskDir: string; slug: string; sessionId: string; prompt?: string; addDir?: string; mcp?: TaskMcp }
 
 /** What settings.json keeps of one agent. */
 export interface AgentSetting { enabled?: boolean; bin?: string; managerAgent?: string; syncModel?: string }
@@ -104,6 +107,8 @@ export interface AgentAdapter {
   newSessionId(uuid: () => string): string;
   taskStart(o: TaskStart): LaunchArgs;
   taskReopen(o: TaskReopen): LaunchArgs;
+  /** Whether a task's launch in `env` can carry Mainframe's server; always, unless the agent says. */
+  takesMcp?(env: Record<string, string>): boolean;
   /** The models and efforts a new task can pick; rejects with an Error that names the agent when it can't list them. */
   taskModels(o: { bin: string; dataDir: string; env: Record<string, string> }): Promise<ModelChoices>;
   /** The conversation the agent last recorded in the task's folder (Claude Code's SessionStart hook); null when there is none, and always for an agent that records no session (OpenCode, Codex). */

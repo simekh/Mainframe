@@ -5,7 +5,7 @@ import { errorMessage } from '../bridgeError';
 import { focusFirstItem, moveInMenu } from '../menu';
 import type { SessionState } from '../taskModel';
 import { useProject } from '../projects/projectContext';
-import { closeTask, isSuggesting, putBackTask, reopenTask, select, tasksOf } from '../tasksStore';
+import { closeTask, isSuggesting, putBackTask, reopenErrorOf, reopenTask, select, tasksOf } from '../tasksStore';
 import { focusCardWhenShown } from './cardMoves';
 import { cardActivity, cardAge, cardAsk, glyphOf, problemBeside, stateLabel, type Lane } from './lanes';
 import StatusGlyph from './StatusGlyph';
@@ -30,10 +30,7 @@ export default function TaskCard(props: {
   const project = useProject();
   const selected = () => props.task.id === tasksOf(project.dir).selectedId;
   const suggesting = () => isSuggesting(props.task);
-  const reopen = () =>
-    reopenTask(project.dir, props.task.id).catch((err: unknown) =>
-      console.error(`[tasks] could not reopen task ${props.task.id}: ${errorMessage(err)}`),
-    );
+  const reopenError = () => reopenErrorOf(project.dir, props.task.id, 'card');
   // Not awaited: a card's task runs its agent a whole turn first, and shows in Working meanwhile.
   const putBack = () => {
     menu.hidePopover();
@@ -118,6 +115,13 @@ export default function TaskCard(props: {
           </p>
         )}
       </Show>
+      <Show when={reopenError()}>
+        {(why) => (
+          <p class="card-activity problem" data-testid="reopen-error" role="alert" title={why()}>
+            {why()}
+          </p>
+        )}
+      </Show>
       <Show when={ask()}>
         {(row) => (
           <div class="card-ask">
@@ -153,7 +157,7 @@ export default function TaskCard(props: {
                   data-testid="reopen"
                   aria-label={`Reopen ${props.task.title}`}
                   onMouseDown={keepFocus}
-                  onClick={reopen}
+                  onClick={() => void reopenTask(project.dir, props.task.id, 'card')}
                 >
                   Reopen
                 </button>

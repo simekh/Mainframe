@@ -2,6 +2,7 @@ import { batch } from 'solid-js';
 import { createStore, produce, reconcile, unwrap } from 'solid-js/store';
 import type { MainframeApi } from '../../shared/ipc';
 import type { TaskView } from '../../shared/types';
+import { errorMessage } from './bridgeError';
 import { laneOrder, nextNeedsYou } from './board/lanes';
 import { addedTask, nextSessionState, onBoard, updateTerminals, type SessionState, type TerminalEntry } from './taskModel';
 import { getTerminal } from './terminal/registry';
@@ -17,10 +18,15 @@ export interface ProjectTasks {
    * the owner first folds or opens it: the pane then reads the panel's pin as shown.
    */
   panelOpen: boolean | null;
+  /** Why a task's last Reopen failed, and where it was clicked, by task id: until its next Reopen, or a session for it. */
+  reopenFailed: Record<string, { place: ReopenPlace; why: string } | undefined>;
 }
 
+/** Where a Reopen was clicked: a task's card on the board, the session panel, or the Todo panel. */
+export type ReopenPlace = 'card' | 'panel' | 'todo';
+
 /** Each project's own, so no two share an array the store would change in place. */
-const noTasks = (): ProjectTasks => ({ tasks: [], terminals: [], selectedId: null, panelOpen: null });
+const noTasks = (): ProjectTasks => ({ tasks: [], terminals: [], selectedId: null, panelOpen: null, reopenFailed: {} });
 /** What `tasksOf` reads for a project whose list hasn't come in; never stored. */
 const NO_TASKS: ProjectTasks = Object.freeze(noTasks());
 
@@ -57,6 +63,11 @@ function setTasks(dir: string, tasks: TaskView[]): void {
     // Keyed, so cards and terminals stay mounted across changes.
     setStore('projects', dir, 'tasks', reconcile(tasks, { key: 'id' }));
     setStore('projects', dir, 'terminals', updateTerminals(unwrap(store.projects[dir].terminals), tasks));
+    // A failed Reopen has nothing left to say once its task runs, reopened from anywhere, or is gone.
+    for (const id of Object.keys(store.projects[dir].reopenFailed)) {
+      const task = tasks.find((t) => t.id === id);
+      if (!task || task.session) setReopenFailed(dir, id, undefined);
+    }
     if (started) select(dir, started);
   });
 }
@@ -101,11 +112,32 @@ export const startTask = (dir: string, req: Parameters<MainframeApi['startTask']
 export const startTodoItem = (dir: string, req: Parameters<MainframeApi['startTodoItem']>[1]): Promise<void> =>
   startAndSelect(dir, () => window.mainframe.startTodoItem(dir, req));
 
-export async function reopenTask(dir: string, id: string): Promise<void> {
-  // Selected first, so the new session's terminal mounts on screen. A reopen that fails leaves
-  // the closed task selected, where the owner just asked for it.
+/**
+ * Reopens a closed task; false when that failed, and `reopenErrorOf` then says why, at `place`, until the next try.
+ * Selected first, so the new session's terminal mounts on screen. A reopen that fails leaves the closed task selected,
+ * where the owner just asked for it.
+ */
+export async function reopenTask(dir: string, id: string, place: ReopenPlace): Promise<boolean> {
   select(dir, id);
-  await window.mainframe.reopenTask(dir, id);
+  setReopenFailed(dir, id, undefined);
+  try {
+    await window.mainframe.reopenTask(dir, id);
+    return true;
+  } catch (err) {
+    setReopenFailed(dir, id, { place, why: `Couldn't reopen: ${errorMessage(err)}` });
+    return false;
+  }
+}
+
+/** Why the task's last Reopen, clicked at `place`, failed; null when it was clicked elsewhere, or didn't fail. */
+export const reopenErrorOf = (dir: string, id: string, place: ReopenPlace): string | null => {
+  const failed = tasksOf(dir).reopenFailed[id];
+  return failed?.place === place ? failed.why : null;
+};
+
+/** A project closed meanwhile keeps nothing. */
+function setReopenFailed(dir: string, id: string, failed: ProjectTasks['reopenFailed'][string]): void {
+  if (store.projects[dir]) setStore('projects', dir, 'reopenFailed', id, failed);
 }
 
 /**

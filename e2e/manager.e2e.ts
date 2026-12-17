@@ -2,6 +2,7 @@ import { existsSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync
 import { join } from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
 import { ADAPTERS } from '../src/main/agents/adapters';
+import { MANAGER_CARD_READS, MANAGER_CARD_WRITES } from '../src/main/mcp/cardToolNames';
 import { rolePrompt } from '../src/main/manager/rolePrompt';
 import { cleanUp, launchApp, setWindowWidth } from './launch';
 import {
@@ -71,7 +72,9 @@ test("the manager starts with the app in the main checkout, with Mainframe's too
   ]);
 
   const { hooks, permissions } = JSON.parse(readFileSync(settings, 'utf8'));
-  expect(permissions).toEqual({ allow: ['mcp__mainframe__list_sessions', 'mcp__mainframe__sync_todo', 'mcp__mainframe__close_session'] });
+  expect(permissions).toEqual({
+    allow: ['list_sessions', 'sync_todo', 'close_session', ...MANAGER_CARD_READS].map((tool) => `mcp__mainframe__${tool}`),
+  });
   expect(hooks.SessionStart[0].hooks[0].args).toContain(join(managerDir(dataDir), 'session-start.json'));
 
   // Windows has no owner-only mode bits (spec §10.2).
@@ -102,7 +105,9 @@ test("the manager's tools answer only with the token, and start_task starts a ta
   expect((await mcpCall(dataDir, 'tools/list', {}, { token: 'not-the-token' })).status).toBe(401);
   const listed = await mcpCall(dataDir, 'tools/list', {});
   expect(listed.status).toBe(200);
-  expect(listed.body!.result!.tools!.map((tool) => tool.name)).toEqual(['list_sessions', 'start_task', 'sync_todo', 'close_session']);
+  expect(listed.body!.result!.tools!.map((tool) => tool.name).sort()).toEqual(
+    ['list_sessions', 'start_task', 'sync_todo', 'close_session', ...MANAGER_CARD_READS, ...MANAGER_CARD_WRITES].sort(),
+  );
 
   // New task selects the task it starts; the manager's start leaves the selection, and the focus, where they are.
   const alpha = await startTask(page, 'Alpha');
