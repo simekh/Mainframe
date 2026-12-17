@@ -352,6 +352,10 @@ async function start(
           asksPassword: resourceFile('package-type')?.trim() === 'deb',
           onChange,
           requestQuit,
+          relaunch: () => {
+            app.relaunch();
+            app.exit(0);
+          },
         })
       : new UpdateService({
           dir: config.updateDir ?? app.getAppPath(),

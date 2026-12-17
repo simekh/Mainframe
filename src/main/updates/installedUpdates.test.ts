@@ -22,6 +22,7 @@ function make(over: { asksPassword?: boolean; releasePage?: string | null } = {}
   const updater = new FakeUpdater();
   const onChange = vi.fn();
   const requestQuit = vi.fn();
+  const relaunch = vi.fn();
   const updates = new InstalledUpdates({
     updater,
     version: '0.4.0',
@@ -29,8 +30,9 @@ function make(over: { asksPassword?: boolean; releasePage?: string | null } = {}
     asksPassword: over.asksPassword ?? false,
     onChange,
     requestQuit,
+    relaunch,
   });
-  return { updates, updater, onChange, requestQuit };
+  return { updates, updater, onChange, requestQuit, relaunch };
 }
 
 afterEach(() => vi.useRealTimers());
@@ -97,6 +99,21 @@ describe('InstalledUpdates.install', () => {
     expect(view).toMatchObject({ downloading: null, failure: 'sha512 checksum mismatch' });
     expect(view.available?.how).toEqual(how);
     expect(requestQuit).not.toHaveBeenCalled();
+  });
+});
+
+describe('InstalledUpdates.finishQuit', () => {
+  it.each([
+    ['starts the running release again, once, when the install fails', true, 1],
+    ['leaves the app alone on an error before it', false, 0],
+  ])('%s', async (_name, finishing, relaunches) => {
+    const { updates, updater, relaunch } = make();
+    await updates.check();
+    await updates.install();
+    if (finishing) updates.finishQuit();
+    updater.emit('error', new Error('pkexec: Request dismissed'));
+    updater.emit('error', new Error('dpkg failed'));
+    expect(relaunch).toHaveBeenCalledTimes(relaunches);
   });
 });
 

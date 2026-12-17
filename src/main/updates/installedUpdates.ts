@@ -31,6 +31,8 @@ export interface InstalledUpdateDeps {
   onChange(view: UpdateView): void;
   /** Quits the normal way, ending in finishQuit(). */
   requestQuit(): void;
+  /** Starts the running release again: the install failed after the quit had ended its sessions and closed its window. */
+  relaunch(): void;
 }
 
 /** Checks the installed app's release feed, now and then and when asked, and downloads and installs a release. One per app. */
@@ -41,6 +43,7 @@ export class InstalledUpdates implements Updates {
   private checking: Promise<CheckResult> | null = null;
   private installing: Promise<void> | null = null;
   private timers: ReturnType<typeof setTimeout>[] = [];
+  private finishing = false;
 
   constructor(private readonly deps: InstalledUpdateDeps) {
     const { updater } = deps;
@@ -52,8 +55,14 @@ export class InstalledUpdates implements Updates {
     updater.on('download-progress', ({ percent }) => {
       if (this.downloading !== null) this.show({ downloading: Math.floor(percent) });
     });
-    // The calls reject with the same error; without a listener the updater's emit would throw it instead.
-    updater.on('error', (err) => console.warn('Update:', err.message));
+    // The calls reject with the same error; without a listener the updater's emit would throw it instead. Once the
+    // quit is finishing, nothing else would end the app, so the error starts the running release again, once.
+    updater.on('error', (err) => {
+      console.warn('Update:', err.message);
+      if (!this.finishing) return;
+      this.finishing = false;
+      deps.relaunch();
+    });
   }
 
   view(): Promise<UpdateView> {
@@ -91,6 +100,7 @@ export class InstalledUpdates implements Updates {
 
   /** Installs silently and starts the new release. */
   finishQuit(): void {
+    this.finishing = true;
     this.deps.updater.quitAndInstall(true, true);
   }
 
