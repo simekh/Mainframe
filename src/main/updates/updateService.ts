@@ -1,13 +1,14 @@
 import { writeFile } from 'node:fs/promises';
 import type { CheckResult, UpdateAvailable, UpdateHow, UpdateView } from '../../shared/types';
 import { byHand, changelogAt, howToUpdate, releaseRemote, remoteNewest, runningVersion } from './updateGit';
+import type { Updates } from './updates';
 import { compareVersions, formatVersion, notesSince, type Version } from './versions';
 
 /** The exit code that asks start.mjs to update to the tag in its file, then start Mainframe again. */
 export const UPDATE_EXIT_CODE = 75;
 
-const FIRST_CHECK_MS = 10_000;
-const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
+export const FIRST_CHECK_MS = 10_000;
+export const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
 const NO_REMOTE = 'This copy of Mainframe has no git remote to check.';
 
 /** Why a check failed, in plain words: git's own message without the command line, or that the remote timed out. */
@@ -29,12 +30,14 @@ export interface UpdateDeps {
   /** Why the last update did not happen, from start.mjs. */
   failure: string | undefined;
   onChange(view: UpdateView): void;
-  /** Quits the normal way, ending in UPDATE_EXIT_CODE. */
+  /** Quits the normal way, ending in finishQuit(). */
   requestQuit(): void;
+  /** Ends the app with this exit code. */
+  exit(code: number): void;
 }
 
 /** Checks the clone's remote for newer releases, now and then and when asked, and hands one to start.mjs. One per app. */
-export class UpdateService {
+export class UpdateService implements Updates {
   /** The running release, read once: it changes only by an update, which restarts the app. Null on any failure. */
   private readonly running: Promise<Version | null>;
   private current: Version | null = null;
@@ -103,11 +106,17 @@ export class UpdateService {
     this.timers = [];
   }
 
+  /** Ends in the code that has start.mjs take the update. */
+  finishQuit(): void {
+    this.deps.exit(UPDATE_EXIT_CODE);
+  }
+
   private snapshot(): UpdateView {
     return {
       current: this.current && formatVersion(this.current),
       available: this.available,
       failure: this.deps.failure ?? null,
+      downloading: null,
     };
   }
 

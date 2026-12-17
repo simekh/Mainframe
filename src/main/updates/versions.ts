@@ -1,6 +1,6 @@
 export type Version = [number, number, number];
 
-const NO_NOTES = 'No notes for this release.';
+export const NO_NOTES = 'No notes for this release.';
 
 /**
  * Reads a release tag. Only a plain `v<major>.<minor>.<patch>` counts, with no leading zeros, so pre-release tags and

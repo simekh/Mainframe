@@ -16,8 +16,9 @@ import {
   type MenuItemConstructorOptions,
   type OpenDialogOptions,
 } from 'electron';
+import { autoUpdater } from 'electron-updater';
 import { IPC } from '../shared/ipc';
-import { AGENT_NAMES, TRELLO_PORTS, type AgentName, type ImageEntry, type ProgramCheck } from '../shared/types';
+import { AGENT_NAMES, TRELLO_PORTS, type AgentName, type ImageEntry, type ProgramCheck, type UpdateView } from '../shared/types';
 import { clearPasteFolder } from './clipboard';
 import { loadConfig, type AppConfig } from './config';
 import { sandboxOff } from './linuxSandbox';
@@ -51,7 +52,9 @@ import { TrelloApi } from './todo/trello/trelloApi';
 import { TrelloAuth, type TokenCrypt } from './todo/trello/trelloAuth';
 import { cardToList, cardToProgress, createCard, editCard, readCard } from './todo/trello/trelloCards';
 import { readList } from './todo/trello/trelloSource';
-import { UPDATE_EXIT_CODE, UpdateService } from './updates/updateService';
+import { InstalledUpdates } from './updates/installedUpdates';
+import { UpdateService } from './updates/updateService';
+import type { Updates } from './updates/updates';
 import { isDevToolsKey, isSettingsKey, zoomKey } from './windowKeys';
 import { APP_BACKGROUND, ICON_PNG, WINDOW_ICON, webPreferences } from './windowOptions';
 import { nextZoomLevel, readZoomLevel, writeZoomLevel, zoomFactorOf, type ZoomStep } from './zoom';
@@ -233,6 +236,23 @@ function findPrograms(): { env: Record<string, string>; nodeBin: string | null }
   return { env, nodeBin: findExecutable('node', lookupIn(env)) };
 }
 
+/** A file the installer put beside the app, or undefined when there is none. */
+function resourceFile(name: string): string | undefined {
+  try {
+    return readFileSync(join(process.resourcesPath, name), 'utf8');
+  } catch {
+    return undefined;
+  }
+}
+
+/** The release page of the installed app's update feed, from the app-update.yml its build wrote; null unless the feed is GitHub's. */
+function releasePage(): string | null {
+  const yml = resourceFile('app-update.yml') ?? '';
+  const field = (key: string) => new RegExp(`^${key}:\\s*['"]?([^'"\\s]+)`, 'm').exec(yml)?.[1];
+  const [provider, owner, repo] = [field('provider'), field('owner'), field('repo')];
+  return provider === 'github' && owner && repo ? `https://github.com/${owner}/${repo}/releases/latest` : null;
+}
+
 /** Linux without a password store, where an encrypted text would be stored readable. Asks no Keychain. */
 const plainTextOnly = (): boolean => process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text';
 
@@ -315,18 +335,32 @@ async function start(
     },
   });
 
-  // One for the app, not per project: updates are about Mainframe itself. An e2e run checks only a clone it names.
+  // One for the app, not per project: updates are about Mainframe itself. The installed app takes them from its release
+  // feed, a clone from git. An e2e run checks only a clone it names.
   let updating = false;
-  const updates = new UpdateService({
-    dir: config.updateDir ?? app.getAppPath(),
-    launcherFile: config.launcherFile,
-    failure: config.updateFailure,
-    onChange: (view) => toWindow(IPC.updateChanged, view),
-    requestQuit: () => {
-      updating = true;
-      app.quit();
-    },
-  });
+  const onChange = (view: UpdateView) => toWindow(IPC.updateChanged, view);
+  const requestQuit = () => {
+    updating = true;
+    app.quit();
+  };
+  const updates: Updates =
+    app.isPackaged && !config.e2e
+      ? new InstalledUpdates({
+          updater: autoUpdater,
+          version: app.getVersion(),
+          releasePage: releasePage(),
+          asksPassword: resourceFile('package-type')?.trim() === 'deb',
+          onChange,
+          requestQuit,
+        })
+      : new UpdateService({
+          dir: config.updateDir ?? app.getAppPath(),
+          launcherFile: config.launcherFile,
+          failure: config.updateFailure,
+          onChange,
+          requestQuit,
+          exit: (code) => app.exit(code),
+        });
   void updates.view().then((view) => app.setAboutPanelOptions({ applicationVersion: view.current ?? 'unreleased' }));
 
   // beginQuit can't be undone, so it runs here only, once quitting is under way, and at most once:
@@ -353,14 +387,14 @@ async function start(
     if (waited) return;
     event.preventDefault();
     // Quit again once Electron is done with this will-quit: an app.quit() made while it runs does nothing,
-    // and with no session running the wait is over at once. An update ends with the code that has
-    // start.mjs take it, after the same wait, so its sessions are recorded and ended as on Quit.
+    // and with no session running the wait is over at once. An update ends the way that takes it (start.mjs's exit
+    // code, or the installer), after the same wait, so its sessions are recorded and ended as on Quit.
     const written = Promise.all(projects.list().map(({ dir }) => projects.get(dir)?.todo.settled()));
     const overdue = new Promise((resolve) => setTimeout(resolve, QUIT_WAIT_MS));
     void Promise.all([host.whenAllEnded(QUIT_WAIT_MS), Promise.race([written, overdue])]).then(() =>
       setImmediate(() => {
         waited = true;
-        if (updating) app.exit(UPDATE_EXIT_CODE);
+        if (updating) updates.finishQuit();
         else app.quit();
       }),
     );
