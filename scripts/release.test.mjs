@@ -7,10 +7,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   cutRelease,
   feedFilesMissing,
+  finishRemote,
   githubRepo,
+  macBuildEnv,
   missingAssets,
   nextVersion,
   parseArgs,
+  publishProblem,
   signingReady,
   unreleasedNotes,
 } from './release.mjs';
@@ -159,6 +162,45 @@ describe('feedFilesMissing', () => {
     ['each file the feed names that is not there', ['Mainframe-1.2.3-arm64.zip'], ['Mainframe-1.2.3-x64.zip']],
   ])('%s', (_, names, expected) => {
     expect(feedFilesMissing(feed, names)).toEqual(expected);
+  });
+});
+
+describe('macBuildEnv', () => {
+  it.each([
+    ['names the repository published to', { PATH: '/bin' }, { PATH: '/bin', GITHUB_REPOSITORY: 'acme/tool' }],
+    // A feed or repository left in the shell would ship signed apps that take their updates elsewhere.
+    ['in place of a feed or repository left in the shell', { MAINFRAME_UPDATE_FEED: 'http://localhost:8080/', GITHUB_REPOSITORY: 'other/fork' }, { GITHUB_REPOSITORY: 'acme/tool' }],
+  ])('%s', (_, env, expected) => {
+    expect(macBuildEnv(env, 'github.com/acme/tool')).toEqual(expected);
+  });
+});
+
+describe('finishRemote', () => {
+  it.each([
+    ["the branch's remote, as a release pushes to", 'upstream', ['origin'], 'upstream'],
+    ['the one remote with the tag, on a checked-out tag', '', ['upstream'], 'upstream'],
+  ])('is %s', (_, branchRemote, withTag, expected) => {
+    expect(finishRemote(branchRemote, () => withTag, 'v1.2.3')).toBe(expected);
+  });
+
+  it.each([
+    ['no remote has the tag', [], /No remote has the tag v1\.2\.3/],
+    ['several remotes have it', ['origin', 'upstream'], /origin and upstream both have the tag v1\.2\.3/],
+  ])('refuses when HEAD is not on a branch and %s', (_, withTag, message) => {
+    expect(() => finishRemote('', () => withTag, 'v1.2.3')).toThrow(message);
+  });
+});
+
+describe('publishProblem', () => {
+  it.each([
+    ['nothing on a signed-in Mac that can sign', { platform: 'darwin', signedIn: true, signing: () => null }, null],
+    ['that the Mac build needs a Mac, unsigned or not', { platform: 'linux', signedIn: true, signing: () => null }, /needs a Mac/],
+    ['that gh is not signed in', { platform: 'darwin', signedIn: false, signing: () => null }, /gh auth login/],
+    ["why the Mac app can't be signed", { platform: 'darwin', signedIn: true, signing: () => 'No identity.' }, /can't be signed: No identity\./],
+  ])('says %s', (_, machine, expected) => {
+    const problem = publishProblem(machine);
+    if (expected === null) expect(problem).toBeNull();
+    else expect(problem).toMatch(expected);
   });
 });
 

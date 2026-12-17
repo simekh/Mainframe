@@ -108,6 +108,39 @@ export function signingReady(env, identities) {
   return problems.length ? `${problems.join(' ')} Set them up, or release with --unsigned.` : null;
 }
 
+/**
+ * Null when this machine can publish the installers; else why not. `signing` is signingProblem, asked last: it runs
+ * macOS's `security`. Checked before the tag is pushed, which can't be undone.
+ */
+export function publishProblem({ platform, signedIn, signing }) {
+  if (platform !== 'darwin') return 'The Mac app is built during the release, which needs a Mac, signed or not. Release from macOS.';
+  if (!signedIn) return 'gh is not signed in to GitHub. Run: gh auth login';
+  const problem = signing();
+  return problem && `The Mac app can't be signed: ${problem}`;
+}
+
+/**
+ * The environment the Mac build runs in: the updates come from `repo` (`github.com/OWNER/REPO`), the repository
+ * published to, never from a feed or repository left in the shell. A signed app that took its updates elsewhere
+ * can't be recalled.
+ */
+export function macBuildEnv(env, repo) {
+  const { MAINFRAME_UPDATE_FEED: _feed, ...rest } = env;
+  return { ...rest, GITHUB_REPOSITORY: repo.replace(/^github\.com\//, '') };
+}
+
+/**
+ * The remote `--finish` publishes to: the branch's, as a release pushes to; on a checked-out tag, which has no branch,
+ * the one remote that has the tag (`remotesWithTag()` lists them). Throws when that is none or several.
+ */
+export function finishRemote(branchRemote, remotesWithTag, tag) {
+  if (branchRemote && branchRemote !== '.') return branchRemote;
+  const remotes = remotesWithTag();
+  if (remotes.length === 1) return remotes[0];
+  if (!remotes.length) throw new Error(`No remote has the tag ${tag}. Push it first, or check out the branch the release was pushed from.`);
+  throw new Error(`${remotes.join(' and ')} both have the tag ${tag}. Check out the branch the release was pushed from, at ${tag}.`);
+}
+
 /** The labels of the files built and signed on the Mac. */
 const MAC_ASSETS = new Set(['latest-mac.yml', 'an arm64 .dmg', 'an x64 .dmg', 'an arm64 .zip', 'an x64 .zip']);
 
@@ -180,6 +213,16 @@ function ghAvailable() {
   return spawnSync('gh', ['--version'], { stdio: 'ignore' }).status === 0;
 }
 
+/** Null when this machine can publish the installers to `repo` (`github.com/OWNER/REPO`); else why not. */
+function machineProblem(repo, unsigned) {
+  const host = repo.split('/')[0];
+  return publishProblem({
+    platform: process.platform,
+    signedIn: spawnSync('gh', ['auth', 'status', '--hostname', host], { stdio: 'ignore' }).status === 0,
+    signing: () => signingProblem(unsigned),
+  });
+}
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** The release's steps on GitHub, each through gh on `repo`. */
@@ -212,10 +255,12 @@ function github(repo) {
   };
 }
 
-/** Builds the signed Mac files into dist/ and returns them with their update feed, refusing a feed that names others. */
-function buildMac(version, unsigned) {
+/** Builds the signed Mac files for `repo` into dist/ and returns them with their update feed, refusing a feed that names others. */
+function buildMac(version, unsigned, repo) {
   const args = ['scripts/dist.mjs', '--mac', '--version', version, ...(unsigned ? ['--unsigned'] : [])];
-  if (spawnSync(process.execPath, args, { stdio: 'inherit' }).status !== 0) throw new Error('The Mac build failed.');
+  if (spawnSync(process.execPath, args, { stdio: 'inherit', env: macBuildEnv(process.env, repo) }).status !== 0) {
+    throw new Error('The Mac build failed.');
+  }
   const files = readdirSync('dist').filter((name) => name.includes(`-${version}-`) && /\.(dmg|zip)(\.blockmap)?$/.test(name));
   const unlisted = feedFilesMissing(readFileSync('dist/latest-mac.yml', 'utf8'), files);
   if (unlisted.length) throw new Error(`dist/latest-mac.yml names ${unlisted.join(', ')}, which the Mac build did not make.`);
@@ -223,13 +268,11 @@ function buildMac(version, unsigned) {
 }
 
 /** Steps 4 to 6 of a release: the Mac files (unless the draft has them), CI's files, then the draft goes live. */
-async function publishInstallers(gh, { tag, version, unsigned }) {
+async function publishInstallers(gh, { repo, tag, version, unsigned }) {
   const missing = missingAssets(version, gh.assetNames(tag));
   if (missing.some((label) => MAC_ASSETS.has(label))) {
-    const problem = signingProblem(unsigned);
-    if (problem) throw new Error(`The Mac app can't be signed: ${problem}`);
     console.log(`Building the Mac app ${version}${unsigned ? ' (unsigned)' : ''}: notarizing can take 5 to 25 minutes.`);
-    gh.upload(tag, buildMac(version, unsigned));
+    gh.upload(tag, buildMac(version, unsigned, repo));
     console.log(`Uploaded the Mac files to the draft release ${tag}.`);
   }
   console.log('Waiting for CI to build and upload the Windows and Linux installers.');
@@ -246,10 +289,17 @@ function signingProblem(unsigned) {
   return signingReady(process.env, identities);
 }
 
-/** The branch's remote, or origin when HEAD is not on a branch (such as a checked-out tag). */
-function remoteOf(branch) {
-  return (branch && gitOrEmpty(['config', `branch.${branch}.remote`])) || 'origin';
-}
+/** The remotes that have `tag`, asked over the network; one that can't be reached doesn't. */
+const remotesWithTag = (tag) => () =>
+  git(['remote'])
+    .split('\n')
+    .filter((remote) => {
+      try {
+        return remote && git(['ls-remote', '--tags', remote, `refs/tags/${tag}`], { remote: true });
+      } catch {
+        return false;
+      }
+    });
 
 async function finish(version, unsigned) {
   const tag = `v${version}`;
@@ -259,10 +309,14 @@ async function finish(version, unsigned) {
   if (git(['status', '--porcelain', '--untracked-files=no'])) {
     throw new Error('There are uncommitted changes, which would go into the Mac build. Commit or stash them first.');
   }
-  const repo = githubRepo(gitOrEmpty(['remote', 'get-url', remoteOf(gitOrEmpty(['symbolic-ref', '--short', 'HEAD']))]));
-  if (!repo || !ghAvailable()) throw new Error('--finish needs gh and a remote on GitHub.');
+  const branch = gitOrEmpty(['symbolic-ref', '--short', 'HEAD']);
+  const remote = finishRemote(branch && gitOrEmpty(['config', `branch.${branch}.remote`]), remotesWithTag(tag), tag);
+  const repo = githubRepo(gitOrEmpty(['remote', 'get-url', remote]));
+  if (!repo || !ghAvailable()) throw new Error(`--finish needs gh and a remote on GitHub; ${remote} is not.`);
+  const problem = machineProblem(repo, unsigned);
+  if (problem) throw new Error(problem);
   try {
-    await publishInstallers(github(repo), { tag, version, unsigned });
+    await publishInstallers(github(repo), { repo, tag, version, unsigned });
   } catch (error) {
     throw new Error(`${error.message}\nTo try again: npm run release -- --finish ${version}`);
   }
@@ -314,8 +368,8 @@ async function main() {
   const repo = githubRepo(gitOrEmpty(['remote', 'get-url', remote]));
   const onGithub = Boolean(repo) && ghAvailable();
   if (onGithub) {
-    const problem = signingProblem(unsigned);
-    if (problem) throw new Error(`The Mac app can't be signed: ${problem}`);
+    const problem = machineProblem(repo, unsigned);
+    if (problem) throw new Error(problem);
   }
 
   const cut = cutRelease(changelog, version, formatDate(new Date()));
@@ -351,7 +405,7 @@ async function main() {
   }
   console.log(`Created the draft GitHub Release for ${tag}.`);
   try {
-    await publishInstallers(gh, { tag, version, unsigned });
+    await publishInstallers(gh, { repo, tag, version, unsigned });
   } catch (error) {
     throw new Error(`${error.message}\nThe tag ${tag} is pushed. To finish the release: npm run release -- --finish ${version}`);
   }
