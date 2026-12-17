@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 // Numbers without leading zeros, as the app's parseTag reads them.
 const TAG = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
-const VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+export const VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const OPTIONS = '--yes, --unsigned and --finish <version>';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -158,7 +158,7 @@ function git(args, { remote = false } = {}) {
   }).trim();
 }
 
-function gitOrEmpty(args) {
+export function gitOrEmpty(args) {
   try {
     return git(args);
   } catch {

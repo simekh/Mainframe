@@ -4,14 +4,12 @@
 // updates from is GITHUB_REPOSITORY (as CI sets it), else this clone's origin when it is on GitHub. For test builds,
 // MAINFRAME_UPDATE_FEED=<url> points updates at a plain web folder in its place. Nothing is uploaded: that is the
 // release's job. Signing and notarizing read electron-builder's own environment variables and the keychain.
-import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { RELEASE_TAG } from './applyUpdate.mjs';
 import { MAC_BUNDLE_ID } from './macElectron.mjs';
-import { githubRepo } from './release.mjs';
+import { githubRepo, gitOrEmpty, VERSION } from './release.mjs';
 
-const VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
-const TAG = /^v((0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*))$/;
 const OPTIONS = ['--mac', '--win', '--linux', '--dir', '--version', '--unsigned'];
 
 /** The app's version: `--version x.y.z`, else the release tag `exactTag` (on HEAD) without its v, else 0.0.0. */
@@ -22,7 +20,7 @@ export function versionFrom(args, exactTag) {
     if (!VERSION.test(explicit ?? '')) throw new Error(`--version needs a version like 1.2.3, not "${explicit ?? ''}".`);
     return explicit;
   }
-  return TAG.exec(exactTag ?? '')?.[1] ?? '0.0.0';
+  return RELEASE_TAG.test(exactTag ?? '') ? exactTag.slice(1) : '0.0.0';
 }
 
 /** The GitHub repository updates come from: `GITHUB_REPOSITORY` (`owner/repo`), else a GitHub `originUrl`, else null. */
@@ -83,14 +81,6 @@ export function builderConfig({ version, repo, feedUrl, unsigned }) {
   };
 }
 
-function gitOrNull(args) {
-  try {
-    return execFileSync('git', args, { encoding: 'utf8', stdio: 'pipe' }).trim() || null;
-  } catch {
-    return null;
-  }
-}
-
 async function main() {
   const args = process.argv.slice(2);
   const unknown = args.find((arg) => arg.startsWith('-') && !OPTIONS.includes(arg));
@@ -98,8 +88,8 @@ async function main() {
 
   process.chdir(join(dirname(fileURLToPath(import.meta.url)), '..'));
   const config = builderConfig({
-    version: versionFrom(args, gitOrNull(['describe', '--tags', '--exact-match', 'HEAD'])),
-    repo: repoFrom(process.env, gitOrNull(['remote', 'get-url', 'origin'])),
+    version: versionFrom(args, gitOrEmpty(['describe', '--tags', '--exact-match', 'HEAD'])),
+    repo: repoFrom(process.env, gitOrEmpty(['remote', 'get-url', 'origin'])),
     feedUrl: process.env.MAINFRAME_UPDATE_FEED || undefined,
     unsigned: args.includes('--unsigned'),
   });
