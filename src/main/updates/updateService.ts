@@ -106,6 +106,7 @@ export class UpdateService implements Updates {
       available: this.available,
       failure: this.deps.failure ?? null,
       downloading: null,
+      installed: false,
     };
   }
 

@@ -40,11 +40,12 @@ describe('builderConfig', () => {
     expect(builderConfig({ version: '1.2.3', unsigned: false, ...options }).publish).toEqual(publish);
   });
 
-  it('stamps the version, and the repo as homepage', () => {
-    expect(builderConfig({ version: '1.2.3', repo, unsigned: false }).extraMetadata).toEqual({
-      version: '1.2.3',
-      homepage: 'https://github.com/o/r',
-    });
+  it.each([
+    ['the version, and the repo as homepage', false, { version: '1.2.3', homepage: 'https://github.com/o/r' }],
+    // The Mac app reads it to offer its release page: Squirrel.Mac won't install an unsigned app's updates.
+    ['that the build is unsigned', true, { version: '1.2.3', homepage: 'https://github.com/o/r', unsigned: true }],
+  ])('stamps %s', (_, unsigned, metadata) => {
+    expect(builderConfig({ version: '1.2.3', repo, unsigned }).extraMetadata).toEqual(metadata);
   });
 
   it.each([

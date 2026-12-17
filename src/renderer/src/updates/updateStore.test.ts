@@ -31,7 +31,7 @@ it('opens the failed face when the check itself rejects', async () => {
 });
 
 it('refreshes the view before showing a release the check found', async () => {
-  const view: UpdateView = { current: '0.1.0', available: { latest: '0.2.0', notes: '', how: { kind: 'one-click' } }, failure: null, downloading: null };
+  const view: UpdateView = { current: '0.1.0', available: { latest: '0.2.0', notes: '', how: { kind: 'one-click' } }, failure: null, downloading: null, installed: false };
   bridge.checkForUpdates.mockResolvedValue({ kind: 'available' });
   bridge.getUpdate.mockResolvedValue(view);
   await checkNow();

@@ -190,6 +190,8 @@ export interface UpdateView {
   available: UpdateAvailable | null;
   failure: string | null;
   downloading: number | null;
+  /** An installed app, which takes its updates from its release feed; false for a clone, which runs commands from git. */
+  installed: boolean;
 }
 
 /** What a Check for Updates… found. */

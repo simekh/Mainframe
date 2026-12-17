@@ -202,13 +202,18 @@ export default function UpdateDialog() {
               </>
             )}
           </Match>
-          {/* An update that didn't finish, with no newer release found: the clone is on it, so its install is what's left. */}
+          {/*
+            An update that didn't finish, with no newer release found. A clone is on it, so its install is what's left;
+            an installed app has nothing to run by hand: its next check offers the release again.
+          */}
           <Match when={updateFace()}>
             <h2 id="update-heading">The update didn't finish</h2>
             {failureLine()}
-            <div class="update-by-hand">
-              <Commands commands={['npm install', 'npm start']} />
-            </div>
+            <Show when={!updateView()?.installed}>
+              <div class="update-by-hand">
+                <Commands commands={['npm install', 'npm start']} />
+              </div>
+            </Show>
             {closeButton()}
           </Match>
         </Switch>

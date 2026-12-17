@@ -84,6 +84,8 @@ function readConfig(): AppConfig | Error {
   try {
     // Not userData: that is named after the app, and the installed app's name (Mainframe) would be another folder on Linux.
     const config = loadConfig(process.env, join(app.getPath('appData'), 'mainframe'));
+    // Read once: an installer this app starts, and the release it then starts, must not inherit an old failure.
+    delete process.env.MAINFRAME_UPDATE_FAILED;
     // setPath refuses a folder that doesn't exist.
     mkdirSync(config.dataDir, { recursive: true });
     app.setPath('userData', config.dataDir);
@@ -240,11 +242,20 @@ function resourceFile(name: string): string | undefined {
 }
 
 /** The release page of the installed app's update feed, from the app-update.yml its build wrote; null unless the feed is GitHub's. */
-function releasePage(): string | null {
-  const yml = resourceFile('app-update.yml') ?? '';
+function releasePage(yml = ''): string | null {
   const field = (key: string) => new RegExp(`^${key}:\\s*['"]?([^'"\\s]+)`, 'm').exec(yml)?.[1];
   const [provider, owner, repo] = [field('provider'), field('owner'), field('repo')];
   return provider === 'github' && owner && repo ? `https://github.com/${owner}/${repo}/releases/latest` : null;
+}
+
+/** An unsigned Mac build, as scripts/dist.mjs stamps it in package.json: Squirrel.Mac refuses to install its updates. */
+function unsignedMac(): boolean {
+  if (process.platform !== 'darwin') return false;
+  try {
+    return JSON.parse(readFileSync(join(app.getAppPath(), 'package.json'), 'utf8')).unsigned === true;
+  } catch {
+    return false;
+  }
 }
 
 /** Linux without a password store, where an encrypted text would be stored readable. Asks no Keychain. */
@@ -337,16 +348,22 @@ async function start(
     updating = true;
     app.quit();
   };
+  const feed = resourceFile('app-update.yml');
   const updates: Updates =
     app.isPackaged && !config.e2e
       ? new InstalledUpdates({
           updater: autoUpdater,
           version: app.getVersion(),
-          releasePage: releasePage(),
+          releasePage: releasePage(feed),
           asksPassword: resourceFile('package-type')?.trim() === 'deb',
+          failure: config.updateFailure ?? null,
+          canInstall: !unsignedMac(),
+          hasFeed: feed !== undefined,
           onChange,
           requestQuit,
-          relaunch: () => {
+          // The relaunched app inherits this process's environment, so it reads why as a clone does from start.mjs.
+          relaunch: (why) => {
+            process.env.MAINFRAME_UPDATE_FAILED = why;
             app.relaunch();
             app.exit(0);
           },

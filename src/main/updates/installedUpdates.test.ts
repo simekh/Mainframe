@@ -18,7 +18,9 @@ class FakeUpdater extends EventEmitter implements UpdaterPort {
   quitAndInstall = vi.fn<UpdaterPort['quitAndInstall']>();
 }
 
-function make(over: { asksPassword?: boolean; releasePage?: string | null } = {}) {
+type Over = { asksPassword?: boolean; releasePage?: string | null; failure?: string | null; canInstall?: boolean; hasFeed?: boolean };
+
+function make(over: Over = {}) {
   const updater = new FakeUpdater();
   const onChange = vi.fn();
   const requestQuit = vi.fn();
@@ -28,6 +30,9 @@ function make(over: { asksPassword?: boolean; releasePage?: string | null } = {}
     version: '0.4.0',
     releasePage: over.releasePage === undefined ? PAGE : over.releasePage,
     asksPassword: over.asksPassword ?? false,
+    failure: over.failure ?? null,
+    canInstall: over.canInstall ?? true,
+    hasFeed: over.hasFeed ?? true,
     onChange,
     requestQuit,
     relaunch,
@@ -40,7 +45,7 @@ describe('InstalledUpdates.check', () => {
     const { updates, updater, onChange } = make();
     updater.checkForUpdates.mockResolvedValue({ isUpdateAvailable: false, updateInfo: { version: '0.4.0' } });
     expect(await updates.check()).toEqual({ kind: 'up-to-date' });
-    expect(await updates.view()).toEqual({ current: '0.4.0', available: null, failure: null, downloading: null });
+    expect(await updates.view()).toEqual({ current: '0.4.0', available: null, failure: null, downloading: null, installed: true });
     expect(onChange).not.toHaveBeenCalled();
     expect(updater.autoDownload).toBe(false);
   });
@@ -58,12 +63,26 @@ describe('InstalledUpdates.check', () => {
   });
 
   it.each([
-    ['there is no update feed', () => Promise.resolve(null), 'This copy of Mainframe has no update feed.'],
-    ['the feed fails', () => Promise.reject(new Error('net::ERR_INTERNET_DISCONNECTED')), 'net::ERR_INTERNET_DISCONNECTED'],
-  ])('says why it failed when %s', async (_name, answer, why) => {
-    const { updates, updater } = make();
+    ['the updater has no feed', {}, () => Promise.resolve(null), 'This copy of Mainframe has no update feed.'],
+    // A build off GitHub has no app-update.yml: the updater would reject with a raw ENOENT.
+    ['the app has no app-update.yml', { hasFeed: false }, () => Promise.reject(new Error('ENOENT app-update.yml')), 'This copy of Mainframe has no update feed.'],
+    ['the feed fails', {}, () => Promise.reject(new Error('net::ERR_INTERNET_DISCONNECTED')), 'net::ERR_INTERNET_DISCONNECTED'],
+  ])('says why it failed when %s', async (_name, over: Over, answer, why) => {
+    const { updates, updater } = make(over);
     updater.checkForUpdates.mockImplementation(answer);
     expect(await updates.check()).toEqual({ kind: 'failed', why });
+  });
+
+  it.each([
+    ['offers the release page from the start', PAGE, { kind: 'download', url: PAGE }],
+    ['refuses to install when there is no release page', null, { kind: 'one-click' }],
+  ] as const)('for an unsigned Mac build, which Squirrel will not install, %s', async (_name, releasePage, how) => {
+    const { updates, updater, requestQuit } = make({ canInstall: false, releasePage });
+    await updates.check();
+    expect((await updates.view()).available?.how).toEqual(how);
+    await expect(updates.install()).rejects.toThrow("can't install updates itself");
+    expect(updater.downloadUpdate).not.toHaveBeenCalled();
+    expect(requestQuit).not.toHaveBeenCalled();
   });
 });
 
@@ -102,8 +121,8 @@ describe('InstalledUpdates.install', () => {
 
 describe('InstalledUpdates.finishQuit', () => {
   it.each([
-    ['starts the running release again, once, when the install fails', true, 1],
-    ['leaves the app alone on an error before it', false, 0],
+    ['starts the running release again, once, saying why, when the install fails', true, [['pkexec: Request dismissed']]],
+    ['leaves the app alone on an error before it', false, []],
   ])('%s', async (_name, finishing, relaunches) => {
     const { updates, updater, relaunch } = make();
     await updates.check();
@@ -111,6 +130,38 @@ describe('InstalledUpdates.finishQuit', () => {
     if (finishing) updates.finishQuit();
     updater.emit('error', new Error('pkexec: Request dismissed'));
     updater.emit('error', new Error('dpkg failed'));
-    expect(relaunch).toHaveBeenCalledTimes(relaunches);
+    expect(relaunch.mock.calls).toEqual(relaunches);
+  });
+
+  it('does not start the running release again for a check that was under way, only for the install', async () => {
+    const { updates, updater, relaunch } = make();
+    await updates.check();
+    await updates.install();
+    let fail!: (err: Error) => void;
+    updater.checkForUpdates.mockReturnValue(new Promise((_resolve, reject) => (fail = reject)));
+    const checking = updates.check();
+    updates.finishQuit();
+    // The updater emits a check's error before its promise rejects.
+    const offline = new Error('net::ERR_INTERNET_DISCONNECTED');
+    updater.emit('error', offline);
+    fail(offline);
+    await checking;
+    expect(relaunch).not.toHaveBeenCalled();
+    updater.emit('error', new Error('Code signature did not pass validation'));
+    expect(relaunch).toHaveBeenCalledWith('Code signature did not pass validation');
+  });
+});
+
+describe('InstalledUpdates after an install that failed', () => {
+  it.each([
+    ['offers the release page to download it by hand', PAGE, { kind: 'download', url: PAGE }],
+    ['keeps one click when there is no release page', null, { kind: 'one-click' }],
+  ] as const)('says why at start, checks at once and %s', async (_name, releasePage, how) => {
+    const { updates, updater } = make({ failure: 'Code signature did not pass validation', releasePage });
+    expect(updater.checkForUpdates).toHaveBeenCalledTimes(1);
+    await updates.check();
+    const view = await updates.view();
+    expect(view).toMatchObject({ failure: 'Code signature did not pass validation', installed: true });
+    expect(view.available?.how).toEqual(how);
   });
 });

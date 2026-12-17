@@ -48,7 +48,8 @@ export function builderConfig({ version, repo, feedUrl, unsigned }) {
     // node-pty stays as `npm ci` left it: its N-API prebuilds on macOS and Windows, its own build on Linux.
     npmRebuild: false,
     icon: 'resources/icon.png',
-    extraMetadata: { version, ...(repo && { homepage: `https://github.com/${repo.owner}/${repo.repo}` }) },
+    // `unsigned` tells the Mac app to offer its release page: Squirrel.Mac won't install an unsigned app's updates.
+    extraMetadata: { version, ...(repo && { homepage: `https://github.com/${repo.owner}/${repo.repo}` }), ...(unsigned && { unsigned: true }) },
     ...(publish && { publish }),
     mac: {
       // One run builds both, so the update feed (latest-mac.yml) lists both.
