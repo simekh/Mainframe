@@ -61,7 +61,8 @@ export function prepareMacElectron(appPath, iconPng, run) {
 
 /**
  * Registers the app at `appPath` with LaunchServices, after unregistering every Electron copy with Mainframe's id
- * whose folder is gone (`exists` says which are there). Only copies in a `node_modules/electron`, as this script
+ * whose folder is gone (`exists` says which are there; one on an unplugged disk counts as gone, and its own next start
+ * registers it again). Only copies in a `node_modules/electron`, as this script
  * makes them, are touched. Returns why it failed, or null.
  */
 export function registerMacElectron(appPath, run, exists) {
