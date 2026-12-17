@@ -16,7 +16,7 @@ Every session is a real `claude`, `opencode` or `codex` process. It runs with yo
 Download the file for your system from this repo's Releases page, and open it. A release shows up there only once the files for all three systems are on it.
 
 - **macOS:** `Mainframe-<version>-arm64.dmg` for Apple silicon, `Mainframe-<version>-x64.dmg` for Intel. Open it and drag Mainframe to Applications. The app is signed and notarized, so it opens without a warning.
-- **Windows:** `Mainframe-Setup-<version>.exe`. It installs for you alone, with no admin prompt, and adds a Start Menu shortcut. The app is not signed, so Windows shows "Windows protected your PC": click **More info**, then **Run anyway**, once. A PC with Smart App Control turned on blocks unsigned apps, and can't install it.
+- **Windows:** `Mainframe-Setup-<version>.exe` (x64; it runs on ARM PCs through emulation). It installs for you alone, with no admin prompt, and adds a Start Menu shortcut. The app is not signed, so Windows shows "Windows protected your PC": click **More info**, then **Run anyway**, once. A PC with Smart App Control turned on blocks unsigned apps, and can't install it.
 - **Linux:** `mainframe_<version>_amd64.deb` or the `.AppImage` (both x64). The `.deb` installs to `/opt/Mainframe` with a launcher entry, and keeps Chromium's sandbox (on Ubuntu 24 and later its install script adds an AppArmor profile for it). The AppImage needs `libfuse2` (`libfuse2t64` on Ubuntu 24.04 and later) and doesn't add itself to the launcher. Where Ubuntu blocks the sandbox, the AppImage starts without it and logs "Mainframe starts without Chromium's sandbox, because this Linux blocks it." To keep the sandbox, use the `.deb`.
 
 Start Mainframe from the Dock, the Start menu or the launcher. An installed app started that way reads your login shell's PATH once at start, so it finds `claude`, `node`, Homebrew tools and the like as a terminal does.
@@ -171,7 +171,7 @@ Settings opens from the cog at the top right, with ⌘, on a Mac and Ctrl+, on W
 
 Each time a card moves into Needs you, Mainframe shows a notification with your system's sound, and the app's icon shows how many cards are waiting. Your system's notification settings choose the sound and the banner style, and on macOS the number on the icon; Settings has a switch to turn the notifications off. You get no notification for a card whose session you're looking at.
 
-- **macOS:** `npm start` sets up Mainframe's copy of Electron to show notifications, once, and again after an Electron update. macOS then asks whether to allow them. The question can land quietly in Notification Center: no banner shows until you click Allow there, or turn Mainframe on in System Settings › Notifications. macOS may also ask once to let Mainframe read its stored Trello sign-in.
+- **macOS (from source):** `npm start` sets up Mainframe's copy of Electron to show notifications, once, and again after an Electron update. macOS then asks whether to allow them. The question can land quietly in Notification Center: no banner shows until you click Allow there, or turn Mainframe on in System Settings › Notifications. macOS may also ask once to let Mainframe read its stored Trello sign-in. The installed Mac app needs no setup for this; macOS asks the same question the first time.
 - **Windows:** the taskbar button flashes and shows the number. Banners come later.
 - **Linux:** banners, but no number on the icon.
 
@@ -204,14 +204,14 @@ Mainframe adapts some code from Parallel Code; see [THIRD_PARTY_NOTICES.md](THIR
 
 ### Releasing
 
-Users hear about a new version when its `v<x.y.z>` tag reaches the remote they cloned from, and read its notes in the update dialog. If you maintain a fork, add one `New:` or `Fixed:` line to `CHANGELOG.md` directly under the `## Unreleased` heading, above any lines already there, for each change users would notice, as it merges. Then, from a clean branch that matches its upstream:
+Clones hear about a new version when its `v<x.y.z>` tag reaches the remote they cloned from, installed apps when the GitHub Release has its files, and both read its notes in the update dialog. If you maintain a fork, add one `New:` or `Fixed:` line to `CHANGELOG.md` directly under the `## Unreleased` heading, above any lines already there, for each change users would notice, as it merges. Then, from a clean branch that matches its upstream:
 
 ```sh
 npm run release            # picks the version: a minor bump if there is a New: line, else a patch bump
 npm run release -- 1.0.0   # or name the version yourself
 ```
 
-It refuses when the notes are empty, when there are uncommitted changes, or when the branch is behind or ahead of its upstream (it only ever pushes its own commit and tag). It then shows the version and the notes and asks before it moves the notes to a `## <version> · <date>` section, commits `Release <version>`, tags it and pushes both to the branch's remote. When the remote is on GitHub and the [GitHub CLI](https://cli.github.com/) (`gh`) is installed, it also creates a GitHub Release with the same notes; otherwise it says it skipped that.
+It refuses when the notes are empty, when there are uncommitted changes, or when the branch is behind or ahead of its upstream (it only ever pushes its own commit and tag). It then shows the version and the notes and asks before it moves the notes to a `## <version> · <date>` section, commits `Release <version>`, tags it and pushes both to the branch's remote. The tag and the notes need no `gh`. The GitHub Release with the installers does: with the [GitHub CLI](https://cli.github.com/) (`gh`) signed in and a GitHub remote, it creates a draft release with the notes, adds the installers, and publishes it once they are all there; otherwise it says it skipped that.
 
 That tags a release for clones. The installers go out with it: the same command builds and publishes them, so it needs:
 
