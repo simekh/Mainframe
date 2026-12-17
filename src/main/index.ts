@@ -22,7 +22,7 @@ import { AGENT_NAMES, TRELLO_PORTS, type AgentName, type ImageEntry, type Progra
 import { clearPasteFolder } from './clipboard';
 import { loadConfig, type AppConfig } from './config';
 import { linuxRestriction, sandboxOff } from './linuxSandbox';
-import { loginShellPath, runShell } from './loginShellPath';
+import { loginShell, loginShellPath, runShell } from './loginShellPath';
 import { copyMenuItems, editMenuItems } from './contextMenu';
 import { DiffWindow } from './diff/diffWindow';
 import { gitQueries } from './git';
@@ -614,8 +614,7 @@ async function launch(config: AppConfig): Promise<void> {
   // An installed app started from the Dock or a launcher has a minimal PATH: take the one the user's terminal has,
   // before anything reads it. The clone is started from a terminal already; Windows has no such shell.
   if (app.isPackaged && process.platform !== 'win32') {
-    const shell = os.userInfo().shell || process.env.SHELL || '/bin/sh';
-    const path = await loginShellPath(shell, runShell);
+    const path = await loginShellPath(loginShell(os.userInfo, process.env), runShell);
     if (path) process.env.PATH = path;
   }
   const programs = findPrograms();
