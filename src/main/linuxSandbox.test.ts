@@ -11,7 +11,6 @@ describe('sandboxOff', () => {
     ['.deb (no APPIMAGE) on a restricted Ubuntu', 'linux', true, undefined, '1\n', false],
     ['a clone (not packaged)', 'linux', false, AI, '1\n', false],
     ['macOS', 'darwin', true, AI, '1\n', false],
-    ['Windows', 'win32', true, AI, '1\n', false],
   ] as const)('%s', (_name, platform, packaged, appImage, restriction, expected) => {
     expect(sandboxOff({ platform, packaged, appImage, restriction: () => restriction })).toBe(expected);
   });

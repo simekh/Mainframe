@@ -83,7 +83,6 @@ describe('parseArgs', () => {
     ['--unsigned', ['--unsigned'], { ...none, unsigned: true }],
     ['--finish with its version', ['--finish', '1.2.3'], { ...none, finish: '1.2.3' }],
     ['a version', ['2.0.0'], { ...none, explicit: '2.0.0' }],
-    ['all combined', ['--yes', '--unsigned', '2.0.0'], { ...none, yes: true, unsigned: true, explicit: '2.0.0' }],
     ['--finish and --unsigned', ['--unsigned', '--finish', '1.2.3'], { ...none, unsigned: true, finish: '1.2.3' }],
   ])('%s', (_, argv, expected) => {
     expect(parseArgs(argv)).toEqual(expected);

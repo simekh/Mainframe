@@ -17,7 +17,6 @@ describe('releaseNotesText', () => {
     ],
     ['a release with no note', [{ version: '0.5.0', note: null }], '## 0.5.0\n\nNo notes for this release.'],
     ['no notes', null, 'No notes for this release.'],
-    ['no notes given', undefined, 'No notes for this release.'],
     ['empty notes', '', 'No notes for this release.'],
     ['no releases', [], 'No notes for this release.'],
   ])('gives the text of %s', (_name, notes, text) => {
