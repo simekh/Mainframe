@@ -73,11 +73,11 @@ export class InstalledUpdates implements Updates {
       if (this.downloading !== null) this.show({ downloading: Math.floor(percent) });
     });
     // The calls reject with the same error; without a listener the updater's emit would throw it instead. Once the
-    // quit is finishing, nothing else would end the app, so the install's error starts the running release again, once,
-    // saying why. A check still under way when the quit finished fails on its own, and emits before it rejects.
+    // quit is finishing, nothing else would end the app, so any error starts the running release again, once, saying
+    // why: even a check's that was under way, as an app with no window that kept the single-instance lock would be worse.
     updater.on('error', (err) => {
       console.warn('Update:', err.message);
-      if (!this.finishing || this.checking) return;
+      if (!this.finishing) return;
       this.finishing = false;
       deps.relaunch(err.message || 'The update could not be installed.');
     });

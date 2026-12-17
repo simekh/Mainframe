@@ -133,7 +133,7 @@ describe('InstalledUpdates.finishQuit', () => {
     expect(relaunch.mock.calls).toEqual(relaunches);
   });
 
-  it('does not start the running release again for a check that was under way, only for the install', async () => {
+  it('starts the running release again for a check that was under way too, saying why', async () => {
     const { updates, updater, relaunch } = make();
     await updates.check();
     await updates.install();
@@ -146,9 +146,8 @@ describe('InstalledUpdates.finishQuit', () => {
     updater.emit('error', offline);
     fail(offline);
     await checking;
-    expect(relaunch).not.toHaveBeenCalled();
     updater.emit('error', new Error('Code signature did not pass validation'));
-    expect(relaunch).toHaveBeenCalledWith('Code signature did not pass validation');
+    expect(relaunch.mock.calls).toEqual([['net::ERR_INTERNET_DISCONNECTED']]);
   });
 });
 
