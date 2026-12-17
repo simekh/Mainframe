@@ -20,6 +20,7 @@ import { IPC } from '../shared/ipc';
 import { AGENT_NAMES, TRELLO_PORTS, type AgentName, type ImageEntry, type ProgramCheck } from '../shared/types';
 import { clearPasteFolder } from './clipboard';
 import { loadConfig, type AppConfig } from './config';
+import { loginShellPath, runShell } from './loginShellPath';
 import { copyMenuItems, editMenuItems } from './contextMenu';
 import { DiffWindow } from './diff/diffWindow';
 import { gitQueries } from './git';
@@ -564,6 +565,13 @@ async function launch(config: AppConfig): Promise<void> {
     app.dock?.setIcon(ICON_PNG);
   } catch (err) {
     console.error('[icon] could not set the Dock icon', err);
+  }
+  // An installed app started from the Dock or a launcher has a minimal PATH: take the one the user's terminal has,
+  // before anything reads it. The clone is started from a terminal already; Windows has no such shell.
+  if (app.isPackaged && process.platform !== 'win32') {
+    const shell = os.userInfo().shell || process.env.SHELL || '/bin/sh';
+    const path = await loginShellPath(shell, runShell);
+    if (path) process.env.PATH = path;
   }
   const programs = findPrograms();
   // Set before the window, which would get Electron's default menu: its Ctrl+W (Cmd+W on the Mac) would
