@@ -48,15 +48,21 @@ jobs:
           Get-Process Mainframe -ErrorAction Stop | Format-Table Id, Path
           Stop-Process -Name Mainframe -Force
 
-      # A missing file fails a branch run as well as a tag's.
-      - name: Upload
+      # A missing or misnamed file fails a branch run as well as a tag's.
+      - name: Check the files, and upload them on a tag
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          files=(dist/*Setup*.exe dist/*.exe.blockmap dist/latest.yml)
-          ls -l "${files[@]}"
-          if [ "$GITHUB_REF_TYPE" = tag ]; then gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber; fi
+          # The installer, and the blockmap the updater fetches next to it for a partial download.
+          files=(dist/*Setup*.exe dist/*Setup*.exe.blockmap)
+          feed=dist/latest.yml
+          # Every file the update feed names must be uploaded under that name, or the app's update request 404s.
+          for name in $(sed -nE 's/^ *(- )?(url|path): *//p' "$feed" | sort -u); do
+            [[ " ${files[*]} " == *" dist/$name "* ]] || { echo "$feed names $name, which is not among: ${files[*]}"; exit 1; }
+          done
+          ls -l "${files[@]}" "$feed"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then gh release upload "$GITHUB_REF_NAME" "${files[@]}" "$feed" --clobber; fi
 
   linux:
     # Ubuntu 24.04 or later, which blocks Chromium's sandbox for apps without an AppArmor profile.
@@ -106,11 +112,16 @@ jobs:
           # An AppImage can't bring an AppArmor profile, so Mainframe must have said it starts without the sandbox.
           grep -q "without Chromium's sandbox" start.log
 
-      # A missing file fails a branch run as well as a tag's.
-      - name: Upload
+      # A missing or misnamed file fails a branch run as well as a tag's.
+      - name: Check the files, and upload them on a tag
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          files=(dist/*.deb dist/*.AppImage dist/latest-linux.yml)
-          ls -l "${files[@]}"
-          if [ "$GITHUB_REF_TYPE" = tag ]; then gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber; fi
+          files=(dist/*.deb dist/*.AppImage)
+          feed=dist/latest-linux.yml
+          # Every file the update feed names must be uploaded under that name, or the app's update request 404s.
+          for name in $(sed -nE 's/^ *(- )?(url|path): *//p' "$feed" | sort -u); do
+            [[ " ${files[*]} " == *" dist/$name "* ]] || { echo "$feed names $name, which is not among: ${files[*]}"; exit 1; }
+          done
+          ls -l "${files[@]}" "$feed"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then gh release upload "$GITHUB_REF_NAME" "${files[@]}" "$feed" --clobber; fi

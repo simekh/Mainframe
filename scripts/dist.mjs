@@ -63,7 +63,12 @@ export function builderConfig({ version, repo, feedUrl, unsigned }) {
       notarize: !unsigned,
       ...(unsigned && { identity: null }),
     },
-    win: { target: [{ target: 'nsis', arch: ['x64'] }], icon: 'resources/icon.ico' },
+    win: {
+      target: [{ target: 'nsis', arch: ['x64'] }],
+      icon: 'resources/icon.ico',
+      // The name latest.yml gives the installer: the default has spaces, which GitHub turns into dots on upload.
+      artifactName: '${productName}-Setup-${version}.${ext}',
+    },
     nsis: { oneClick: true, perMachine: false },
     linux: {
       target: [

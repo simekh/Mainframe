@@ -55,13 +55,15 @@ describe('builderConfig', () => {
     expect(builderConfig({ version: '1.2.3', repo: null, unsigned }).mac).toMatchObject(expected);
   });
 
-  it('names the app the same on every system and keeps node-pty as installed', () => {
+  it('names the app the same on every system, the Windows installer as its update feed does, and keeps node-pty as installed', () => {
     const config = builderConfig({ version: '1.2.3', repo: null, unsigned: false });
     expect(config).toMatchObject({
       appId: MAC_BUNDLE_ID,
       productName: 'Mainframe',
       npmRebuild: false,
       linux: { executableName: 'mainframe' },
+      // latest.yml names the installer with dashes; GitHub would turn the default name's spaces into dots.
+      win: { artifactName: '${productName}-Setup-${version}.${ext}' },
     });
   });
 });
