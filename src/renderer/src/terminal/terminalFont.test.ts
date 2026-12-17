@@ -4,11 +4,11 @@ import { loadTerminalFont } from './terminalFont';
 afterEach(() => vi.restoreAllMocks());
 
 describe('loadTerminalFont', () => {
-  it('waits for every terminal font, at the medium and the bold weight', async () => {
+  it('waits for every terminal font, at the normal weight xterm measures in and the medium and the bold weight', async () => {
     const load = vi.fn(async (_font: string) => [] as FontFace[]);
     await loadTerminalFont({ load });
     expect(load.mock.calls.map(([font]) => font).sort()).toEqual(
-      ['JetBrains Mono', 'Intel One Mono', 'Atkinson Hyperlegible Mono'].flatMap((family) => [`500 13px '${family}'`, `700 13px '${family}'`]).sort(),
+      ['JetBrains Mono', 'Intel One Mono', 'Atkinson Hyperlegible Mono'].flatMap((family) => [`normal 13px '${family}'`, `500 13px '${family}'`, `700 13px '${family}'`]).sort(),
     );
   });
 
