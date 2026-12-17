@@ -24,7 +24,7 @@ export interface AppSettings {
   terminalText?: TerminalText;
   /** Whether a card that needs the user pings them; on while unset. */
   notify?: boolean;
-  /** The colour theme; Ink while unset. */
+  /** The colour theme; Ember while unset. */
   theme?: ThemeName;
 }
 

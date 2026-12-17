@@ -165,7 +165,7 @@ export class AgentsInUse {
     this.save({ ...this.deps.settings, notify: on });
   }
 
-  /** The colour theme every window shows: Ink unless another is saved. */
+  /** The colour theme every window shows: Ember unless another is saved. */
   theme(): ThemeName {
     return this.deps.settings.theme ?? THEME_DEFAULT;
   }

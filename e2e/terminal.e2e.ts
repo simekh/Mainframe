@@ -103,8 +103,8 @@ test('an emoji takes two columns, as Claude Code counts it, so its tables line u
 });
 
 for (const [theme, saved, bold, link] of [
-  ['Ink, the default', {}, '#f5a03a', '#7cb4ff'],
-  ['Classic', { theme: 'classic' as const }, '#addb67', '#82aaff'],
+  ['Ember, the default', {}, '#f5a03a', '#7cb4ff'],
+  ['Midnight', { theme: 'midnight' as const }, '#addb67', '#82aaff'],
 ] as const) {
   test(`bold text and links take the theme's colours: ${theme}`, async () => {
     const { app, page } = await launchApp({}, undefined, { settings: { welcomeSeen: true, ...saved } });

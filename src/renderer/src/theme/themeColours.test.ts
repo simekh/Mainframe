@@ -14,10 +14,10 @@ function variablesOf(selector: string): Record<string, string> {
   return Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
 }
 
-/** Classic is `:root`; Ink overrides it and inherits the rest. */
+/** Midnight is `:root`; Ember overrides it and inherits the rest. */
 const VARIABLES: Record<ThemeName, Record<string, string>> = {
-  classic: variablesOf(':root'),
-  ink: { ...variablesOf(':root'), ...variablesOf("[data-theme='ink']") },
+  midnight: variablesOf(':root'),
+  ember: { ...variablesOf(':root'), ...variablesOf("[data-theme='ember']") },
 };
 
 function luminance(hex: string): number {

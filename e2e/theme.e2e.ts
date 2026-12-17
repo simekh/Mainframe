@@ -11,8 +11,8 @@ test.afterEach(cleanUp);
 const shownTheme = () => document.documentElement.dataset.theme;
 
 for (const [saved, theme] of [
-  [{ theme: 'classic' as const }, 'classic'],
-  [{}, 'ink'],
+  [{ theme: 'midnight' as const }, 'midnight'],
+  [{}, 'ember'],
 ] as const) {
   test(`a window opens in the saved theme, before Settings loads: ${theme}`, async () => {
     const { app, page } = await launchApp({}, undefined, { settings: { welcomeSeen: true, ...saved } });
@@ -26,10 +26,10 @@ for (const [saved, theme] of [
 test('a reloaded window shows the current theme, not the one it launched with', async () => {
   const { app, page } = await launchApp();
   await page.getByTestId('settings-open').click();
-  await page.getByTestId('settings-theme-classic').click();
-  await expect(page.getByTestId('settings-theme-classic')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('settings-theme-midnight').click();
+  await expect(page.getByTestId('settings-theme-midnight')).toHaveAttribute('aria-pressed', 'true');
   await page.reload();
-  await expect.poll(() => page.evaluate(shownTheme)).toBe('classic');
+  await expect.poll(() => page.evaluate(shownTheme)).toBe('midnight');
   await app.close();
 });
 
@@ -47,9 +47,9 @@ test('a theme picked in Settings reaches every terminal, the one off screen too'
   const background = (id: string) => page.evaluate((taskId) => window.__mainframeE2E.termTheme(taskId), id);
   expect(await background(b)).toBe('#0b0b0c');
   await page.getByTestId('settings-open').click();
-  await expect(page.getByTestId('settings-theme-ink')).toHaveAttribute('aria-pressed', 'true');
-  await page.getByTestId('settings-theme-classic').click();
-  await expect(page.getByTestId('settings-theme-classic')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('settings-theme-ember')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('settings-theme-midnight').click();
+  await expect(page.getByTestId('settings-theme-midnight')).toHaveAttribute('aria-pressed', 'true');
   await page.getByTestId('settings-close').click();
   await expect.poll(() => background(a)).toBe('#13191f');
   await expect.poll(() => background(b)).toBe('#13191f');
@@ -94,9 +94,9 @@ test('a theme picked while the diff window is open reaches it too', async () => 
   await row.click();
   const diff = await opened;
   await expect(diff.getByTestId('diff-file')).toHaveCount(1);
-  expect(await diff.evaluate(shownTheme)).toBe('ink');
+  expect(await diff.evaluate(shownTheme)).toBe('ember');
   await page.getByTestId('settings-open').click();
-  await page.getByTestId('settings-theme-classic').click();
-  await expect.poll(() => diff.evaluate(shownTheme)).toBe('classic');
+  await page.getByTestId('settings-theme-midnight').click();
+  await expect.poll(() => diff.evaluate(shownTheme)).toBe('midnight');
   await app.close();
 });

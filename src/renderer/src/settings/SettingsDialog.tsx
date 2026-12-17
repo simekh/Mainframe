@@ -258,7 +258,7 @@ function NotificationsSection(props: { on: boolean }) {
   );
 }
 
-const THEME_LABELS: Record<ThemeName, string> = { ink: 'Ink', classic: 'Classic' };
+const THEME_LABELS: Record<ThemeName, string> = { ember: 'Ember', midnight: 'Midnight' };
 
 /** The colour theme, the terminals' font, text size and line height, applied everywhere as each is saved. */
 function TextAndColoursSection(props: { text: TerminalText; theme: ThemeName }) {

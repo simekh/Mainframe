@@ -36,12 +36,12 @@ export const TERMINAL_OPTIONS: ITerminalOptions = {
 /**
  * Each theme's xterm colours, with the colours of bold text and links. xterm has no option for
  * either of those, so termStyle.ts colours that text in the output before xterm reads it.
- * Classic is Parallel Code's muted palette on its blue-black panel (`--task-panel-bg`), with the
- * bold and link colours of the owner's iTerm2 profile (Night Owl). Ink is neutral grey with an
+ * Midnight is Parallel Code's muted palette on its blue-black panel (`--task-panel-bg`), with the
+ * bold and link colours of the owner's iTerm2 profile (Night Owl). Ember is neutral grey with an
  * orange bold. The background is app.css's `--terminal` for the theme (themeColours.test.ts).
  */
 export const TERMINAL_THEMES: Record<ThemeName, { theme: ITheme; bold: string; link: string }> = {
-  classic: {
+  midnight: {
     theme: {
       background: '#13191f', // app.css's --terminal
       foreground: '#f0f4f7',
@@ -68,7 +68,7 @@ export const TERMINAL_THEMES: Record<ThemeName, { theme: ITheme; bold: string; l
     bold: '#addb67',
     link: '#82aaff',
   },
-  ink: {
+  ember: {
     theme: {
       background: '#0b0b0c', // app.css's --terminal
       foreground: '#e8e8e8',

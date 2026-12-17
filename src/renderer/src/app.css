@@ -1,7 +1,7 @@
 /* Mainframe in Parallel Code's default look (its styles.css, html[data-look='parallel-code']).
    Blue-black frame, rounded panels, one cyan accent. */
-/* [data-theme='classic'] lets a settings swatch show Classic's colours inside an Ink window. */
-[data-theme='classic'],
+/* [data-theme='midnight'] lets a settings swatch show Midnight's colours inside an Ember window. */
+[data-theme='midnight'],
 :root {
   --bg: #080c10;
   --bg-elevated: #161e26;
@@ -40,9 +40,9 @@
   color-scheme: dark;
 }
 
-/* Ink: plain neutral greys, orange where Classic is cyan. Variables it doesn't set are Classic's.
+/* Ember: plain neutral greys, orange where Midnight is cyan. Variables it doesn't set are Midnight's.
    themeColours.test.ts checks every text colour for AA contrast on these surfaces. */
-[data-theme='ink'] {
+[data-theme='ember'] {
   --bg: #050505;
   --bg-elevated: #18181a;
   --bg-input: #09090a;
@@ -63,7 +63,7 @@
   --success: #8fd3a8;
   --warning: #f5c46b;
   --error: #f2837d;
-  --project: #8ab4f8;
+  --project: #f0b27a;
 }
 
 * {
@@ -134,8 +134,8 @@ button {
   opacity: 0.7;
 }
 
-/* Ink is plain: no wash. */
-html[data-theme='ink'] .app::before {
+/* Ember is plain: no wash. */
+html[data-theme='ember'] .app::before {
   opacity: 0;
 }
 
