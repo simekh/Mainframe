@@ -13,6 +13,6 @@ describe('sandboxOff', () => {
     ['macOS', 'darwin', true, AI, '1\n', false],
     ['Windows', 'win32', true, AI, '1\n', false],
   ] as const)('%s', (_name, platform, packaged, appImage, restriction, expected) => {
-    expect(sandboxOff({ platform, packaged, appImage, restriction })).toBe(expected);
+    expect(sandboxOff({ platform, packaged, appImage, restriction: () => restriction })).toBe(expected);
   });
 });

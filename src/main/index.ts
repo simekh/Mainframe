@@ -21,7 +21,7 @@ import { IPC } from '../shared/ipc';
 import { AGENT_NAMES, TRELLO_PORTS, type AgentName, type ImageEntry, type ProgramCheck, type UpdateView } from '../shared/types';
 import { clearPasteFolder } from './clipboard';
 import { loadConfig, type AppConfig } from './config';
-import { sandboxOff } from './linuxSandbox';
+import { linuxRestriction, sandboxOff } from './linuxSandbox';
 import { loginShellPath, runShell } from './loginShellPath';
 import { copyMenuItems, editMenuItems } from './contextMenu';
 import { DiffWindow } from './diff/diffWindow';
@@ -71,13 +71,7 @@ if (process.platform === 'win32') app.setAppUserModelId('dev.mainframe.app');
 app.commandLine.appendSwitch('max-active-webgl-contexts', '64');
 
 // An AppImage on an Ubuntu that blocks the sandbox's user namespaces starts without it (the .deb has an AppArmor profile).
-let restriction: string | null = null;
-try {
-  restriction = readFileSync('/proc/sys/kernel/apparmor_restrict_unprivileged_userns', 'utf8');
-} catch {
-  // Not Linux, or the setting isn't there: nothing is restricted.
-}
-if (sandboxOff({ platform: process.platform, packaged: app.isPackaged, appImage: process.env.APPIMAGE, restriction })) {
+if (sandboxOff({ platform: process.platform, packaged: app.isPackaged, appImage: process.env.APPIMAGE, restriction: linuxRestriction })) {
   app.commandLine.appendSwitch('no-sandbox');
   console.log("Mainframe starts without Chromium's sandbox, because this Linux blocks it. The README says how to keep it.");
 }
