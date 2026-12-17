@@ -53,21 +53,8 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          # The installer, and the blockmap the updater fetches next to it for a partial download.
-          files=(dist/*Setup*.exe dist/*Setup*.exe.blockmap)
-          feed=dist/latest.yml
-          # Every file the update feed names must be uploaded under that name, or the app's update request 404s.
-          for name in $(sed -nE 's/^ *(- )?(url|path): *//p' "$feed" | sort -u); do
-            [[ " ${files[*]} " == *" dist/$name "* ]] || { echo "$feed names $name, which is not among: ${files[*]}"; exit 1; }
-          done
-          ls -l "${files[@]}" "$feed"
-          if [ "$GITHUB_REF_TYPE" = tag ]; then
-            # npm run release creates the tag's draft release just after pushing the tag: give it up to 10 minutes.
-            for i in $(seq 40); do gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 && break; sleep 15; done
-            gh release view "$GITHUB_REF_NAME" > /dev/null || { echo "There is no release for $GITHUB_REF_NAME after 10 minutes. Create its draft (gh release create $GITHUB_REF_NAME --draft --verify-tag), then re-run this job."; exit 1; }
-            gh release upload "$GITHUB_REF_NAME" "${files[@]}" "$feed" --clobber
-          fi
+        # The installer, and the blockmap the updater fetches next to it for a partial download.
+        run: node scripts/ciUpload.mjs dist/latest.yml dist/*Setup*.exe dist/*Setup*.exe.blockmap
 
   linux:
     # Ubuntu 24.04 or later, which blocks Chromium's sandbox for apps without an AppArmor profile.
@@ -121,17 +108,4 @@ jobs:
       - name: Check the files, and upload them on a tag
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          files=(dist/*.deb dist/*.AppImage)
-          feed=dist/latest-linux.yml
-          # Every file the update feed names must be uploaded under that name, or the app's update request 404s.
-          for name in $(sed -nE 's/^ *(- )?(url|path): *//p' "$feed" | sort -u); do
-            [[ " ${files[*]} " == *" dist/$name "* ]] || { echo "$feed names $name, which is not among: ${files[*]}"; exit 1; }
-          done
-          ls -l "${files[@]}" "$feed"
-          if [ "$GITHUB_REF_TYPE" = tag ]; then
-            # npm run release creates the tag's draft release just after pushing the tag: give it up to 10 minutes.
-            for i in $(seq 40); do gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 && break; sleep 15; done
-            gh release view "$GITHUB_REF_NAME" > /dev/null || { echo "There is no release for $GITHUB_REF_NAME after 10 minutes. Create its draft (gh release create $GITHUB_REF_NAME --draft --verify-tag), then re-run this job."; exit 1; }
-            gh release upload "$GITHUB_REF_NAME" "${files[@]}" "$feed" --clobber
-          fi
+        run: node scripts/ciUpload.mjs dist/latest-linux.yml dist/*.deb dist/*.AppImage
