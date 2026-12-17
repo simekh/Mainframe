@@ -49,7 +49,7 @@ describe('builderConfig', () => {
   });
 
   it.each([
-    [true, { identity: null, notarize: false }],
+    [true, { identity: '-', hardenedRuntime: false, notarize: false }],
     [false, { notarize: true }],
   ])('unsigned: %s signs and notarizes the Mac app or not', (unsigned, expected) => {
     expect(builderConfig({ version: '1.2.3', repo: null, unsigned }).mac).toMatchObject(expected);

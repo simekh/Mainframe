@@ -60,9 +60,11 @@ export function builderConfig({ version, repo, feedUrl, unsigned }) {
       // Both archs named by their arch (x64 too), so the release tells them apart; the updater picks by `arm64`.
       artifactName: '${productName}-${version}-${arch}.${ext}',
       category: 'public.app-category.developer-tools',
-      hardenedRuntime: true,
+      // Unsigned builds are ad-hoc signed ('-'): `identity: null` leaves the renamed Electron bundle with a broken
+      // signature, which Apple Silicon calls "damaged". Ad-hoc signing needs the hardened runtime off (library validation).
+      hardenedRuntime: !unsigned,
       notarize: !unsigned,
-      ...(unsigned && { identity: null }),
+      ...(unsigned && { identity: '-' }),
     },
     win: {
       target: [{ target: 'nsis', arch: ['x64'] }],
