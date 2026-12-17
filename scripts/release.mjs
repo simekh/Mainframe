@@ -108,6 +108,9 @@ export function signingReady(env, identities) {
   return problems.length ? `${problems.join(' ')} Set them up, or release with --unsigned.` : null;
 }
 
+/** The labels of the files built and signed on the Mac. */
+const MAC_ASSETS = new Set(['latest-mac.yml', 'an arm64 .dmg', 'an x64 .dmg', 'an arm64 .zip', 'an x64 .zip']);
+
 /** The files a release needs, each a label and a test of a file's name. */
 function expectedAssets(version) {
   // The version stands alone in the name: 1.2.3 is not in Mainframe-11.2.3.zip.
@@ -115,11 +118,11 @@ function expectedAssets(version) {
   const file = (ext, word = '') => (name) => versioned.test(name) && name.includes(word) && name.endsWith(ext);
   const exactly = (expected) => (name) => name === expected;
   return [
-    { label: 'latest-mac.yml', mac: true, test: exactly('latest-mac.yml') },
-    { label: 'an arm64 .dmg', mac: true, test: file('.dmg', 'arm64') },
-    { label: 'an x64 .dmg', mac: true, test: file('.dmg', 'x64') },
-    { label: 'an arm64 .zip', mac: true, test: file('.zip', 'arm64') },
-    { label: 'an x64 .zip', mac: true, test: file('.zip', 'x64') },
+    { label: 'latest-mac.yml', test: exactly('latest-mac.yml') },
+    { label: 'an arm64 .dmg', test: file('.dmg', 'arm64') },
+    { label: 'an x64 .dmg', test: file('.dmg', 'x64') },
+    { label: 'an arm64 .zip', test: file('.zip', 'arm64') },
+    { label: 'an x64 .zip', test: file('.zip', 'x64') },
     { label: 'latest.yml', test: exactly('latest.yml') },
     { label: 'a Setup .exe', test: file('.exe', 'Setup') },
     { label: 'latest-linux.yml', test: exactly('latest-linux.yml') },
@@ -222,7 +225,7 @@ function buildMac(version, unsigned) {
 /** Steps 4 to 6 of a release: the Mac files (unless the draft has them), CI's files, then the draft goes live. */
 async function publishInstallers(gh, { tag, version, unsigned }) {
   const missing = missingAssets(version, gh.assetNames(tag));
-  if (expectedAssets(version).some((expected) => expected.mac && missing.includes(expected.label))) {
+  if (missing.some((label) => MAC_ASSETS.has(label))) {
     const problem = signingProblem(unsigned);
     if (problem) throw new Error(`The Mac app can't be signed: ${problem}`);
     console.log(`Building the Mac app ${version}${unsigned ? ' (unsigned)' : ''}: notarizing can take 5 to 25 minutes.`);
