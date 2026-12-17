@@ -57,8 +57,9 @@ jobs:
         run: node scripts/ciUpload.mjs dist/latest.yml dist/*Setup*.exe dist/*Setup*.exe.blockmap
 
   linux:
-    # Ubuntu 24.04 or later, which blocks Chromium's sandbox for apps without an AppArmor profile.
-    runs-on: ubuntu-latest
+    # Pinned, not ubuntu-latest: node-pty is compiled here, against this glibc, so a newer runner would raise the glibc
+    # the .deb and AppImage need. 24.04 also blocks Chromium's sandbox for apps without an AppArmor profile, which the checks need.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7

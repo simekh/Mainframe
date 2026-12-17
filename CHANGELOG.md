@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-New: Install Mainframe as an app from a release's download page on macOS, Windows or Linux, with no git or Node needed to start it, and it updates itself.
+New: Mainframe comes as an app to install on macOS, Windows and Linux, and updates itself.
 New: Task sessions and the manager read and update a Trello project's cards through Mainframe, with or without a Trello connector of their own; the manager asks you before it changes a card.
 Fixed: A Reopen that fails now says why where you clicked it, on the card, in the side panel or in the Todo panel, instead of seeming to do nothing.
 Fixed: A task with attached files starts and restarts at once, instead of waiting at Claude Code's question about trusting the files' folder.

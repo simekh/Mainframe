@@ -171,9 +171,13 @@ export function missingAssets(version, names) {
     .map((expected) => expected.label);
 }
 
-/** The files an update feed (latest*.yml) names that are not among `names`: the app's update request would 404 on them. */
+/**
+ * The files an update feed (latest*.yml) names that are not among `names`: the app's update request would 404 on them.
+ * Throws when it names none: the app would find nothing to download.
+ */
 export function feedFilesMissing(feed, names) {
   const named = [...feed.matchAll(/^ *(?:- )?(?:url|path): *(\S+)/gm)].map((match) => match[1]);
+  if (!named.length) throw new Error('The update feed names no files.');
   return [...new Set(named)].filter((name) => !names.includes(name));
 }
 
@@ -255,7 +259,7 @@ function github(repo) {
   };
 }
 
-/** Builds the signed Mac files for `repo` into dist/ and returns them with their update feed, refusing a feed that names others. */
+/** Builds the signed Mac files for `repo` into dist/ and returns them and their update feed, refusing a feed that names others. */
 function buildMac(version, unsigned, repo) {
   const args = ['scripts/dist.mjs', '--mac', '--version', version, ...(unsigned ? ['--unsigned'] : [])];
   if (spawnSync(process.execPath, args, { stdio: 'inherit', env: macBuildEnv(process.env, repo) }).status !== 0) {
@@ -264,7 +268,7 @@ function buildMac(version, unsigned, repo) {
   const files = readdirSync('dist').filter((name) => name.includes(`-${version}-`) && /\.(dmg|zip)(\.blockmap)?$/.test(name));
   const unlisted = feedFilesMissing(readFileSync('dist/latest-mac.yml', 'utf8'), files);
   if (unlisted.length) throw new Error(`dist/latest-mac.yml names ${unlisted.join(', ')}, which the Mac build did not make.`);
-  return [...files, 'latest-mac.yml'].map((name) => `dist/${name}`);
+  return { files: files.map((name) => `dist/${name}`), feed: 'dist/latest-mac.yml' };
 }
 
 /** Steps 4 to 6 of a release: the Mac files (unless the draft has them), CI's files, then the draft goes live. */
@@ -272,7 +276,10 @@ async function publishInstallers(gh, { repo, tag, version, unsigned }) {
   const missing = missingAssets(version, gh.assetNames(tag));
   if (missing.some((label) => MAC_ASSETS.has(label))) {
     console.log(`Building the Mac app ${version}${unsigned ? ' (unsigned)' : ''}: notarizing can take 5 to 25 minutes.`);
-    gh.upload(tag, buildMac(version, unsigned, repo));
+    const { files, feed } = buildMac(version, unsigned, repo);
+    // The feed last, on its own: an upload cut off before it never leaves a feed naming another build's files.
+    gh.upload(tag, files);
+    gh.upload(tag, [feed]);
     console.log(`Uploaded the Mac files to the draft release ${tag}.`);
   }
   console.log('Waiting for CI to build and upload the Windows and Linux installers.');

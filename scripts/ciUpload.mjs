@@ -13,8 +13,14 @@ export function feedProblem(feedPath, feed, files) {
   return unlisted.length ? `${feedPath} names ${unlisted.join(', ')}, which is not among: ${files.join(' ')}` : null;
 }
 
+/** Why the files can't go up to the release `tag`, or null: a published one keeps its files, whatever job runs again. */
+export function draftProblem(tag, isDraft) {
+  return isDraft ? null : `The release ${tag} is published: its files are not replaced. Upload by hand if that is meant.`;
+}
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const hasRelease = (tag) => spawnSync('gh', ['release', 'view', tag], { stdio: 'ignore' }).status === 0;
+const upload = (tag, files) => spawnSync('gh', ['release', 'upload', tag, ...files, '--clobber'], { stdio: 'inherit' }).status === 0;
 
 async function main() {
   const [feed, ...files] = process.argv.slice(2);
@@ -33,9 +39,12 @@ async function main() {
     }
     await sleep(15_000);
   }
-  if (spawnSync('gh', ['release', 'upload', tag, ...files, feed, '--clobber'], { stdio: 'inherit' }).status !== 0) {
-    throw new Error(`The upload to ${tag} failed.`);
-  }
+  const view = spawnSync('gh', ['release', 'view', tag, '--json', 'isDraft'], { encoding: 'utf8' });
+  if (view.status !== 0) throw new Error(`Could not read the release ${tag}: ${(view.stderr || '').trim()}`);
+  const refusal = draftProblem(tag, JSON.parse(view.stdout).isDraft);
+  if (refusal) throw new Error(refusal);
+  // The feed last, on its own: an upload cut off before it never leaves a feed naming another build's files.
+  if (!upload(tag, files) || !upload(tag, [feed])) throw new Error(`The upload to ${tag} failed.`);
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

@@ -163,6 +163,10 @@ describe('feedFilesMissing', () => {
   ])('%s', (_, names, expected) => {
     expect(feedFilesMissing(feed, names)).toEqual(expected);
   });
+
+  it('refuses a feed that names no file', () => {
+    expect(() => feedFilesMissing('version: 1.2.3\n', ['Mainframe-1.2.3-arm64.zip'])).toThrow('The update feed names no files.');
+  });
 });
 
 describe('macBuildEnv', () => {
