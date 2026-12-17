@@ -266,6 +266,14 @@ describe('release.mjs', () => {
     expect(git('-C', dev, 'tag')).toBe('');
   });
 
+  it('refuses --finish with uncommitted changes, which would go into the build', () => {
+    git('-C', dev, 'tag', 'v9.9.9');
+    writeFileSync(join(dev, 'CHANGELOG.md'), '# Changelog\n\n## Unreleased\n\nNew: edited.\n');
+    const r = run(dev, '--finish', '9.9.9');
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toMatch(/uncommitted changes/);
+  });
+
   it('refuses plainly when the upstream branch is not on the remote', () => {
     git('-C', dev, 'config', 'branch.trunk.merge', 'refs/heads/gone');
     const r = run(dev, '--yes');

@@ -253,6 +253,9 @@ async function finish(version, unsigned) {
   if (git(['rev-parse', 'HEAD']) !== gitOrEmpty(['rev-parse', '--verify', '--quiet', `${tag}^{commit}`])) {
     throw new Error(`HEAD is not at ${tag}. Check out that tag first: git checkout ${tag}`);
   }
+  if (git(['status', '--porcelain', '--untracked-files=no'])) {
+    throw new Error('There are uncommitted changes, which would go into the Mac build. Commit or stash them first.');
+  }
   const repo = githubRepo(gitOrEmpty(['remote', 'get-url', remoteOf(gitOrEmpty(['symbolic-ref', '--short', 'HEAD']))]));
   if (!repo || !ghAvailable()) throw new Error('--finish needs gh and a remote on GitHub.');
   try {
@@ -337,10 +340,14 @@ async function main() {
     return;
   }
   // On the remote just pushed to, not gh's default repository, and for the tag just pushed: never one gh would create.
+  const gh = github(repo);
   try {
-    const gh = github(repo);
     gh.createDraft(tag, version, unreleased);
-    console.log(`Created the draft GitHub Release for ${tag}.`);
+  } catch (error) {
+    throw new Error(`${error.message}\nThe tag ${tag} is pushed. Create its draft (gh release create ${tag} --draft --verify-tag --repo ${repo}), then finish the release: npm run release -- --finish ${version}`);
+  }
+  console.log(`Created the draft GitHub Release for ${tag}.`);
+  try {
     await publishInstallers(gh, { tag, version, unsigned });
   } catch (error) {
     throw new Error(`${error.message}\nThe tag ${tag} is pushed. To finish the release: npm run release -- --finish ${version}`);
