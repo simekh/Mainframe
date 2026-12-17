@@ -23,6 +23,16 @@ for (const [saved, theme] of [
   });
 }
 
+test('a reloaded window shows the current theme, not the one it launched with', async () => {
+  const { app, page } = await launchApp();
+  await page.getByTestId('settings-open').click();
+  await page.getByTestId('settings-theme-classic').click();
+  await expect(page.getByTestId('settings-theme-classic')).toHaveAttribute('aria-pressed', 'true');
+  await page.reload();
+  await expect.poll(() => page.evaluate(shownTheme)).toBe('classic');
+  await app.close();
+});
+
 test('a theme that is no theme is refused', async () => {
   const { app, page } = await launchApp();
   await expect(page.evaluate(() => window.mainframe.setTheme('sepia' as never))).rejects.toThrow('Unknown theme');

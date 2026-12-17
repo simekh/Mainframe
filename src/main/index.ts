@@ -99,7 +99,7 @@ function windowZoom(dataDir: string) {
 }
 type WindowZoom = ReturnType<typeof windowZoom>;
 
-function createWindow(e2e: boolean, zoom: WindowZoom, theme: ThemeName): BrowserWindow {
+function createWindow(e2e: boolean, zoom: WindowZoom, theme: () => ThemeName): BrowserWindow {
   const win = new BrowserWindow({
     title: 'Mainframe',
     width: 1400,
@@ -110,15 +110,15 @@ function createWindow(e2e: boolean, zoom: WindowZoom, theme: ThemeName): Browser
     show: !(e2e && onMac),
     // macOS only: in an e2e run the window may be larger than the runner's screen (MAINFRAME_E2E=1).
     enableLargerThanScreen: e2e,
-    backgroundColor: WINDOW_BACKGROUND[theme],
+    backgroundColor: WINDOW_BACKGROUND[theme()],
     icon: WINDOW_ICON,
     // On the Mac the window buttons sit at the left of the page's top row, which is the window's title bar.
     // Windows and Linux keep the system's own title bar, with its buttons.
     titleBarStyle: onMac ? 'hiddenInset' : 'default',
     webPreferences: webPreferences(zoom.factor()),
   });
-  prepareWebContents(win, editMenuItems, zoom);
-  loadPage(win, theme);
+  prepareWebContents(win, editMenuItems, zoom, theme);
+  loadPage(win, theme());
   return win;
 }
 
@@ -127,11 +127,14 @@ function prepareWebContents(
   win: BrowserWindow,
   menuItems: (params: ContextMenuParams) => MenuItemConstructorOptions[] | null,
   zoom: WindowZoom,
+  theme: () => ThemeName,
 ): void {
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (event) => event.preventDefault());
   // The window opened at the zoom of its making; a zoom key pressed while its page loaded did not hold.
   win.webContents.on('did-finish-load', () => win.webContents.setZoomLevel(zoom.level()));
+  // The page's query holds the theme of the window's making; a reload after a switch takes the current one.
+  win.webContents.on('did-finish-load', () => sendTo(win, IPC.themeChanged, theme()));
   // Caught here, before a focused terminal gets the key. Zoom on every platform: + is Shift+= on many layouts,
   // which a menu's Cmd+Plus misses, and the catch keeps the Mac's View menu from zooming a second time.
   // With no menu off the Mac, DevTools are Ctrl+Shift+I there and Settings Ctrl+,; the Mac keeps its menus'
@@ -498,7 +501,7 @@ async function start(
     hidden: config.e2e && onMac,
     theme,
     prepare: (w) => {
-      prepareWebContents(w, copyMenuItems, zoom);
+      prepareWebContents(w, copyMenuItems, zoom, theme);
       loadPage(w, theme(), 'diff');
     },
     warn: console.warn,
@@ -564,7 +567,7 @@ async function launch(config: AppConfig): Promise<void> {
   registerImageProtocol((sessionId) => imageLookup(sessionId));
   // The theme the windows show: the saved one at first, then the last one sent. A diff window opened later takes it.
   let theme = readSettings(config.dataDir, console.warn).theme ?? THEME_DEFAULT;
-  const win = createWindow(config.e2e, zoom, theme);
+  const win = createWindow(config.e2e, zoom, () => theme);
   // Mainframe was opened again on this data folder: that one has quit, and this one comes forward.
   app.on('second-instance', () => {
     if (win.isDestroyed()) return;

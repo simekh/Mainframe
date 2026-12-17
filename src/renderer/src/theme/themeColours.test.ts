@@ -53,18 +53,26 @@ describe('theme colours', () => {
     const pairs: [string, string, string, string][] = SURFACES.flatMap((s) =>
       TEXTS.map((t): [string, string, string, string] => [t, v[t], s, v[s]]),
     );
-    pairs.push(['--accent-text', v['--accent-text'], '--accent', v['--accent']]);
+    for (const surface of ['--accent', '--accent-hover', '--error'])
+      pairs.push(['--accent-text', v['--accent-text'], surface, v[surface]]);
     expect(belowAA(pairs)).toEqual([]);
   });
 
-  it.each(THEMES)('%s: the terminal palette, bold and link meet AA on the terminal background', (name) => {
+  it.each(THEMES)('%s: the terminal palette, bold and link meet AA on the terminal background, and the text on the selection', (name) => {
     const { theme, bold, link } = TERMINAL_THEMES[name];
     const background = theme.background as string;
     const texts = Object.entries(theme).filter(
       ([key]) => !['black', 'background', 'cursorAccent', 'selectionBackground'].includes(key),
     ) as [string, string][];
     texts.push(['bold', bold], ['link', link]);
-    expect(belowAA(texts.map(([key, colour]) => [key, colour, 'background', background]))).toEqual([]);
+    const selection = theme.selectionBackground as string;
+    const selected = texts.filter(([key]) => ['foreground', 'bold', 'link'].includes(key));
+    expect(
+      belowAA([
+        ...texts.map(([key, colour]): [string, string, string, string] => [key, colour, 'background', background]),
+        ...selected.map(([key, colour]): [string, string, string, string] => [key, colour, 'selection', selection]),
+      ]),
+    ).toEqual([]);
   });
 
   it.each(THEMES)('%s: the pane, the terminal and the window share one background', (name) => {
