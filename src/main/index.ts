@@ -364,7 +364,8 @@ async function start(
           // The relaunched app inherits this process's environment, so it reads why as a clone does from start.mjs.
           relaunch: (why) => {
             process.env.MAINFRAME_UPDATE_FAILED = why;
-            app.relaunch();
+            // Under an AppImage the running binary sits in a temporary mount that is gone after exit: start the image itself.
+            app.relaunch(process.env.APPIMAGE ? { execPath: process.env.APPIMAGE } : undefined);
             app.exit(0);
           },
         })
