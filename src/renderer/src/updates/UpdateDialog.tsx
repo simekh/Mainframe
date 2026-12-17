@@ -1,5 +1,5 @@
 import { createEffect, createSignal, Match, Show, Switch, type JSX } from 'solid-js';
-import type { ByHandWhy, UpdateAvailable } from '../../../shared/types';
+import type { ByHandWhy, UpdateAvailable, UpdateHow } from '../../../shared/types';
 import { errorMessage } from '../bridgeError';
 import { openLinkLogged } from '../openLink';
 import Markdown from '../todo/MarkdownView';
@@ -42,18 +42,9 @@ function Release(props: {
   onInstall: () => void;
   onLater: () => void;
 }) {
-  const how = () => props.available.how;
-  const byHand = () => {
-    const h = how();
-    return h.kind === 'by-hand' ? h : undefined;
-  };
-  const download = () => {
-    const h = how();
-    return h.kind === 'download' ? h : undefined;
-  };
-  const asksPassword = () => {
-    const h = how();
-    return h.kind === 'one-click' && h.asksPassword;
+  const how = <K extends UpdateHow['kind']>(kind: K) => {
+    const h = props.available.how;
+    return h.kind === kind ? (h as Extract<UpdateHow, { kind: K }>) : undefined;
   };
   const updateLabel = () => {
     if (!props.installing) return 'Update';
@@ -70,52 +61,47 @@ function Release(props: {
       <div class="update-notes" data-testid="update-notes">
         <Markdown text={props.available.notes} />
       </div>
-      <Show
-        when={byHand()}
+      <Switch
         fallback={
           <>
-            <Show
-              when={download()}
-              fallback={
-                <>
-                  <p class="nt-hint">
-                    Updating restarts Mainframe. Your sessions stop and come back, as after Quit.
-                    {asksPassword() ? ' Your system asks for your password to install it.' : ''}
-                  </p>
-                  <div class="nt-actions">
-                    {later()}
-                    <button class="btn primary" type="button" disabled={props.installing} onClick={() => props.onInstall()}>
-                      {updateLabel()}
-                    </button>
-                  </div>
-                </>
-              }
-            >
-              {(d) => (
-                <>
-                  <p class="nt-hint">Mainframe couldn't update itself. Download the new version and install it over this one.</p>
-                  <div class="nt-actions">
-                    {later()}
-                    <button class="btn primary" type="button" onClick={() => openLinkLogged(d().url, 'updates')}>
-                      Open the download page
-                    </button>
-                  </div>
-                </>
-              )}
-            </Show>
+            <p class="nt-hint">
+              Updating restarts Mainframe. Your sessions stop and come back, as after Quit.
+              {how('one-click')?.asksPassword ? ' Your system asks for your password to install it.' : ''}
+            </p>
+            <div class="nt-actions">
+              {later()}
+              <button class="btn primary" type="button" disabled={props.installing} onClick={() => props.onInstall()}>
+                {updateLabel()}
+              </button>
+            </div>
           </>
         }
       >
-        {(h) => (
-          <>
-            <div class="update-by-hand">
-              <p>{WHY[h().why]()}</p>
-              <Commands commands={h().commands} />
-            </div>
-            <div class="nt-actions">{later()}</div>
-          </>
-        )}
-      </Show>
+        <Match when={how('by-hand')}>
+          {(h) => (
+            <>
+              <div class="update-by-hand">
+                <p>{WHY[h().why]()}</p>
+                <Commands commands={h().commands} />
+              </div>
+              <div class="nt-actions">{later()}</div>
+            </>
+          )}
+        </Match>
+        <Match when={how('download')}>
+          {(d) => (
+            <>
+              <p class="nt-hint">Mainframe couldn't update itself. Download the new version and install it over this one.</p>
+              <div class="nt-actions">
+                {later()}
+                <button class="btn primary" type="button" onClick={() => openLinkLogged(d().url, 'updates')}>
+                  Open the download page
+                </button>
+              </div>
+            </>
+          )}
+        </Match>
+      </Switch>
     </>
   );
 }
