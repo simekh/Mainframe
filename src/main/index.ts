@@ -63,9 +63,9 @@ const onMac = process.platform === 'darwin';
 /** How long a quit waits for the sessions it has hung up on to end. */
 const QUIT_WAIT_MS = 2000;
 
-// Windows ties notifications and the taskbar to the Start Menu shortcut with this id, which the installer makes.
+// Windows ties notifications and the taskbar to the Start Menu shortcut with this id, which only the installer makes: a clone keeps Electron's default.
 // The same id as MAC_BUNDLE_ID in scripts/macElectron.mjs, the app id the installers are built with.
-if (process.platform === 'win32') app.setAppUserModelId('dev.mainframe.app');
+if (process.platform === 'win32' && app.isPackaged) app.setAppUserModelId('dev.mainframe.app');
 
 // Every on-screen terminal holds a WebGL context; Chromium's default limit (16) is too low.
 app.commandLine.appendSwitch('max-active-webgl-contexts', '64');
