@@ -2,6 +2,7 @@
   "name": "mainframe",
   "version": "0.0.0",
   "private": true,
+  "author": "Simon Ekholm <10450519+simekh@users.noreply.github.com>",
   "main": "out/main/index.js",
   "allowScripts": {
     "fsevents": true,
@@ -13,6 +14,7 @@
     "build": "electron-vite build",
     "prestart": "npm install --include=dev --no-save --no-audit --no-fund",
     "start": "node scripts/start.mjs preview",
+    "dist": "node scripts/dist.mjs",
     "release": "node scripts/release.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -40,6 +42,7 @@
     "@types/node": "^24",
     "@xterm/headless": "6.1.0-beta.195",
     "electron": "44.11.4",
+    "electron-builder": "26.18.1",
     "electron-vite": "6.0.0",
     "typescript": "~5.9.3",
     "vite": "8.3.5",
