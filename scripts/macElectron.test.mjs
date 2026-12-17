@@ -83,7 +83,15 @@ describe('prepareMacElectron', () => {
 
 /** One record of `lsregister -dump Bundle`, cut down to the lines that matter. */
 const record = (path, id) =>
-  `--------------------------------------------------------------------------------\nbundle id:                  Mainframe (0x5498)\npath:                       ${path} (0x6de0)\nname:                       Mainframe\nidentifier:                 ${id}\ncodeInfoID:                 ${id}\n`;
+  [
+    '-'.repeat(80),
+    'bundle id:                  Mainframe (0x5498)',
+    `path:                       ${path} (0x6de0)`,
+    'name:                       Mainframe',
+    `identifier:                 ${id}`,
+    `codeInfoID:                 ${id}`,
+    '',
+  ].join('\n');
 
 describe('registerMacElectron', () => {
   const GONE = '/gone/worktree/node_modules/electron/dist/Electron.app';

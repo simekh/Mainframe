@@ -51,8 +51,8 @@ if (process.platform === 'darwin') {
   const { changed, error } = prepareMacElectron(app, icon, run);
   if (changed) console.log("Mainframe gave this copy of Electron its name and icon, so it can show notifications.");
   if (error) console.log(`Mainframe could not set up notifications (${error}); it starts without them.`);
-  const unregistered = registerMacElectron(app, run, existsSync);
-  if (unregistered) console.log(`Mainframe could not register itself with macOS (${unregistered}); notifications may not show.`);
+  const registerError = registerMacElectron(app, run, existsSync);
+  if (registerError) console.log(`Mainframe could not register itself with macOS (${registerError}); notifications may not show.`);
 }
 
 const restriction = orNull(() => readFileSync('/proc/sys/kernel/apparmor_restrict_unprivileged_userns', 'utf8'));
