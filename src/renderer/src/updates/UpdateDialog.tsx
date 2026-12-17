@@ -1,6 +1,7 @@
 import { createEffect, createSignal, Match, Show, Switch, type JSX } from 'solid-js';
 import type { ByHandWhy, UpdateAvailable } from '../../../shared/types';
 import { errorMessage } from '../bridgeError';
+import { openLinkLogged } from '../openLink';
 import Markdown from '../todo/MarkdownView';
 import { closeUpdateDialog, updateFace, updateView, versionOf } from './updateStore';
 
@@ -30,10 +31,33 @@ function Commands(props: { commands: string[] }) {
 }
 
 /** A release the app doesn't run yet: what it brings, then the Update button or the commands to run by hand. */
-function Release(props: { available: UpdateAvailable; current: string | null; installing: boolean; onInstall: () => void; onLater: () => void }) {
+function Release(props: {
+  available: UpdateAvailable;
+  current: string | null;
+  installing: boolean;
+  /** Whole percent while an installed app downloads, else null. */
+  downloading: number | null;
+  /** The download is done and the app is quitting to install it. */
+  restarting: boolean;
+  onInstall: () => void;
+  onLater: () => void;
+}) {
+  const how = () => props.available.how;
   const byHand = () => {
-    const how = props.available.how;
-    return how.kind === 'by-hand' ? how : undefined;
+    const h = how();
+    return h.kind === 'by-hand' ? h : undefined;
+  };
+  const download = () => {
+    const h = how();
+    return h.kind === 'download' ? h : undefined;
+  };
+  const asksPassword = () => {
+    const h = how();
+    return h.kind === 'one-click' && h.asksPassword;
+  };
+  const updateLabel = () => {
+    if (!props.installing) return 'Update';
+    return props.downloading !== null && !props.restarting ? `Downloading… ${props.downloading}%` : 'Restarting…';
   };
   const later = () => (
     <button class="btn" type="button" disabled={props.installing} onClick={() => props.onLater()}>
@@ -50,13 +74,35 @@ function Release(props: { available: UpdateAvailable; current: string | null; in
         when={byHand()}
         fallback={
           <>
-            <p class="nt-hint">Updating restarts Mainframe. Your sessions stop and come back, as after Quit.</p>
-            <div class="nt-actions">
-              {later()}
-              <button class="btn primary" type="button" disabled={props.installing} onClick={() => props.onInstall()}>
-                {props.installing ? 'Restarting…' : 'Update'}
-              </button>
-            </div>
+            <Show
+              when={download()}
+              fallback={
+                <>
+                  <p class="nt-hint">
+                    Updating restarts Mainframe. Your sessions stop and come back, as after Quit.
+                    {asksPassword() ? ' Your system asks for your password to install it.' : ''}
+                  </p>
+                  <div class="nt-actions">
+                    {later()}
+                    <button class="btn primary" type="button" disabled={props.installing} onClick={() => props.onInstall()}>
+                      {updateLabel()}
+                    </button>
+                  </div>
+                </>
+              }
+            >
+              {(d) => (
+                <>
+                  <p class="nt-hint">Mainframe couldn't update itself. Download the new version and install it over this one.</p>
+                  <div class="nt-actions">
+                    {later()}
+                    <button class="btn primary" type="button" onClick={() => openLinkLogged(d().url, 'updates')}>
+                      Open the download page
+                    </button>
+                  </div>
+                </>
+              )}
+            </Show>
           </>
         }
       >
@@ -82,6 +128,7 @@ function Release(props: { available: UpdateAvailable; current: string | null; in
 export default function UpdateDialog() {
   let dialog!: HTMLDialogElement;
   const [installing, setInstalling] = createSignal(false);
+  const [restarting, setRestarting] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
   createEffect(() => {
     if (updateFace() && !dialog.open) {
@@ -93,8 +140,9 @@ export default function UpdateDialog() {
   // On success the app quits. A refusal comes with the update state's commands, which then show in place of the button.
   const install = () => {
     setInstalling(true);
+    setRestarting(false);
     setError(null);
-    window.mainframe.installUpdate().catch((err: unknown) => {
+    window.mainframe.installUpdate().then(() => setRestarting(true), (err: unknown) => {
       setError(errorMessage(err));
       setInstalling(false);
     });
@@ -156,14 +204,15 @@ export default function UpdateDialog() {
               <>
                 <h2 id="update-heading">Mainframe {release().latest} is available</h2>
                 {failureLine()}
-                <Show when={error()}>
+                {/* The failure line above already says why a download failed: no second message for the same refusal. */}
+                <Show when={failure() ? null : error()}>
                   {(message) => (
                     <p class="nt-error" role="alert">
                       {message()}
                     </p>
                   )}
                 </Show>
-                <Release available={release()} current={updateView()?.current ?? null} installing={installing()} onInstall={install} onLater={close} />
+                <Release available={release()} current={updateView()?.current ?? null} installing={installing()} downloading={updateView()?.downloading ?? null} restarting={restarting()} onInstall={install} onLater={close} />
               </>
             )}
           </Match>
