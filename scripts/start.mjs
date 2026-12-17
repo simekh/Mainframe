@@ -3,13 +3,13 @@
 // app asks for, then starts Mainframe again. On macOS both first set up Electron to show notifications (macElectron.mjs).
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { readFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { applyUpdate, RELEASE_TAG } from './applyUpdate.mjs';
-import { prepareMacElectron } from './macElectron.mjs';
+import { prepareMacElectron, registerMacElectron } from './macElectron.mjs';
 import { sandboxFlags } from './sandboxFlags.mjs';
 
 /** The exit code by which the app asks for an update; UPDATE_EXIT_CODE in src/main/updates/updateService.ts. */
@@ -45,9 +45,14 @@ try {
 
 if (process.platform === 'darwin') {
   const app = join(dirname(require.resolve('electron/package.json')), 'dist', 'Electron.app');
-  const { changed, error } = prepareMacElectron(app, (cmd, args) => spawnSync(cmd, args, { stdio: 'pipe', encoding: 'utf8' }));
-  if (changed) console.log('Mainframe set up this copy of Electron to show notifications. macOS asks once to allow them.');
+  const icon = fileURLToPath(new URL('../resources/icon.png', import.meta.url));
+  // LaunchServices' dump runs to megabytes, past spawnSync's 1 MB default.
+  const run = (cmd, args) => spawnSync(cmd, args, { stdio: 'pipe', encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+  const { changed, error } = prepareMacElectron(app, icon, run);
+  if (changed) console.log("Mainframe gave this copy of Electron its name and icon, so it can show notifications.");
   if (error) console.log(`Mainframe could not set up notifications (${error}); it starts without them.`);
+  const unregistered = registerMacElectron(app, run, existsSync);
+  if (unregistered) console.log(`Mainframe could not register itself with macOS (${unregistered}); notifications may not show.`);
 }
 
 const restriction = orNull(() => readFileSync('/proc/sys/kernel/apparmor_restrict_unprivileged_userns', 'utf8'));
