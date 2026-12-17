@@ -20,7 +20,8 @@ describe('loginShellPath', () => {
   });
 });
 
-describe('runShell', () => {
+// The app asks no login shell on Windows.
+describe.skipIf(process.platform === 'win32')('runShell', () => {
   const until = new RegExp(`${M}.*?${M}`, 's');
   it.each([
     // An rc file that starts a background job, or never returns, holds the shell's output open: the answer can't wait for its exit.

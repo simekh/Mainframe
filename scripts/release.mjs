@@ -275,6 +275,9 @@ function buildMac(version, unsigned, repo) {
 async function publishInstallers(gh, { repo, tag, version, unsigned }) {
   const missing = missingAssets(version, gh.assetNames(tag));
   if (missing.some((label) => MAC_ASSETS.has(label))) {
+    // Checked before the push too; again here for --finish, which needs a Mac only when the Mac files are missing.
+    const problem = machineProblem(repo, unsigned);
+    if (problem) throw new Error(problem);
     console.log(`Building the Mac app ${version}${unsigned ? ' (unsigned)' : ''}: notarizing can take 5 to 25 minutes.`);
     const { files, feed } = buildMac(version, unsigned, repo);
     // The feed last, on its own: an upload cut off before it never leaves a feed naming another build's files.
@@ -320,8 +323,6 @@ async function finish(version, unsigned) {
   const remote = finishRemote(branch && gitOrEmpty(['config', `branch.${branch}.remote`]), remotesWithTag(tag), tag);
   const repo = githubRepo(gitOrEmpty(['remote', 'get-url', remote]));
   if (!repo || !ghAvailable()) throw new Error(`--finish needs gh and a remote on GitHub; ${remote} is not.`);
-  const problem = machineProblem(repo, unsigned);
-  if (problem) throw new Error(problem);
   try {
     await publishInstallers(github(repo), { repo, tag, version, unsigned });
   } catch (error) {
