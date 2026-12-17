@@ -4,6 +4,13 @@ import { FIRST_CHECK_MS, scheduleChecks, type Updates } from './updates';
 
 const NO_FEED = 'This copy of Mainframe has no update feed.';
 
+const messageOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+/** Whether two releases show the same. Here `how` is told by its kind alone: the release page and the password ask never change. */
+function sameRelease(a: UpdateAvailable | null, b: UpdateAvailable | null): boolean {
+  return a === b || (!!a && !!b && a.latest === b.latest && a.notes === b.notes && a.how.kind === b.how.kind);
+}
+
 /** The slice of electron-updater's AppUpdater that InstalledUpdates uses. */
 export interface UpdaterPort {
   autoDownload: boolean;
@@ -102,9 +109,9 @@ export class InstalledUpdates implements Updates {
   }
 
   /** One click, or, once a download has failed, the release page when there is one: another click would likely fail the same way. */
-  private how(): UpdateHow {
+  private how(failure: string | null): UpdateHow {
     const { releasePage, asksPassword } = this.deps;
-    if (this.failure && releasePage) return { kind: 'download', url: releasePage };
+    if (failure && releasePage) return { kind: 'download', url: releasePage };
     return asksPassword ? { kind: 'one-click', asksPassword: true } : { kind: 'one-click' };
   }
 
@@ -117,10 +124,10 @@ export class InstalledUpdates implements Updates {
         return { kind: 'up-to-date' };
       }
       const { version, releaseNotes } = result.updateInfo;
-      this.show({ available: { latest: version, notes: releaseNotesText(releaseNotes, version), how: this.how() } });
+      this.show({ available: { latest: version, notes: releaseNotesText(releaseNotes, version), how: this.how(this.failure) } });
       return { kind: 'available' };
     } catch (err) {
-      return { kind: 'failed', why: err instanceof Error ? err.message : String(err) };
+      return { kind: 'failed', why: messageOf(err) };
     }
   }
 
@@ -129,9 +136,9 @@ export class InstalledUpdates implements Updates {
     try {
       await this.deps.updater.downloadUpdate();
     } catch (err) {
-      this.show({ downloading: null, failure: err instanceof Error ? err.message : String(err) });
+      const failure = messageOf(err);
       // how() offers the release page now.
-      if (this.available) this.show({ available: { ...this.available, how: this.how() } });
+      this.show({ downloading: null, failure, available: this.available && { ...this.available, how: this.how(failure) } });
       throw err;
     }
     this.deps.requestQuit();
@@ -139,11 +146,11 @@ export class InstalledUpdates implements Updates {
 
   /** Tells the page only when what it shows changes. */
   private show(change: Partial<Pick<UpdateView, 'available' | 'failure' | 'downloading'>>): void {
-    const before = JSON.stringify(this.snapshot());
-    if (change.available !== undefined) this.available = change.available;
-    if (change.failure !== undefined) this.failure = change.failure;
-    if (change.downloading !== undefined) this.downloading = change.downloading;
-    const view = this.snapshot();
-    if (JSON.stringify(view) !== before) this.deps.onChange(view);
+    const { available = this.available, failure = this.failure, downloading = this.downloading } = change;
+    if (sameRelease(available, this.available) && failure === this.failure && downloading === this.downloading) return;
+    this.available = available;
+    this.failure = failure;
+    this.downloading = downloading;
+    this.deps.onChange(this.snapshot());
   }
 }
