@@ -1,0 +1,116 @@
+name: Release
+
+# Builds the Windows and Linux installers, checks that each installs and starts, and on a release tag uploads them
+# to that tag's draft release (the Mac build is signed on a Mac and uploaded from there).
+# To try it without a release, push a commit to a branch named diag-release-*: it builds and checks with version
+# 0.0.0 and uploads nothing, e.g.
+#   git push origin HEAD:diag-release-try
+#   gh run list --workflow release.yml --branch diag-release-try -L 1
+on:
+  push:
+    # Plain release tags only: a pre-release tag such as v1.2.3-beta.1 builds nothing.
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+    branches: ['diag-release-*']
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      # The version is the tag's; a diag-release-* branch builds 0.0.0. GITHUB_REPOSITORY names the update feed.
+      - name: Build
+        shell: bash
+        run: node scripts/dist.mjs --win --version "$([ "$GITHUB_REF_TYPE" = tag ] && echo "${GITHUB_REF_NAME#v}" || echo 0.0.0)"
+
+      # A friend's install: the one-click installer, silent, into their own AppData. Mainframe passes when it is
+      # still running after 60 seconds: the runner has no claude, so it waits at its setup screen.
+      - name: Install and start
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem dist\*Setup*.exe | Select-Object -First 1
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          $env:MAINFRAME_DATA_DIR = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'mainframe-data')
+          Start-Process "$env:LOCALAPPDATA\Programs\Mainframe\Mainframe.exe"
+          Start-Sleep -Seconds 60
+          Get-Process Mainframe -ErrorAction Stop | Format-Table Id, Path
+          Stop-Process -Name Mainframe -Force
+
+      # A missing file fails a branch run as well as a tag's.
+      - name: Upload
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          files=(dist/*Setup*.exe dist/*.exe.blockmap dist/latest.yml)
+          ls -l "${files[@]}"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber; fi
+
+  linux:
+    # Ubuntu 24.04 or later, which blocks Chromium's sandbox for apps without an AppArmor profile.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      # The version is the tag's; a diag-release-* branch builds 0.0.0. GITHUB_REPOSITORY names the update feed.
+      - name: Build
+        run: node scripts/dist.mjs --linux --version "$([ "$GITHUB_REF_TYPE" = tag ] && echo "${GITHUB_REF_NAME#v}" || echo 0.0.0)"
+
+      # The next two steps start each package the way a friend does. Surviving 60 seconds proves Chromium started:
+      # the runner has no claude, so Mainframe stays at its setup screen until `timeout` ends it (exit 124), and
+      # that is the pass. Any other exit fails, such as Chromium's "No usable sandbox" abort.
+      - name: Install and start the .deb
+        timeout-minutes: 5
+        run: |
+          sudo apt-get install -y ./dist/*.deb
+          set +e
+          export MAINFRAME_DATA_DIR="$(mktemp -d)"
+          timeout 60 xvfb-run -a mainframe 2>&1 | tee start.log
+          code=${PIPESTATUS[0]}
+          if [ "$code" -ne 124 ]; then echo "mainframe ended with exit code $code, not still running"; exit 1; fi
+          # The .deb's AppArmor profile lets it keep the sandbox, so Mainframe says nothing.
+          ! grep -q "without Chromium's sandbox" start.log
+
+      - name: Start the AppImage
+        timeout-minutes: 5
+        run: |
+          # AppImages need FUSE 2, which Ubuntu 24.04 names libfuse2t64.
+          sudo apt-get install -y libfuse2t64
+          chmod +x dist/*.AppImage
+          set +e
+          export MAINFRAME_DATA_DIR="$(mktemp -d)"
+          timeout 60 xvfb-run -a dist/*.AppImage 2>&1 | tee start.log
+          code=${PIPESTATUS[0]}
+          if [ "$code" -ne 124 ]; then echo "The AppImage ended with exit code $code, not still running"; exit 1; fi
+          # An AppImage can't bring an AppArmor profile, so Mainframe must have said it starts without the sandbox.
+          grep -q "without Chromium's sandbox" start.log
+
+      # A missing file fails a branch run as well as a tag's.
+      - name: Upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          files=(dist/*.deb dist/*.AppImage dist/latest-linux.yml)
+          ls -l "${files[@]}"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber; fi
