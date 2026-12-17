@@ -55,13 +55,15 @@ describe('builderConfig', () => {
     expect(builderConfig({ version: '1.2.3', repo: null, unsigned }).mac).toMatchObject(expected);
   });
 
-  it('names the app the same on every system, the Windows installer as its update feed does, and keeps node-pty as installed', () => {
+  it('names the app the same on every system, the installers as the release and update feeds expect them, and keeps node-pty as installed', () => {
     const config = builderConfig({ version: '1.2.3', repo: null, unsigned: false });
     expect(config).toMatchObject({
       appId: MAC_BUNDLE_ID,
       productName: 'Mainframe',
       npmRebuild: false,
       linux: { executableName: 'mainframe' },
+      // Both Mac archs carry their arch, so the release can tell them apart; the updater picks by `arm64` in the name.
+      mac: { artifactName: '${productName}-${version}-${arch}.${ext}' },
       // latest.yml names the installer with dashes; GitHub would turn the default name's spaces into dots.
       win: { artifactName: '${productName}-Setup-${version}.${ext}' },
     });

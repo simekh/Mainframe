@@ -62,7 +62,12 @@ jobs:
             [[ " ${files[*]} " == *" dist/$name "* ]] || { echo "$feed names $name, which is not among: ${files[*]}"; exit 1; }
           done
           ls -l "${files[@]}" "$feed"
-          if [ "$GITHUB_REF_TYPE" = tag ]; then gh release upload "$GITHUB_REF_NAME" "${files[@]}" "$feed" --clobber; fi
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            # npm run release creates the tag's draft release just after pushing the tag: give it up to 10 minutes.
+            for i in $(seq 40); do gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 && break; sleep 15; done
+            gh release view "$GITHUB_REF_NAME" > /dev/null || { echo "There is no release for $GITHUB_REF_NAME after 10 minutes. Create its draft (gh release create $GITHUB_REF_NAME --draft --verify-tag), then re-run this job."; exit 1; }
+            gh release upload "$GITHUB_REF_NAME" "${files[@]}" "$feed" --clobber
+          fi
 
   linux:
     # Ubuntu 24.04 or later, which blocks Chromium's sandbox for apps without an AppArmor profile.
@@ -124,4 +129,9 @@ jobs:
             [[ " ${files[*]} " == *" dist/$name "* ]] || { echo "$feed names $name, which is not among: ${files[*]}"; exit 1; }
           done
           ls -l "${files[@]}" "$feed"
-          if [ "$GITHUB_REF_TYPE" = tag ]; then gh release upload "$GITHUB_REF_NAME" "${files[@]}" "$feed" --clobber; fi
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            # npm run release creates the tag's draft release just after pushing the tag: give it up to 10 minutes.
+            for i in $(seq 40); do gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 && break; sleep 15; done
+            gh release view "$GITHUB_REF_NAME" > /dev/null || { echo "There is no release for $GITHUB_REF_NAME after 10 minutes. Create its draft (gh release create $GITHUB_REF_NAME --draft --verify-tag), then re-run this job."; exit 1; }
+            gh release upload "$GITHUB_REF_NAME" "${files[@]}" "$feed" --clobber
+          fi

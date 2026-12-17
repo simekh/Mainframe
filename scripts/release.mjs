@@ -1,14 +1,18 @@
-// `npm run release`: cuts a release of this clone. It moves the notes under `## Unreleased` in CHANGELOG.md to a
-// `## <version> · <date>` section, commits that, tags it `v<version>` and pushes both to the branch's remote.
-// The app reads those two things (the tag and the heading) to tell users about the release.
+// `npm run release [x.y.z] [--yes] [--unsigned]`: cuts a release of this clone. It moves the notes under
+// `## Unreleased` in CHANGELOG.md to a `## <version> · <date>` section, commits that, tags it `v<version>` and pushes
+// both to the branch's remote. The app reads those two things (the tag and the heading) to tell users about the release.
+// On GitHub, with gh, it then publishes the installers: a draft release for the tag, the Mac files built and signed
+// here (scripts/dist.mjs), the Windows and Linux files from CI (.github/workflows/release.yml), and once all are there
+// the draft becomes the latest release. `npm run release -- --finish x.y.z` picks that up again for a pushed tag.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 
 // Numbers without leading zeros, as the app's parseTag reads them.
 const TAG = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+const OPTIONS = '--yes, --unsigned and --finish <version>';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 const parts = (match) => match.slice(1).map(Number);
@@ -66,6 +70,77 @@ export function githubRepo(url) {
   return match ? `github.com/${match[1]}/${match[2]}` : null;
 }
 
+/** The command line: `--yes`, `--unsigned`, `--finish <x.y.z>` and an explicit version. Throws on anything else. */
+export function parseArgs(argv) {
+  const parsed = { yes: false, unsigned: false, finish: null, explicit: undefined };
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === '--yes') parsed.yes = true;
+    else if (arg === '--unsigned') parsed.unsigned = true;
+    else if (arg === '--finish') {
+      parsed.finish = argv[++i] ?? '';
+      if (!VERSION.test(parsed.finish)) throw new Error(`--finish needs a version like 1.2.3, not "${parsed.finish}".`);
+    } else if (arg.startsWith('-')) throw new Error(`Unknown option ${arg}. The options are ${OPTIONS}.`);
+    else parsed.explicit ??= arg;
+  }
+  return parsed;
+}
+
+const API_KEY = ['APPLE_API_KEY', 'APPLE_API_KEY_ID', 'APPLE_API_ISSUER'];
+
+/**
+ * Null when this Mac can sign and notarize; else why not. `identities` is `security find-identity -v -p codesigning`'s
+ * output. Notarizing takes a notarytool keychain profile or an App Store Connect API key, as electron-builder reads them.
+ */
+export function signingReady(env, identities) {
+  const problems = [];
+  if (!identities.includes('"Developer ID Application:')) {
+    problems.push('No "Developer ID Application" signing identity is in the keychain.');
+  }
+  if (!env.APPLE_KEYCHAIN_PROFILE) {
+    const missing = API_KEY.filter((name) => !env[name]);
+    if (missing.length === API_KEY.length) {
+      problems.push(`Notarizing needs APPLE_KEYCHAIN_PROFILE (a notarytool keychain profile), or ${API_KEY.join(', ')}.`);
+    } else if (missing.length) {
+      problems.push(`The App Store Connect API key is missing ${missing.join(', ')}.`);
+    }
+  }
+  return problems.length ? `${problems.join(' ')} Set them up, or release with --unsigned.` : null;
+}
+
+/** The files a release needs, each a label and a test of a file's name. */
+function expectedAssets(version) {
+  // The version stands alone in the name: 1.2.3 is not in Mainframe-11.2.3.zip.
+  const versioned = new RegExp(`(^|[-_])${version.replaceAll('.', '\\.')}([-_.]|$)`);
+  const file = (ext, word = '') => (name) => versioned.test(name) && name.includes(word) && name.endsWith(ext);
+  const exactly = (expected) => (name) => name === expected;
+  return [
+    { label: 'latest-mac.yml', mac: true, test: exactly('latest-mac.yml') },
+    { label: 'an arm64 .dmg', mac: true, test: file('.dmg', 'arm64') },
+    { label: 'an x64 .dmg', mac: true, test: file('.dmg', 'x64') },
+    { label: 'an arm64 .zip', mac: true, test: file('.zip', 'arm64') },
+    { label: 'an x64 .zip', mac: true, test: file('.zip', 'x64') },
+    { label: 'latest.yml', test: exactly('latest.yml') },
+    { label: 'a Setup .exe', test: file('.exe', 'Setup') },
+    { label: 'latest-linux.yml', test: exactly('latest-linux.yml') },
+    { label: 'a .deb', test: file('.deb') },
+    { label: 'an .AppImage', test: file('.AppImage') },
+  ];
+}
+
+/** What the release of `version` still lacks, as labels such as `an x64 .dmg`, given its files' `names`. */
+export function missingAssets(version, names) {
+  return expectedAssets(version)
+    .filter((expected) => !names.some(expected.test))
+    .map((expected) => expected.label);
+}
+
+/** The files an update feed (latest*.yml) names that are not among `names`: the app's update request would 404 on them. */
+export function feedFilesMissing(feed, names) {
+  const named = [...feed.matchAll(/^ *(?:- )?(?:url|path): *(\S+)/gm)].map((match) => match[1]);
+  return [...new Set(named)].filter((name) => !names.includes(name));
+}
+
 /** `17 Nov 2026`, the date format the app's changelog parser expects. */
 function formatDate(now) {
   return `${now.getDate()} ${MONTHS[now.getMonth()]} ${now.getFullYear()}`;
@@ -102,15 +177,98 @@ function ghAvailable() {
   return spawnSync('gh', ['--version'], { stdio: 'ignore' }).status === 0;
 }
 
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** The release's steps on GitHub, each through gh on `repo`. */
+function github(repo) {
+  const gh = (args, options = {}) => {
+    const result = spawnSync('gh', [...args, '--repo', repo], { encoding: 'utf8', ...options });
+    if (result.status !== 0) throw new Error(`gh ${args.slice(0, 2).join(' ')} failed: ${(result.stderr || '').trim()}`);
+    return result.stdout;
+  };
+  return {
+    createDraft: (tag, version, notes) =>
+      gh(['release', 'create', tag, '--draft', '--verify-tag', '--title', version, '--notes-file', '-'], { input: notes }),
+    assetNames: (tag) => JSON.parse(gh(['release', 'view', tag, '--json', 'assets'])).assets.map((asset) => asset.name),
+    upload: (tag, files) => gh(['release', 'upload', tag, ...files, '--clobber']),
+    publish: (tag) => gh(['release', 'edit', tag, '--draft=false', '--latest']),
+    /** Waits for CI's Release run on `sha` to appear (up to 2 minutes), then for it to finish. Throws when it fails. */
+    async watchCi(sha) {
+      for (let tries = 0; ; tries++) {
+        const [run] = JSON.parse(gh(['run', 'list', '--workflow', 'release.yml', '--commit', sha, '--json', 'databaseId', '-L', '1']));
+        if (run) {
+          const id = String(run.databaseId);
+          const watch = spawnSync('gh', ['run', 'watch', id, '--exit-status', '--repo', repo], { stdio: 'inherit' });
+          if (watch.status !== 0) throw new Error(`CI's Release run failed. See why with: gh run view ${id} --repo ${repo} --log-failed`);
+          return;
+        }
+        if (tries === 12) throw new Error(`CI's Release run for ${sha.slice(0, 7)} did not start within 2 minutes.`);
+        await sleep(10_000);
+      }
+    },
+  };
+}
+
+/** Builds the signed Mac files into dist/ and returns them with their update feed, refusing a feed that names others. */
+function buildMac(version, unsigned) {
+  const args = ['scripts/dist.mjs', '--mac', '--version', version, ...(unsigned ? ['--unsigned'] : [])];
+  if (spawnSync(process.execPath, args, { stdio: 'inherit' }).status !== 0) throw new Error('The Mac build failed.');
+  const files = readdirSync('dist').filter((name) => name.includes(`-${version}-`) && /\.(dmg|zip)(\.blockmap)?$/.test(name));
+  const unlisted = feedFilesMissing(readFileSync('dist/latest-mac.yml', 'utf8'), files);
+  if (unlisted.length) throw new Error(`dist/latest-mac.yml names ${unlisted.join(', ')}, which the Mac build did not make.`);
+  return [...files, 'latest-mac.yml'].map((name) => `dist/${name}`);
+}
+
+/** Steps 4 to 6 of a release: the Mac files (unless the draft has them), CI's files, then the draft goes live. */
+async function publishInstallers(gh, { tag, version, unsigned }) {
+  const missing = missingAssets(version, gh.assetNames(tag));
+  if (expectedAssets(version).some((expected) => expected.mac && missing.includes(expected.label))) {
+    const problem = signingProblem(unsigned);
+    if (problem) throw new Error(`The Mac app can't be signed: ${problem}`);
+    console.log(`Building the Mac app ${version}${unsigned ? ' (unsigned)' : ''}: notarizing can take 5 to 25 minutes.`);
+    gh.upload(tag, buildMac(version, unsigned));
+    console.log(`Uploaded the Mac files to the draft release ${tag}.`);
+  }
+  console.log('Waiting for CI to build and upload the Windows and Linux installers.');
+  await gh.watchCi(git(['rev-parse', `${tag}^{commit}`]));
+  const stillMissing = missingAssets(version, gh.assetNames(tag));
+  if (stillMissing.length) throw new Error(`The draft release ${tag} still lacks ${stillMissing.join(', ')}.`);
+  gh.publish(tag);
+  console.log(`Published the release ${tag} with the installers for macOS, Windows and Linux.`);
+}
+
+function signingProblem(unsigned) {
+  if (unsigned) return null;
+  const identities = spawnSync('security', ['find-identity', '-v', '-p', 'codesigning'], { encoding: 'utf8' }).stdout ?? '';
+  return signingReady(process.env, identities);
+}
+
+/** The branch's remote, or origin when HEAD is not on a branch (such as a checked-out tag). */
+function remoteOf(branch) {
+  return (branch && gitOrEmpty(['config', `branch.${branch}.remote`])) || 'origin';
+}
+
+async function finish(version, unsigned) {
+  const tag = `v${version}`;
+  if (git(['rev-parse', 'HEAD']) !== gitOrEmpty(['rev-parse', '--verify', '--quiet', `${tag}^{commit}`])) {
+    throw new Error(`HEAD is not at ${tag}. Check out that tag first: git checkout ${tag}`);
+  }
+  const repo = githubRepo(gitOrEmpty(['remote', 'get-url', remoteOf(gitOrEmpty(['symbolic-ref', '--short', 'HEAD']))]));
+  if (!repo || !ghAvailable()) throw new Error('--finish needs gh and a remote on GitHub.');
+  try {
+    await publishInstallers(github(repo), { tag, version, unsigned });
+  } catch (error) {
+    throw new Error(`${error.message}\nTo try again: npm run release -- --finish ${version}`);
+  }
+}
+
 async function main() {
-  const args = process.argv.slice(2);
-  const unknown = args.find((arg) => arg.startsWith('-') && arg !== '--yes');
-  if (unknown) throw new Error(`Unknown option ${unknown}. The only option is --yes.`);
-  const yes = args.includes('--yes');
-  const explicit = args.find((arg) => !arg.startsWith('-'));
+  const { yes, unsigned, finish: finishing, explicit } = parseArgs(process.argv.slice(2));
 
   const root = git(['rev-parse', '--show-toplevel']);
   process.chdir(root);
+
+  if (finishing) return finish(finishing, unsigned);
 
   const branch = gitOrEmpty(['symbolic-ref', '--short', 'HEAD']);
   if (!branch) throw new Error('HEAD is not on a branch.');
@@ -146,6 +304,14 @@ async function main() {
   const tag = `v${version}`;
   if (gitOrEmpty(['rev-parse', '--verify', '--quiet', `refs/tags/${tag}`])) throw new Error(`Tag ${tag} already exists.`);
 
+  // The installers need GitHub; without it the release stops once pushed, as before.
+  const repo = githubRepo(gitOrEmpty(['remote', 'get-url', remote]));
+  const onGithub = Boolean(repo) && ghAvailable();
+  if (onGithub) {
+    const problem = signingProblem(unsigned);
+    if (problem) throw new Error(`The Mac app can't be signed: ${problem}`);
+  }
+
   const cut = cutRelease(changelog, version, formatDate(new Date()));
   console.log(`Release ${version}\n\n${unreleased}\n`);
   if (!yes) {
@@ -166,19 +332,19 @@ async function main() {
   }
   console.log(`Released ${version}: pushed ${upstreamName} and ${tag} to ${remote}.`);
 
-  const repo = githubRepo(gitOrEmpty(['remote', 'get-url', remote]));
-  if (!repo || !ghAvailable()) {
+  if (!onGithub) {
     console.log('Skipped the GitHub Release: the remote is not on GitHub, or gh is not installed.');
     return;
   }
   // On the remote just pushed to, not gh's default repository, and for the tag just pushed: never one gh would create.
-  const ghArgs = ['release', 'create', tag, '--repo', repo, '--verify-tag', '--title', version, '--notes-file', '-'];
-  const result = spawnSync('gh', ghArgs, {
-    input: unreleased,
-    encoding: 'utf8',
-  });
-  if (result.status === 0) console.log(`Created the GitHub Release for ${tag}.`);
-  else console.log(`The GitHub Release was not created (gh exited ${result.status}): ${(result.stderr || '').trim()}`);
+  try {
+    const gh = github(repo);
+    gh.createDraft(tag, version, unreleased);
+    console.log(`Created the draft GitHub Release for ${tag}.`);
+    await publishInstallers(gh, { tag, version, unsigned });
+  } catch (error) {
+    throw new Error(`${error.message}\nThe tag ${tag} is pushed. To finish the release: npm run release -- --finish ${version}`);
+  }
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

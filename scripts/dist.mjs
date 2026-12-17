@@ -58,6 +58,8 @@ export function builderConfig({ version, repo, feedUrl, unsigned }) {
         { target: 'dmg', arch: bothArchs },
         { target: 'zip', arch: bothArchs },
       ],
+      // Both archs named by their arch (x64 too), so the release tells them apart; the updater picks by `arm64`.
+      artifactName: '${productName}-${version}-${arch}.${ext}',
       category: 'public.app-category.developer-tools',
       hardenedRuntime: true,
       notarize: !unsigned,
