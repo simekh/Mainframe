@@ -1,14 +1,12 @@
 import { writeFile } from 'node:fs/promises';
 import type { CheckResult, UpdateAvailable, UpdateHow, UpdateView } from '../../shared/types';
 import { byHand, changelogAt, howToUpdate, releaseRemote, remoteNewest, runningVersion } from './updateGit';
-import type { Updates } from './updates';
+import { CHECK_EVERY_MS, FIRST_CHECK_MS, scheduleChecks, type Updates } from './updates';
 import { compareVersions, formatVersion, notesSince, type Version } from './versions';
 
 /** The exit code that asks start.mjs to update to the tag in its file, then start Mainframe again. */
-export const UPDATE_EXIT_CODE = 75;
+const UPDATE_EXIT_CODE = 75;
 
-export const FIRST_CHECK_MS = 10_000;
-export const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
 const NO_REMOTE = 'This copy of Mainframe has no git remote to check.';
 
 /** Why a check failed, in plain words: git's own message without the command line, or that the remote timed out. */
@@ -45,7 +43,7 @@ export class UpdateService implements Updates {
   /** The remote and tag the known release came from, for install(). */
   private source: Source | null = null;
   private checking: Promise<CheckResult> | null = null;
-  private timers: ReturnType<typeof setTimeout>[] = [];
+  private stopChecks: (() => void) | null = null;
 
   constructor(private readonly deps: UpdateDeps) {
     this.running = runningVersion(deps.dir).then(
@@ -89,21 +87,12 @@ export class UpdateService implements Updates {
 
   /** The automatic checks: the first shortly after start, then every 6 hours. After an update that didn't finish, the constructor made the first. */
   start(): void {
-    this.timers.push(
-      setTimeout(
-        () => {
-          void this.check();
-          this.timers.push(setInterval(() => void this.check(), CHECK_EVERY_MS));
-        },
-        this.deps.failure ? CHECK_EVERY_MS : FIRST_CHECK_MS,
-      ),
-    );
+    this.stopChecks = scheduleChecks(() => void this.check(), this.deps.failure ? CHECK_EVERY_MS : FIRST_CHECK_MS);
   }
 
   stop(): void {
-    // clearTimeout clears an interval too.
-    for (const timer of this.timers) clearTimeout(timer);
-    this.timers = [];
+    this.stopChecks?.();
+    this.stopChecks = null;
   }
 
   /** Ends in the code that has start.mjs take the update. */

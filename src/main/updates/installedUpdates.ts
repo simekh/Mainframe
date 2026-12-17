@@ -1,7 +1,6 @@
 import type { CheckResult, UpdateAvailable, UpdateHow, UpdateView } from '../../shared/types';
 import { releaseNotesText } from './releaseNotes';
-import { CHECK_EVERY_MS, FIRST_CHECK_MS } from './updateService';
-import type { Updates } from './updates';
+import { FIRST_CHECK_MS, scheduleChecks, type Updates } from './updates';
 
 const NO_FEED = 'This copy of Mainframe has no update feed.';
 
@@ -42,7 +41,7 @@ export class InstalledUpdates implements Updates {
   private downloading: number | null = null;
   private checking: Promise<CheckResult> | null = null;
   private installing: Promise<void> | null = null;
-  private timers: ReturnType<typeof setTimeout>[] = [];
+  private stopChecks: (() => void) | null = null;
   private finishing = false;
 
   constructor(private readonly deps: InstalledUpdateDeps) {
@@ -84,18 +83,12 @@ export class InstalledUpdates implements Updates {
 
   /** The automatic checks: the first shortly after start, then every 6 hours. */
   start(): void {
-    this.timers.push(
-      setTimeout(() => {
-        void this.check();
-        this.timers.push(setInterval(() => void this.check(), CHECK_EVERY_MS));
-      }, FIRST_CHECK_MS),
-    );
+    this.stopChecks = scheduleChecks(() => void this.check(), FIRST_CHECK_MS);
   }
 
   stop(): void {
-    // clearTimeout clears an interval too.
-    for (const timer of this.timers) clearTimeout(timer);
-    this.timers = [];
+    this.stopChecks?.();
+    this.stopChecks = null;
   }
 
   /** Installs silently and starts the new release. */

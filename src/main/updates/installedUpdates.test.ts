@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { InstalledUpdates, type UpdaterPort } from './installedUpdates';
 import { releaseNotesText } from './releaseNotes';
 
@@ -34,8 +34,6 @@ function make(over: { asksPassword?: boolean; releasePage?: string | null } = {}
   });
   return { updates, updater, onChange, requestQuit, relaunch };
 }
-
-afterEach(() => vi.useRealTimers());
 
 describe('InstalledUpdates.check', () => {
   it('is up to date when the feed has the running version, and downloads nothing by itself', async () => {
@@ -114,22 +112,5 @@ describe('InstalledUpdates.finishQuit', () => {
     updater.emit('error', new Error('pkexec: Request dismissed'));
     updater.emit('error', new Error('dpkg failed'));
     expect(relaunch).toHaveBeenCalledTimes(relaunches);
-  });
-});
-
-describe('InstalledUpdates.start', () => {
-  it('checks 10 s after start, then every 6 hours, until stopped', async () => {
-    vi.useFakeTimers();
-    const { updates, updater } = make();
-    updates.start();
-    await vi.advanceTimersByTimeAsync(9_999);
-    expect(updater.checkForUpdates).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(1);
-    expect(updater.checkForUpdates).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(6 * 60 * 60 * 1000);
-    expect(updater.checkForUpdates).toHaveBeenCalledTimes(2);
-    updates.stop();
-    await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000);
-    expect(updater.checkForUpdates).toHaveBeenCalledTimes(2);
   });
 });
