@@ -205,7 +205,7 @@ export default function UpdateDialog() {
                 <h2 id="update-heading">Mainframe {release().latest} is available</h2>
                 {failureLine()}
                 {/* The failure line above already says why a download failed: no second message for the same refusal. */}
-                <Show when={failure() ? null : error()}>
+                <Show when={error() !== failure() ? error() : null}>
                   {(message) => (
                     <p class="nt-error" role="alert">
                       {message()}
