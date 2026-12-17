@@ -106,9 +106,9 @@ Per system:
   unless it is told unsigned is meant (a flag, for forks), since a signed install can't update to it (designer's call).
 - Entitlements: whatever node-pty needs under hardened runtime, found by the first test build (below); none beyond
   Electron's defaults unless the test shows a need.
-- **Windows:** unsigned. The update signature check must be turned off for unsigned builds
-  (`verifyUpdateCodeSignature: false` or the v26 equivalent), since there is no publisher to check. The GitHub Release
-  over HTTPS plus electron-updater's sha512 check is then what an update is trusted on. The README says this plainly.
+- **Windows:** unsigned. electron-updater 6.x skips the update signature check when the build has no publisher
+  (an unsigned build has none; checked in its source, 2026-12-17), so no option is needed. The GitHub Release over
+  HTTPS plus electron-updater's sha512 check is then what an update is trusted on. The README says this plainly.
 - **Linux:** unsigned.
 
 ### Starting from Finder, the Start menu or a launcher
@@ -120,8 +120,8 @@ Per system:
   setup screen and **Find claude…** handle what's still missing. Not on Windows, where GUI apps get the user's PATH.
   Use an existing small package (`shell-env`) or a few lines of our own: builder's call. The clone started by
   `npm start` keeps its terminal's PATH and skips this.
-- **Linux sandbox:** the `.deb` sets up Chromium's `chrome-sandbox` helper when it installs (electron-builder's default
-  for `.deb`; check it), so the sandbox stays on. The AppImage can't have a setuid helper; where Ubuntu blocks the
+- **Linux sandbox:** the `.deb`'s install script (electron-builder's default) installs an AppArmor profile on
+  Ubuntu 24+, or makes `chrome-sandbox` setuid where user namespaces are off, so the sandbox stays on. The AppImage can't have a setuid helper; where Ubuntu blocks the
   sandbox it starts without it and says so, as `npm start` does today (`scripts/sandboxFlags.mjs`'s logic, applied in
   the app before Chromium starts). The README names `libfuse2` for AppImage on Ubuntu 24.04.
 - **Data folder:** the installed app uses the same data folder as the clone, so `projects.json`, `settings.json` and
