@@ -20,4 +20,21 @@ describe('loadTerminalFont', () => {
     });
     await expect(loadTerminalFont({ load })).resolves.toBeUndefined();
   });
+
+  it('a font that fails fast still waits for the others', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    let finish = () => {};
+    const slow = new Promise<FontFace[]>((resolve) => (finish = () => resolve([])));
+    const load = vi.fn(async (font: string) => {
+      if (font.includes('Atkinson')) throw new SyntaxError('Could not resolve the font');
+      return font.includes('JetBrains') ? slow : [];
+    });
+    let done = false;
+    const loading = loadTerminalFont({ load }).then(() => (done = true));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(done).toBe(false);
+    finish();
+    await loading;
+    expect(done).toBe(true);
+  });
 });
