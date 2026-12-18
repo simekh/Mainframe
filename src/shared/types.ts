@@ -105,6 +105,10 @@ export interface GitIdentity {
   email: string;
 }
 
+/** Both filled in, and the email has an @. */
+export const isGitIdentity = (id: GitIdentity | undefined): id is GitIdentity =>
+  id !== undefined && id.name.trim() !== '' && id.email.trim().includes('@');
+
 /** Which agents Mainframe uses, and the one the manager, the Todo sync and new tasks run on. */
 export interface AgentChoice {
   ticked: AgentName[];
@@ -128,6 +132,11 @@ export interface SetupView {
   lookedAgain: boolean;
   /** Everything needed is found at a first start: the agents step and the project question, starting from this choice. */
   ask: AgentChoice | null;
+  /** What this computer offers to install git. */
+  gitInstall: GitInstall;
+  gitInstalling: GitInstalling;
+  /** Git has no name or email at a first start: what it has, to be completed before a project is chosen. */
+  identity: GitIdentity | null;
 }
 
 /** One agent in Settings: as the setup screen shows it, with its saved options. */

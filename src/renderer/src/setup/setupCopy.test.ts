@@ -38,6 +38,9 @@ const view = (over: Over = {}): SetupView => {
     },
     lookedAgain: false,
     ask: null,
+    gitInstall: { kind: 'run' },
+    gitInstalling: null,
+    identity: null,
     ...rest,
   };
 };

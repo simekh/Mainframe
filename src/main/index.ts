@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import os from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import {
   app,
   BrowserWindow,
@@ -40,9 +40,11 @@ import { recordingOutlets, systemOutlets } from './notify/outlets';
 import { ProjectRegistry } from './projectRegistry';
 import { findExecutable, type ExecutableLookup } from './pty/findExecutable';
 import { spawnNodePty } from './pty/nodePty';
-import { buildSpawnEnv } from './pty/spawnEnv';
+import { buildSpawnEnv, putOnPath } from './pty/spawnEnv';
 import { localFiles, SessionHost } from './pty/sessionHost';
 import { AgentsInUse } from './setup/agentsInUse';
+import { gitIdentityStore } from './setup/gitIdentity';
+import { execInstall, gitInstaller } from './setup/gitInstall';
 import { runVersion } from './setup/programChecks';
 import { readSettings, type AppSettings } from './setup/settings';
 import { SetupFlow } from './setup/setupFlow';
@@ -708,6 +710,15 @@ async function launch(config: AppConfig): Promise<void> {
       if (!quitting) await start(config, programs, agentsFrom(found), dirs, win, zoom, () => theme);
     },
     warn: console.warn,
+    installer: gitInstaller(lookup, execInstall(programs.env)),
+    identity: gitIdentityStore(programs.env),
+    pollMs: 3000,
+    // Git installed while Mainframe runs may be in a folder its PATH doesn't name (Windows): the sessions and
+    // Mainframe's own git calls get it too.
+    gitFound: (path) => {
+      putOnPath(programs.env, dirname(path), process.platform);
+      putOnPath(process.env as Record<string, string>, dirname(path), process.platform);
+    },
   });
   // The calls are registered in the same turn, before the page can make one.
   const begun = flow.begin();

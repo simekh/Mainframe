@@ -1,9 +1,20 @@
-import { AGENT_ORDER, type AgentChoice, type AgentName, type ProgramCheck, type SetupView } from '../../shared/types';
+import {
+  AGENT_ORDER,
+  isGitIdentity,
+  type AgentChoice,
+  type AgentName,
+  type GitIdentity,
+  type GitInstalling,
+  type ProgramCheck,
+  type SetupView,
+} from '../../shared/types';
 import type { ExecutableLookup } from '../pty/findExecutable';
 import { hasProjectsFile, rememberedProjects } from '../projects';
 import { ADAPTERS } from '../agents/adapters';
 import type { AgentSetting } from '../agents/agent';
 import { agentStatus, runDefault, usableChecks } from './agentChoice';
+import type { GitInstaller } from './gitInstall';
+import type { IdentityStore } from './gitIdentity';
 import { checkGit, type VersionRunner } from './programChecks';
 import { readSettings, writeSettings, type AppSettings } from './settings';
 
@@ -24,6 +35,12 @@ export interface SetupDeps {
   /** Starts Mainframe on these projects with what was found, and settles once they have answered. */
   start(found: { settings: AppSettings; checks: Record<AgentName, ProgramCheck> }, projectDirs: string[]): Promise<void>;
   warn(msg: string): void;
+  installer: GitInstaller;
+  identity: IdentityStore;
+  /** How often git is looked for while it isn't found. */
+  pollMs: number;
+  /** Git works, at this path: called before anything starts, so it can be put where sessions and Mainframe run it. */
+  gitFound(path: string): void;
 }
 
 type Checks = Record<AgentName, ProgramCheck>;
@@ -45,6 +62,12 @@ export class SetupFlow {
   /** The action in progress, so a second click while it waits on a dialog or a check starts nothing new. */
   private pending: Promise<void> | null = null;
   private started = false;
+  private installing: GitInstalling = null;
+  /** An installer is running: a second Install git starts nothing. */
+  private installRunning = false;
+  /** Git's name and email while one is missing at a first start. */
+  private identity: GitIdentity | null = null;
+  private poll: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private readonly deps: SetupDeps) {}
 
@@ -83,6 +106,25 @@ export class SetupFlow {
     });
   }
 
+  /**
+   * Starts the platform's installer. It runs beside the other actions, as it can take minutes, and git is looked for
+   * all along: Apple's installer returns before it is done, and winget once it is.
+   */
+  async installGit(): Promise<void> {
+    if (this.installRunning || this.started || this.git.state === 'found') return;
+    this.installRunning = true;
+    try {
+      this.installing = 'running';
+      this.republish();
+      const outcome = await this.deps.installer.install();
+      this.installing = outcome ?? 'running';
+      if (outcome === null) await this.lookForGit();
+      else this.republish();
+    } finally {
+      this.installRunning = false;
+    }
+  }
+
   /** At a later start whose ticked agents don't work: ticks a found agent and makes it the default, then starts as usual. */
   useAgent(name: AgentName): Promise<void> {
     return this.once(async () => {
@@ -93,12 +135,18 @@ export class SetupFlow {
   }
 
   /** The welcome counts as seen only here, so quitting before a project is chosen shows it again. */
-  chooseProject(choice: AgentChoice): Promise<void> {
+  chooseProject(choice: AgentChoice, identity?: GitIdentity): Promise<void> {
     return this.once(async () => {
-      if (this.ready() === null) return;
+      const git = this.ready() === null ? null : this.git;
+      if (git?.state !== 'found') return;
       const found = this.foundAgents();
       if (choice.ticked.length === 0 || !choice.ticked.every((name) => found.includes(name)) || !choice.ticked.includes(choice.defaultAgent)) {
         throw new Error("That choice of agents can't be used");
+      }
+      if (this.identity !== null) {
+        if (!isGitIdentity(identity)) throw new Error('Git needs a name and an email for your commits');
+        await this.deps.identity.save(git.path, identity);
+        this.identity = null;
       }
       const dir = await this.deps.pickFolder();
       if (dir === undefined) return;
@@ -127,6 +175,7 @@ export class SetupFlow {
     // Set before `start` runs and kept when it fails: a failed start is final. Main shows "Mainframe
     // could not start" and ends the app, so no further action follows.
     this.started = true;
+    if (this.poll !== null) clearTimeout(this.poll);
     await this.deps.start({ settings: this.settings, checks: this.agents }, projectDirs);
   }
 
@@ -148,8 +197,43 @@ export class SetupFlow {
       look('opencode'),
       look('codex'),
     ]);
-    this.git = git;
+    this.foundGit(git);
     this.agents = { claude, opencode, codex };
+  }
+
+  private foundGit(git: ProgramCheck): void {
+    if (git.state === 'found' && this.git.state !== 'found') this.deps.gitFound(git.path);
+    this.git = git;
+  }
+
+  /** Looks for git alone, as the poll does; once it works, looks again at everything and goes on. */
+  private lookForGit(): Promise<void> {
+    // Another action is running: the next tick tries again.
+    if (this.pending) {
+      this.schedulePoll();
+      return Promise.resolve();
+    }
+    return this.once(async () => {
+      if (this.git.state === 'found') return;
+      const git = await checkGit(this.deps.lookup, this.deps.run);
+      if (git.state !== 'found') {
+        this.schedulePoll();
+        return;
+      }
+      this.foundGit(git);
+      await this.recheck();
+      await this.proceed();
+    });
+  }
+
+  private schedulePoll(): void {
+    if (this.poll !== null || this.started) return;
+    this.poll = setTimeout(() => {
+      this.poll = null;
+      void this.lookForGit().catch((err: unknown) => this.deps.warn(`[setup] could not look for git: ${String(err)}`));
+    }, this.deps.pollMs);
+    // A pending look never keeps Mainframe from quitting.
+    this.poll.unref?.();
   }
 
   /** The agent to run by default, once git works and so does a ticked agent. */
@@ -166,6 +250,9 @@ export class SetupFlow {
     if (run === null) {
       this.show(null);
     } else if (this.firstStart) {
+      // Ready means git was found; asked at each pass, so one set in a terminal meanwhile counts.
+      const identity = this.git.state === 'found' ? await this.deps.identity.read(this.git.path) : null;
+      this.identity = identity && (!identity.name || !identity.email) ? identity : null;
       this.show(this.firstAsk(run));
     } else {
       this.rememberBins(AGENT_ORDER);
@@ -217,7 +304,16 @@ export class SetupFlow {
       // The hint is for what is still missing; an agent picked by hand since may have fixed it.
       lookedAgain: this.lookedAgain && ask === null,
       ask,
+      gitInstall: this.deps.installer.offer,
+      gitInstalling: this.installing,
+      identity: ask === null ? null : this.identity,
     });
+    if (this.git.state !== 'found') this.schedulePoll();
+  }
+
+  /** The screen on show again, with what has changed. */
+  private republish(): void {
+    if (this.current !== null && !this.started) this.show(this.current.ask);
   }
 
   private publish(view: SetupView | null): void {
