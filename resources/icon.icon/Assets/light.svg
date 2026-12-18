@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="100 100 824 824">
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="100 100 824 824">
     <!-- The doorway at the end of the aisle, and its light on the floor. -->
     <polygon points="478,700 546,700 660,836 364,836" fill="#f2a33c" opacity=".38"/>
     <rect x="478" y="640" width="68" height="62" fill="#f2a33c"/>

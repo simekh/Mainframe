@@ -10,7 +10,8 @@ const dir = join(import.meta.dirname, '..', 'resources');
 // The small drawing up to 32 px, the full one above.
 const ICO_SIZES = [16, 20, 24, 32, 40, 48, 64, 256];
 const SMALL_UP_TO = 32;
-// icon.icon's layers: icon.svg's groups but the tile, which macOS draws itself, cropped to the tile.
+// icon.icon's layers: icon.svg's groups but the tile, which macOS draws itself, cropped to the tile. Icon Composer
+// sizes a layer by its width and height, not its viewBox, so they are the canvas's.
 const LAYERS = ['cabinets', 'light', 'm'];
 const TILE = '100 100 824 824';
 
@@ -69,7 +70,7 @@ app.whenReady().then(async () => {
     for (const id of LAYERS) {
       const group = new RegExp(`<g id="${id}">([\\s\\S]*?)</g>`).exec(logo)?.[1];
       if (!group) throw new Error(`icon.svg has no <g id="${id}">, a layer of icon.icon`);
-      writeFileSync(join(dir, 'icon.icon', 'Assets', `${id}.svg`), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${TILE}">${group}</svg>\n`);
+      writeFileSync(join(dir, 'icon.icon', 'Assets', `${id}.svg`), `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="${TILE}">${group}</svg>\n`);
     }
     console.log(`Wrote icon.png, icon-256.png, icon.ico (${ICO_SIZES.join(', ')}) and icon.icon's layers in ${dir}`);
     app.exit(0);
