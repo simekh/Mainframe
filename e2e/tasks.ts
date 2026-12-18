@@ -256,8 +256,7 @@ export async function sendAfterResize(send: (line: string) => Promise<void>, lin
 export async function startTask(page: Page, title = 'Task', description = '', agent?: string): Promise<string> {
   const before = await ids(page);
   await page.getByTestId('new-task').click();
-  await page.getByTestId('new-task-title').fill(title);
-  if (description) await page.getByTestId('new-task-description').fill(description);
+  await page.getByTestId('new-task-text').fill(description ? `${title}\n${description}` : title);
   if (agent) await page.getByTestId(`new-task-agent-${agent}`).check();
   await page.getByTestId('new-task-start').click();
   const added = async () => (await ids(page)).filter((id) => !before.includes(id));

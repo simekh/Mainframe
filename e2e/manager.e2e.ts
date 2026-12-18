@@ -490,7 +490,8 @@ test("Restart continues the manager's chat after it exits", async () => {
   await expect(page.getByTestId('manager-title')).toHaveText('Manager');
 
   await column.click();
-  await run(page, 'exit');
+  // Reported first, as a real agent does once it has started: one that ends before that may be at a trust question.
+  await run(page, `${report('idle')}; exit`);
   await expect(restart).toBeVisible();
   await expect(column.getByText(STOPPED_NOTE)).toBeVisible();
   // Its last output stays on screen.
@@ -512,7 +513,7 @@ test("Restart continues the manager's chat after it exits", async () => {
 test('a Restart that fails shows why', async () => {
   const { app, page, dataDir } = await launchApp();
   await expect.poll(() => managerScreen(page)).toContain('$');
-  await sendManagerLine(page, 'exit');
+  await sendManagerLine(page, `${report('idle')}; exit`);
   const restart = page.getByTestId('manager-restart');
   await expect(restart).toBeVisible();
 

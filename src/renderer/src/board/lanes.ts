@@ -8,10 +8,11 @@ export type Glyph = 'ask' | 'error' | 'spin' | 'start' | 'ready' | 'wait' | 'dot
 export type Tone = 'warn' | 'error' | 'strong' | 'muted' | 'subtle' | 'accent' | 'success';
 
 /** One row of the lane table: where a task stands, from its session's OSC 7501 reports. */
-type Standing = 'closed' | 'starting' | 'waiting' | 'working' | 'blocked' | 'done' | 'error';
+type Standing = 'closed' | 'trust' | 'starting' | 'waiting' | 'working' | 'blocked' | 'done' | 'error';
 
 const ROWS: Record<Standing, { lane: Lane; glyph: Glyph; label: string; tone: Tone }> = {
   closed: { lane: 'paused', glyph: 'dot', label: 'Paused', tone: 'subtle' },
+  trust: { lane: 'needs-you', glyph: 'ask', label: 'Asks to trust folder', tone: 'warn' },
   starting: { lane: 'working', glyph: 'start', label: 'Starting…', tone: 'muted' },
   waiting: { lane: 'needs-you', glyph: 'wait', label: 'Waiting for you', tone: 'muted' },
   working: { lane: 'working', glyph: 'spin', label: 'Working', tone: 'accent' },
@@ -32,6 +33,8 @@ type HasSession = Pick<TaskView, 'session'>;
 
 function standingOf(task: HasSession, s: SessionState | undefined): Standing {
   if (!task.session) return 'closed';
+  // What the agent reports at its question (Claude Code: blocked, "trust this folder") and after a yes is not the task's.
+  if (task.session.asksTrust) return 'trust';
   if (!s?.status) return 'starting';
   // Idle until Claude submits the opening prompt: without this, every new task would flash
   // through Needs you.
@@ -71,6 +74,7 @@ export function cardActivity(
   if (task.puttingBack) return { text: 'Putting back…', kind: 'busy' };
   const standing = standingOf(task, s);
   if (standing === 'starting') return { text: 'Starting…', kind: 'busy' };
+  if (standing === 'trust') return { text: 'Answer the folder trust question to start', kind: 'busy' };
   if (standing === 'closed' && task.problem) return { text: task.problem, kind: 'problem' };
   const status = s?.status;
   if (standing !== 'closed' && status?.msg) return { text: status.msg, kind: 'msg' };

@@ -3490,3 +3490,106 @@ describe("a task's images", () => {
     expect(existsSync(join(dir, 'images.json'))).toBe(true);
   });
 });
+
+describe("a folder Claude Code hasn't trusted yet", () => {
+  /** How `claude -w` ends in a folder Claude Code hasn't trusted: by itself, code 1, before any report, saying why. */
+  const REFUSED = {
+    exitCode: 1,
+    signal: null,
+    output: 'Error creating worktree: Workspace trust not yet accepted. Run `claude` once in this directory and accept the trust dialog, then retry with --worktree.\r\n',
+  };
+  /** How a step ends: the end of its output says nothing of it. */
+  const ended = (exitCode: number) => ({ exitCode, signal: null, output: '' });
+  const TRUST_PROBLEM = "Claude Code wasn't allowed to work in this folder, so the task didn't start. Reopen asks again.";
+  /** What the trust step's SessionStart hook leaves once the owner chose Yes. */
+  function trustAccepted(t: ReturnType<typeof setup>, taskId: string): void {
+    mkdirSync(join(t.taskDir(taskId), 'trust'), { recursive: true });
+    writeFileSync(join(t.taskDir(taskId), 'trust', SESSION_START_FILE), JSON.stringify({ session_id: '11111111-2222-4333-8444-555555555555' }));
+  }
+
+  it("asks Claude Code's trust question in the task's pane, then launches the task again once the owner says yes", async () => {
+    const t = setup();
+    const view = await t.service.start(NEW_TASK);
+    const launch = t.service.launchSpec(view.session!.id);
+    t.service.onSessionExit(view.session!.id, REFUSED);
+
+    const [asking] = t.service.list();
+    expect(asking.session).toMatchObject({ asksTrust: true });
+    expect(asking.session!.id).not.toBe(view.session!.id);
+    const trustDir = join(t.taskDir(view.id), 'trust');
+    expect(t.service.launchSpec(asking.session!.id)).toEqual({ argv: ['claude', '--settings', join(trustDir, 'settings.json'), '/exit'], cwd: t.projectDir });
+    expect(readFileSync(join(trustDir, 'settings.json'), 'utf8')).toBe(hookSettings(trustDir, NODE, { startOnly: true }));
+
+    trustAccepted(t, view.id);
+    t.service.onSessionExit(asking.session!.id, ended(0));
+    const [started] = t.service.list();
+    expect(started.session).toEqual({ id: expect.any(String), startedWithPrompt: true });
+    expect(t.service.launchSpec(started.session!.id)).toEqual(launch);
+    expect(t.readState()[0].open).toBe(true);
+  });
+
+  it('a No pauses the task with a line that says why, and its next Reopen launches it as before, owing the same prompt', async () => {
+    const t = setup();
+    const view = await t.service.start(NEW_TASK);
+    t.sessionStarted(view.id, t.readState()[0].claudeSessionId);
+    t.service.noteStatus(view.session!.id, 'working');
+    t.service.onSessionExit(view.session!.id);
+    const reopened = await t.service.reopen(view.id);
+    // An earlier step's Yes says nothing of this one.
+    trustAccepted(t, view.id);
+    t.service.onSessionExit(reopened.session!.id, REFUSED);
+    const asking = t.service.list()[0];
+    t.service.onSessionExit(asking.session!.id, ended(1));
+    expect(t.service.list()[0]).toMatchObject({ session: null, problem: TRUST_PROBLEM });
+    expect(t.readState()[0]).toMatchObject({ open: false, midTurn: true });
+
+    const again = await t.service.reopen(view.id);
+    expect(t.service.launchSpec(again.session!.id).argv.at(-1)).toBe(RESUME_PROMPT);
+    expect(again.problem).toBeNull();
+  });
+
+  it.each([
+    ['it reported a state first', async (t: ReturnType<typeof setup>, s: { id: string }) => t.service.noteStatus(s.id, 'idle'), REFUSED],
+    ['it was ended by a signal', async () => {}, { ...REFUSED, exitCode: 0, signal: 1 }],
+    ['it ended with code 0', async () => {}, { ...REFUSED, exitCode: 0 }],
+    ['it failed for another reason, as when Claude Code no longer has the chat', async () => {}, { ...REFUSED, output: 'No conversation found with session ID: 0b7e8a52\r\n' }],
+    ['it never spawned', async () => {}, undefined],
+    ['the owner closed it', async (t: ReturnType<typeof setup>) => t.service.close(t.service.list()[0].id), REFUSED],
+    ['the app is quitting', async (t: ReturnType<typeof setup>) => t.service.beginQuit(), REFUSED],
+  ])('a Claude Code session ends as before, with no trust step, when %s', async (_, before, exit) => {
+    const t = setup();
+    const view = await t.service.start(NEW_TASK);
+    await before(t, view.session!);
+    t.service.onSessionExit(view.session!.id, exit);
+    expect(t.service.list()[0]).toMatchObject({ session: null, problem: null });
+  });
+
+  it.each([['codex' as const], ['opencode' as const]])('a %s task that ends at once gets no trust step', async (agent) => {
+    const t = setup();
+    const view = await t.service.start({ ...NEW_TASK, agent });
+    t.service.onSessionExit(view.session!.id, REFUSED);
+    expect(t.service.list()[0]).toMatchObject({ session: null, problem: null });
+  });
+
+  it('a launch that fails again after a yes ends as before, with no second question', async () => {
+    const t = setup();
+    const view = await t.service.start(NEW_TASK);
+    t.service.onSessionExit(view.session!.id, REFUSED);
+    trustAccepted(t, view.id);
+    t.service.onSessionExit(t.service.list()[0].session!.id, ended(0));
+    t.service.onSessionExit(t.service.list()[0].session!.id, REFUSED);
+    expect(t.service.list()[0]).toMatchObject({ session: null, problem: null });
+  });
+
+  it('closing a task while it asks ends it there, with no launch after it and no line about trust', async () => {
+    const t = setup();
+    const view = await t.service.start(NEW_TASK);
+    t.service.onSessionExit(view.session!.id, REFUSED);
+    const asking = t.service.list()[0];
+    t.service.close(view.id);
+    expect(t.killed).toEqual([asking.session!.id]);
+    t.service.onSessionExit(asking.session!.id, { ...ended(0), signal: 1 });
+    expect(t.service.list()[0]).toMatchObject({ session: null, problem: null });
+    expect(t.readState()[0].open).toBe(false);
+  });
+});

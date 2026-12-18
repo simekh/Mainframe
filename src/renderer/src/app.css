@@ -3478,7 +3478,8 @@ kbd {
 }
 
 /* Why a Reopen clicked here failed, under the header's divider. It may name a folder by its full path. */
-.session .p-error {
+.session .p-error,
+.session .p-trust {
   margin: 8px 16px 0;
   overflow-wrap: anywhere;
 }
@@ -3976,12 +3977,6 @@ kbd {
   color: var(--fg-muted);
 }
 
-.field .opt {
-  font-weight: 400;
-  color: var(--fg-subtle);
-}
-
-.nt input[type='text'],
 .nt textarea,
 .ticket-field input,
 .ticket-field textarea {
@@ -3998,10 +3993,16 @@ kbd {
 .nt textarea,
 .ticket-field textarea {
   resize: vertical;
+}
+
+.nt textarea {
+  min-height: 132px;
+}
+
+.ticket-field textarea {
   min-height: 88px;
 }
 
-.nt input[type='text']:focus,
 .nt textarea:focus,
 .ticket-field input:focus,
 .ticket-field textarea:focus {
@@ -4233,6 +4234,7 @@ kbd {
 }
 
 .nt-warn,
+.p-trust,
 .nt-error,
 .manager-error,
 .p-error,
@@ -4243,7 +4245,8 @@ kbd {
   border-radius: var(--radius-md);
 }
 
-.nt-warn {
+.nt-warn,
+.p-trust {
   background: color-mix(in srgb, var(--warning) 9%, transparent);
   color: var(--fg-muted);
 }

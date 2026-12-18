@@ -274,13 +274,15 @@ export interface TaskView {
   card: TaskCardRef | null;
   /** The agent CLI its sessions run on. */
   agent: AgentName;
-  /** The running agent process; null when the task is closed. */
-  session: { id: string; startedWithPrompt: boolean } | null;
+  /** The running agent process; null when the task is closed. `asksTrust`: it is the agent's question about trusting the project folder, which the task's launch waits on. */
+  session: { id: string; startedWithPrompt: boolean; asksTrust?: true } | null;
 }
 
 export interface ManagerView {
   /** The running agent process, and the agent it runs; null before it starts and after it ends. */
   session: { id: string; startedWithPrompt: boolean; agent: AgentName } | null;
+  /** Its last session ended by itself before it began, as at a No to the agent's question about trusting the folder. */
+  stoppedEarly?: true;
 }
 
 /**

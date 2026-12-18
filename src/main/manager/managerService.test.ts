@@ -134,7 +134,7 @@ it('start writes manager.json, the hooks and permissions in settings.json, and m
   expect(readRecord()).toEqual({ version: 1, midTurn: false, agent: 'claude', chats: { claude: chatOf(view) } });
   expect(readFileSync(file('settings.json'), 'utf8')).toBe(
     hookSettings(dir, NODE, {
-      manager: true,
+      startOnly: true,
       allow: ['list_sessions', 'sync_todo', 'close_session', 'cards_list', 'card_get', 'board_lists'].map((t) => `mcp__mainframe__${t}`),
     }),
   );
@@ -565,7 +565,7 @@ it('a chat that cannot be forgotten at the exit is logged, and the window still 
   t.changes.length = 0;
   expect(() => t.service.onSessionExit(second.session!.id, FAILED_EXIT)).not.toThrow();
   expect(t.warnings).toEqual([expect.stringContaining('locked')]);
-  expect(t.changes).toEqual([{ session: null }]);
+  expect(t.changes).toEqual([{ session: null, stoppedEarly: true }]);
 });
 
 it("an early exit of a resumed Claude Code manager leaves its session-start.json", async () => {
@@ -632,4 +632,25 @@ it('a resumed chat clears them too: Claude Code counts from #1 again in each run
 
   await t.service.start();
   expect(existsSync(claude)).toBe(false);
+});
+
+it.each([
+  ['ends by itself before it has reported anything', 'none', { exitCode: 1, signal: null }, true],
+  // Claude Code reports its trust question as `blocked`, kind permission, msg "trust this folder".
+  ['ends by itself while blocked, as at a No to the trust question', 'blocked', { exitCode: 1, signal: null }, true],
+  ['ends by itself with code 0 before it has reported anything, as at an Esc there', 'none', { exitCode: 0, signal: null }, true],
+  ['ends by itself after a report', 'idle', { exitCode: 1, signal: null }, false],
+  ['ends by a signal', 'none', { exitCode: 0, signal: 1 }, false],
+  ['never spawned', 'none', undefined, false],
+  ['ends after the quit began', 'quit', { exitCode: 1, signal: null }, false],
+] as const)('the manager says it stopped before it started when it %s', async (_, before, exit, early) => {
+  const t = setup();
+  const view = await t.service.start();
+  if (before === 'idle' || before === 'blocked') t.service.noteStatus(view.session!.id, before);
+  if (before === 'quit') t.service.beginQuit();
+  t.service.onSessionExit(view.session!.id, exit);
+  expect(t.service.view()).toEqual(early ? { session: null, stoppedEarly: true } : { session: null });
+  if (!early) return;
+  await t.service.start();
+  expect(t.service.view()).not.toHaveProperty('stoppedEarly');
 });

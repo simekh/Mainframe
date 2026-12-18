@@ -38,7 +38,7 @@ Mainframe runs on macOS, Windows 11 and Linux. It is built for current versions:
 
 Each project you open must be a git repository with at least one commit. When the folder you pick isn't one yet, Mainframe says what a first commit would take and offers **Set it up**: it runs `git init` (your git picks the branch name) and commits the folder's files, leaving out what its `.gitignore` leaves out.
 
-The manager, new tasks and the Todo sync run on the default agent (a Trello list that Mainframe reads itself needs no agent). The New task box starts on it and offers the other ticked agents as a choice for that task. An OpenCode task runs in the same kind of worktree and follows the repo's `AGENTS.md` (or `CLAUDE.md`). To use a particular `opencode`, set `MAINFRAME_OPENCODE_BIN` to its path.
+The manager, new tasks and the Todo sync run on the default agent (a Trello list that Mainframe reads itself needs no agent). The New task box starts on it and offers the other ticked agents as a choice for that task. In a project Claude Code hasn't been used in yet, Claude Code first asks whether you trust the folder, in the manager's pane or in the first task's: choose "Yes, I trust this folder". An OpenCode task runs in the same kind of worktree and follows the repo's `AGENTS.md` (or `CLAUDE.md`). To use a particular `opencode`, set `MAINFRAME_OPENCODE_BIN` to its path.
 
 A Codex task runs in the same kind of worktree too. On a project's first Codex task, Codex asks once whether you trust the folder. Codex follows the repo's `AGENTS.md`. To have it read `CLAUDE.md` when there is no `AGENTS.md`, add this line at the top of Codex's config, `~/.codex/config.toml` (or `$CODEX_HOME/config.toml`):
 
