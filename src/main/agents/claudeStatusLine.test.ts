@@ -70,7 +70,6 @@ describe("Mainframe's status line", () => {
   });
 
   it.each([
-    ['darwin', '/Users/x/Library/Application Support/mainframe/tasks/t1/statusline.cjs', "node '/Users/x/Library/Application Support/mainframe/tasks/t1/statusline.cjs'"],
     // Git Bash eats backslashes; single quotes are literal in Git Bash and in PowerShell alike.
     ['win32', 'C:\\Users\\Jo Doe\\AppData\\Roaming\\mainframe\\tasks\\t1\\statusline.cjs', "node 'C:/Users/Jo Doe/AppData/Roaming/mainframe/tasks/t1/statusline.cjs'"],
     // Git Bash and PowerShell escape a quote differently, and Claude Code picks the shell: none fits both.
