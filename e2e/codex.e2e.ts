@@ -123,7 +123,7 @@ test("the New task box says when Codex won't read the project's CLAUDE.md", asyn
   await expect(note).toContainText('project_doc_fallback_filenames = ["CLAUDE.md"]');
   await expect(page.getByTestId('new-task-codex-note-copy')).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(page.getByTestId('new-task-title')).toHaveCount(0);
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
 
   // Codex loads the project's instructions now, as after the line was added.
   const loaded = { type: 'message', role: 'user', content: [{ type: 'input_text', text: `# AGENTS.md instructions for ${main}\n\n# Rules\n` }] };

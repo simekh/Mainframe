@@ -332,13 +332,13 @@ test("Cmd+W (Ctrl+Shift+W on Windows and Linux) takes the focused project's pane
 
   // Not while a dialog in it is open: it would go off screen, still blocking the window.
   await pane(page, b).getByTestId('new-task').click();
-  const title = pane(page, b).getByTestId('new-task-title');
-  await expect(title).toBeFocused();
+  const brief = pane(page, b).getByTestId('new-task-description');
+  await expect(brief).toBeFocused();
   await page.keyboard.press(closePaneKey);
   await expect(pane(page, b)).toHaveAttribute('data-shown', 'true');
-  await expect(title).toBeVisible();
+  await expect(brief).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(title).toHaveCount(0);
+  await expect(pane(page, b).locator('dialog[open]')).toHaveCount(0);
 
   // The focus goes to the neighbour before it.
   await page.keyboard.press(closePaneKey);

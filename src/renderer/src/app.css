@@ -3930,12 +3930,6 @@ kbd {
   color: var(--fg-muted);
 }
 
-.field .opt {
-  font-weight: 400;
-  color: var(--fg-subtle);
-}
-
-.nt input[type='text'],
 .nt textarea,
 .ticket-field input,
 .ticket-field textarea {
@@ -3955,7 +3949,11 @@ kbd {
   min-height: 88px;
 }
 
-.nt input[type='text']:focus,
+/* The one box New Task has: tall enough for a few lines of brief before it scrolls. */
+.nt textarea {
+  min-height: 132px;
+}
+
 .nt textarea:focus,
 .ticket-field input:focus,
 .ticket-field textarea:focus {
