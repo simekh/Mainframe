@@ -390,3 +390,29 @@ test('cards move between lanes as the session reports, and Reopen brings a close
   expect(await fitSize(page, a)).toEqual(size);
   await app.close();
 });
+
+test("a task in a folder Claude Code hasn't trusted asks in its own pane: a No pauses it, and after a Reopen a yes starts it", async () => {
+  const { app, page, dataDir } = await launchApp({ FAKE_CLAUDE_UNTRUSTED: '1' }, repo());
+  await page.getByTestId('new-task').click();
+  await page.getByTestId('new-task-title').fill('Fix login');
+  await page.getByTestId('new-task-start').click();
+  await expect.poll(() => ids(page)).toHaveLength(1);
+  const [id] = await ids(page);
+
+  await expect.poll(() => screen(page, id)).toContain('Do you trust this folder?');
+  await expect(cardIn(page, 'needs-you', id)).toContainText('Asks to trust folder');
+  await expect(page.getByTestId('panel-trust-note')).toBeVisible();
+  await sendLine(page, id, 'n');
+  await expect(cardIn(page, 'paused', id)).toContainText("Claude Code wasn't allowed to work in this folder");
+  expect(launches(dataDir)).toEqual([]);
+
+  await page.evaluate(async (taskId) => window.mainframe.reopenTask((await window.mainframe.listProjects())[0].dir, taskId), id);
+  await expect.poll(() => screen(page, id)).toContain('Do you trust this folder?');
+  await sendLine(page, id, 'y');
+  await expect.poll(() => launches(dataDir).length).toBe(1);
+  expect(launches(dataDir)[0].args.slice(0, 2)).toEqual(['-w', 'fix-login']);
+  await expect.poll(() => screen(page, id)).toContain('$');
+  await expect(page.getByTestId('panel-trust-note')).toHaveCount(0);
+  await expect(cardIn(page, 'needs-you', id)).toHaveCount(0);
+  await app.close();
+});

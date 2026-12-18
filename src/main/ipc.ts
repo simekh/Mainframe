@@ -11,7 +11,7 @@ import { openLink } from './links';
 import type { ManagerService } from './manager/managerService';
 import type { Notifier } from './notify/notifier';
 import type { ProjectRegistry, RegisteredProject } from './projectRegistry';
-import type { SessionHost } from './pty/sessionHost';
+import type { SessionExit, SessionHost } from './pty/sessionHost';
 import type { AgentSettingPatch, AgentsInUse } from './setup/agentsInUse';
 import type { SetupFlow } from './setup/setupFlow';
 import type { TaskService } from './tasks/taskService';
@@ -329,9 +329,9 @@ export function registerIpc(
 
   // Logged, never thrown: it must not escape the PTY's exit callback or replace a spawn error.
   const sessionEnded = (
-    owner: { onSessionExit(sessionId: string, exit?: { exitCode: number; signal: number | null }): void },
+    owner: { onSessionExit(sessionId: string, exit?: SessionExit): void },
     sessionId: string,
-    exit?: { exitCode: number; signal: number | null },
+    exit?: SessionExit,
   ) => {
     try {
       owner.onSessionExit(sessionId, exit);
@@ -361,9 +361,9 @@ export function registerIpc(
           send(IPC.status, { sessionId, status });
           owner.noteStatus(sessionId, status?.state ?? null);
         },
-        onExit: ({ exitCode, signal }) => {
-          send(IPC.exit, { sessionId, exitCode, signal });
-          sessionEnded(owner, sessionId, { exitCode, signal });
+        onExit: (exit) => {
+          send(IPC.exit, { sessionId, exitCode: exit.exitCode, signal: exit.signal });
+          sessionEnded(owner, sessionId, exit);
         },
       });
     } catch (err) {

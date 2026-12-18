@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
-import { SessionHost, type LaunchFiles, type PtyLike, type SpawnPty } from './sessionHost';
+import { OUTPUT_TAIL, SessionHost, type LaunchFiles, type PtyLike, type SpawnPty } from './sessionHost';
 import { OSC7501_SUPPORT_REPLY } from '../status/osc7501';
 
 function setup(
@@ -350,4 +350,14 @@ describe('on Windows', () => {
     expect(log).toEqual(['kill:default', 'kill:default']);
     expect(ptys.map((p) => p.killed)).toEqual([true, true]);
   });
+});
+
+it("the exit carries the end of the session's output, at most OUTPUT_TAIL characters", () => {
+  const { host, ptys } = setup();
+  const exits: { output: string }[] = [];
+  host.spawn('s1', spec, { onData: () => {}, onStatus: () => {}, onExit: (e) => exits.push(e) });
+  ptys[0].emit('x'.repeat(OUTPUT_TAIL));
+  ptys[0].emit('Error: trust');
+  ptys[0].exit(1);
+  expect(exits[0].output).toBe(`${'x'.repeat(OUTPUT_TAIL - 12)}Error: trust`);
 });

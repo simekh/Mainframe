@@ -5,10 +5,11 @@ import { basename, dirname, extname, join } from 'node:path';
 import { AGENT_NAMES, isEnded, MIN_AGENT_VERSION, type AgentName, type ChangedFile, type DiffResult, type ModelChoice, type DiscardPreview, type ProgramState, type ProgramStatus, type StartCheck, type TaskAttachment, type TaskCardRef, type TaskGitState, type TaskPlace, type TaskView } from '../../shared/types';
 import { sameCard } from '../../shared/cardKey';
 import { ADAPTERS } from '../agents/adapters';
-import type { LaunchArgs, ModelPick, TaskMcp } from '../agents/agent';
+import type { LaunchArgs, ModelPick, TaskMcp, TrustStep } from '../agents/agent';
 import { FolderLeftError, type GitQueries } from '../git';
 import { clearImages } from '../images/imageLog';
 import type { AgentsInUse } from '../setup/agentsInUse';
+import type { SessionExit } from '../pty/sessionHost';
 import { fitsWindowsCommandLine } from '../pty/windowsCommandLine';
 import { continuePrompt, inTurn, putBackPrompt, resumePromptFor, TurnTracker } from './carryOn';
 import { MANAGER_SLUG, sessionName, slugify, uniqueSlug, WINDOWS_RESERVED_NAMES } from './naming';
@@ -105,7 +106,15 @@ interface Session {
   taskId: string;
   launch: LaunchSpec;
   startedWithPrompt: boolean;
+  /** It was launched with a carry-on prompt still owed. */
+  resumePending: boolean;
   turn: TurnTracker;
+  /** It has reported a state. */
+  reported?: boolean;
+  /** The agent's trust step, run after `retry` ended at once, perhaps refused in a folder the agent hasn't trusted yet; `retry` runs again after a yes. */
+  trust?: { retry: SessionStart; accepted(): boolean };
+  /** It runs again after a trust step's yes, so no second step follows it. */
+  trustAsked?: boolean;
   /** A Continue's, whose agent makes the fresh worktree as it starts. */
   continued?: boolean;
   /** Its task's worktree folder was there at one of its reports or at its end: the session got as far as making it. */
@@ -121,6 +130,12 @@ interface Session {
     settle(done: boolean): void;
   };
 }
+
+/** What a session is started from. */
+type SessionStart = Pick<Session, 'taskId' | 'launch' | 'startedWithPrompt' | 'resumePending' | 'continued' | 'trust' | 'trustAsked' | 'putBack'>;
+
+/** Why a task whose trust step was not answered yes is paused. */
+const trustRefused = (agent: AgentName) => `${AGENT_NAMES[agent]} wasn't allowed to work in this folder, so the task didn't start. Reopen asks again.`;
 
 /** What a task starts from: New Task's fields, or a card. */
 type StartRequest = {
@@ -755,7 +770,9 @@ export class TaskService {
   /** What the session's OSC 7501 reports say now, as they arrive; null once they are cleared. */
   noteStatus(sessionId: string, state: ProgramState | null): void {
     const session = this.sessions.get(sessionId);
-    if (!session) return;
+    // What a trust step reports is not the task's turn.
+    if (!session || session.trust) return;
+    if (state !== null) session.reported = true;
     const wasOver = session.turn.over(session.startedWithPrompt);
     session.turn.note(state);
     const task = this.find(session.taskId);
@@ -781,10 +798,19 @@ export class TaskService {
     }
   }
 
-  onSessionExit(sessionId: string): void {
+  /** `exit` is the PTY's; a spawn that failed has none. */
+  onSessionExit(sessionId: string, exit?: SessionExit): void {
     const session = this.sessions.get(sessionId);
     if (!session) return;
     this.sessions.delete(sessionId);
+    // Ended by itself, not closed by the owner nor by a quit.
+    const byItself = exit !== undefined && !exit.signal && !session.turn.ending && !this.quitting;
+    const next = byItself ? this.trustFollowUp(session, exit) : undefined;
+    if (next) {
+      this.addSession(next);
+      this.commit();
+      return;
+    }
     if (!session.turn.ending) this.markEnding(session);
     const task = this.find(session.taskId);
 
@@ -804,10 +830,34 @@ export class TaskService {
       this.unmade.add(task.id);
       this.problems.set(task.id, 'The session ended before its worktree was made');
     }
+    const refused = byItself && session.trust !== undefined;
+    if (refused) this.problems.set(task.id, trustRefused(agentOf(task)));
     this.commit();
-    session.putBack?.settle(true);
+    session.putBack?.settle(!refused);
     // A task's exit is when it may have finished: Finish is Close.
     void this.checkRound();
+  }
+
+  /**
+   * What runs after a session that ended by itself: its launch again once its trust step got a yes; the agent's trust
+   * step after a launch that ended at once, non-zero, before reporting anything, saying the agent hasn't trusted the
+   * folder yet, as Claude Code's `-w` does. Nothing after a step that got no yes, nor after a launch that a step went before.
+   */
+  private trustFollowUp(session: Session, { exitCode, output }: SessionExit): SessionStart | undefined {
+    if (session.trust) return session.trust.accepted() ? { ...session.trust.retry, trustAsked: true } : undefined;
+    const trust = ADAPTERS[agentOf(this.find(session.taskId))].trust;
+    if (!trust || session.trustAsked || session.reported || exitCode === 0 || !trust.refused(output)) return undefined;
+    const { taskId, launch, startedWithPrompt, resumePending, continued, putBack } = session;
+    // As the launch it stands in for, so a refusal leaves the same prompt owed.
+    const retry = { taskId, launch, startedWithPrompt, resumePending, continued, putBack };
+    let step: TrustStep;
+    try {
+      step = trust.step({ bin: launch.argv[0], nodeBin: this.deps.nodeBin, dir: join(this.taskDir(taskId), 'trust') });
+    } catch (err) {
+      this.warn(`Could not ask whether the folder is trusted for task ${taskId} (${message(err)})`);
+      return undefined;
+    }
+    return { ...retry, launch: { ...step.launch, cwd: this.deps.projectDir }, startedWithPrompt: false, trust: { retry, accepted: step.accepted } };
   }
 
   /**
@@ -990,11 +1040,11 @@ export class TaskService {
     return task;
   }
 
-  private addSession({ resumePending, ...session }: Pick<Session, 'taskId' | 'launch' | 'startedWithPrompt' | 'continued'> & { resumePending: boolean }): void {
+  private addSession(session: SessionStart): void {
     const id = this.newId();
     // Claude Code counts its images from #1 again in each run, a resumed chat's too: the last run's list would name others.
     clearImages(this.imagesFolder(session.taskId));
-    this.sessions.set(id, { id, ...session, turn: new TurnTracker(resumePending) });
+    this.sessions.set(id, { id, ...session, turn: new TurnTracker(session.resumePending) });
     this.sessionTasks.set(id, session.taskId);
   }
 
@@ -1178,7 +1228,7 @@ export class TaskService {
       problem: this.problems.get(task.id) ?? null,
       card: task.card ?? null,
       agent: agentOf(task),
-      session: running ? { id: running.id, startedWithPrompt: running.startedWithPrompt } : null,
+      session: running ? { id: running.id, startedWithPrompt: running.startedWithPrompt, ...(running.trust && { asksTrust: true as const }) } : null,
     };
   }
 

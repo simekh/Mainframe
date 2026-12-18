@@ -135,7 +135,11 @@ export default function ManagerColumn(props: {
 
         <Show when={managerOf(project.dir)?.manager.session === null}>
           <div class="manager-stopped">
-            <p>The manager stopped. Restart continues its chat.</p>
+            <p>
+              {managerOf(project.dir)?.manager.stoppedEarly
+                ? 'The manager stopped before it started. If it asked whether you trust this folder, Restart and choose yes.'
+                : 'The manager stopped. Restart continues its chat.'}
+            </p>
             <button class="btn" data-testid="manager-restart" onMouseDown={keepFocus} onClick={restart}>
               <ResumeIcon />
               Restart
