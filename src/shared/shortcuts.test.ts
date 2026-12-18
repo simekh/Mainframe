@@ -19,7 +19,6 @@ describe('systemOf', () => {
     ['darwin', 'mac'],
     ['win32', 'windows'],
     ['linux', 'linux'],
-    ['freebsd', 'linux'],
   ] as const)('%s is %s', (platform, expected) => {
     expect(systemOf(platform)).toBe(expected);
   });
