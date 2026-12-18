@@ -14,7 +14,7 @@ import { continuePrompt, inTurn, putBackPrompt, resumePromptFor, TurnTracker } f
 import { MANAGER_SLUG, sessionName, slugify, uniqueSlug, WINDOWS_RESERVED_NAMES } from './naming';
 import { runSync } from '../todo/syncRun';
 import { cardBrief, openingPrompt } from './openingPrompt';
-import { cleanName, NAMING_TIMEOUT_MS, namingPrompt } from './taskNaming';
+import { cleanName, NAMING_DIR, NAMING_TIMEOUT_MS, namingPrompt } from './taskNaming';
 import type { TaskRecord, TaskRecords } from './taskStore';
 
 /** How a card's problem line starts when git left a worktree's folder half removed. */
@@ -319,7 +319,7 @@ export class TaskService {
     const agent = agentOf(task);
     const { naming } = ADAPTERS[agent];
     const bin = this.binOf(agent);
-    const dir = join(this.taskDir(task.id), 'naming');
+    const dir = join(this.taskDir(task.id), NAMING_DIR);
     const { env } = this.deps;
     try {
       mkdirSync(dir, { recursive: true });
@@ -330,7 +330,7 @@ export class TaskService {
       this.naming.set(task.id, run.cancel);
       const stdout = await run.done.finally(() => this.naming.delete(task.id));
       naming.afterRun?.({ bin, dir, env, stdout });
-      if (this.quitting || task.place === 'discarded' || !this.mine().includes(task)) return;
+      if (this.quitting || task.place === 'discarded') return;
       const name = cleanName(naming.readAnswer(stdout));
       if (name === null) throw new Error('it answered no name');
       task.title = name;

@@ -59,7 +59,7 @@ if (versionCheck && isOpencode) {
   process.stdout.write('bridge-ok\x1b]7501;state=working\x1b\\');
   setTimeout(() => {}, 300);
 } else if (args[0] === '-p' || (isOpencode && args[0] === 'run') || (isCodex && args[0] === 'exec')) {
-  // Mainframe runs a task's naming in a folder of its own named `naming`.
+  // Mainframe runs a task's naming in a folder of its own named `naming` (NAMING_DIR in src/main/tasks/taskNaming.ts).
   sync(basename(process.cwd()) === 'naming' ? 'naming-reply' : 'sync-reply.json');
 } else if (isOpencode && args[0] === '--standalone' && args[1] === 'api') {
   api(args[2]);

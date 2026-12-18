@@ -6,6 +6,7 @@ import { expect, type ElectronApplication, type Locator, type Page } from '@play
 import { findExecutable, pathKey } from '../src/main/pty/findExecutable';
 import { localFiles } from '../src/main/pty/sessionHost';
 import { readSettings } from '../src/main/setup/settings';
+import { NAMING_DIR } from '../src/main/tasks/taskNaming';
 import { isProcessRunning } from '../src/main/testing/isProcessRunning';
 import { makeRepo } from '../src/main/testing/makeRepo';
 import { STRIP_WIDTH } from '../src/renderer/src/panel/panelPrefs';
@@ -330,7 +331,7 @@ export const envOf = (launch: { file: string }): Record<string, string> =>
 
 /** A sync is a `claude -p`, an `opencode run` or a `codex exec` run; sessions are interactive. */
 /** A task's naming run: a sync-like run in the task's own `naming` folder. */
-const isNaming = (launch: Launch) => basename(launch.cwd) === 'naming';
+const isNaming = (launch: Launch) => basename(launch.cwd) === NAMING_DIR;
 const isSync = (launch: Launch) => ['-p', 'run', 'exec'].includes(launch.args[0]) && !isNaming(launch);
 /** OpenCode's commands that run to an end, after the `--standalone` every OpenCode launch passes: `api …` and `session …`. */
 const isHelper = (launch: Launch) => launch.args[0] === '--standalone' && ['api', 'session'].includes(launch.args[1]);

@@ -1,10 +1,10 @@
-import { cutAtWord } from '../../shared/cutAtWord';
+import { cutAtWord, MAX_TASK_TITLE } from '../../shared/cutAtWord';
 
 /** A naming run is stopped after this long, and the task keeps the title it started with. */
 export const NAMING_TIMEOUT_MS = 60_000;
 
-/** The longest name a task takes from a naming run. */
-const MAX_NAME = 80;
+/** The folder in a task's own folder where its naming run runs. */
+export const NAMING_DIR = 'naming';
 
 /** What a naming run is asked, on stdin: a short name for the task whose text the owner typed in New Task. */
 export function namingPrompt(text: string): string {
@@ -21,5 +21,5 @@ export function cleanName(raw: string): string | null {
   if (line === undefined) return null;
   // Quotes around it, and a full stop after it.
   const name = line.replace(/^["'`]+|["'`.]+$/g, '').trim();
-  return name === '' ? null : cutAtWord(name, MAX_NAME);
+  return name === '' ? null : cutAtWord(name, MAX_TASK_TITLE);
 }

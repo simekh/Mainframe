@@ -1,7 +1,4 @@
-import { cutAtWord } from '../../../shared/cutAtWord';
-
-/** The longest title New Task makes from its text; the card clamps it further. */
-const MAX_TITLE = 80;
+import { cutAtWord, MAX_TASK_TITLE } from '../../../shared/cutAtWord';
 
 /**
  * New Task's one box as a task's title and description. The title is the first non-blank line; the description is the
@@ -11,6 +8,6 @@ const MAX_TITLE = 80;
 export function splitBrief(text: string): { title: string; description: string } {
   const lines = text.trim().split('\n');
   const first = lines[0].trim();
-  if (first.length <= MAX_TITLE) return { title: first, description: lines.slice(1).join('\n').trim() };
-  return { title: cutAtWord(first, MAX_TITLE), description: text.trim() };
+  if (first.length <= MAX_TASK_TITLE) return { title: first, description: lines.slice(1).join('\n').trim() };
+  return { title: cutAtWord(first, MAX_TASK_TITLE), description: text.trim() };
 }
