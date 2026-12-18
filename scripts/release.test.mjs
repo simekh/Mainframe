@@ -196,11 +196,18 @@ describe('finishRemote', () => {
 });
 
 describe('publishProblem', () => {
+  // What `actool --version` prints, for the Xcode `version`.
+  const actool = (version) => () =>
+    `<plist version="1.0"><dict><key>com.apple.actool.version</key><dict><key>short-bundle-version</key>\n\t\t<string>${version}</string></dict></dict></plist>`;
+  const ready = { platform: 'darwin', signedIn: true, actool: actool('26.0'), signing: () => null };
   it.each([
-    ['nothing on a signed-in Mac that can sign', { platform: 'darwin', signedIn: true, signing: () => null }, null],
-    ['that the Mac build needs a Mac, unsigned or not', { platform: 'linux', signedIn: true, signing: () => null }, /needs a Mac/],
-    ['that gh is not signed in', { platform: 'darwin', signedIn: false, signing: () => null }, /gh auth login/],
-    ["why the Mac app can't be signed", { platform: 'darwin', signedIn: true, signing: () => 'No identity.' }, /can't be signed: No identity\./],
+    ['nothing on a signed-in Mac that can sign', ready, null],
+    ['that the Mac build needs a Mac, unsigned or not', { ...ready, platform: 'linux' }, /needs a Mac/],
+    ['that gh is not signed in', { ...ready, signedIn: false }, /gh auth login/],
+    // The Mac app's icon is compiled by Xcode's actool; Command Line Tools alone have none.
+    ['that the icon needs Xcode 26, with an older one', { ...ready, actool: actool('16.4') }, /Xcode 26/],
+    ['that the icon needs Xcode 26, with none', { ...ready, actool: () => '' }, /Xcode 26/],
+    ["why the Mac app can't be signed", { ...ready, signing: () => 'No identity.' }, /can't be signed: No identity\./],
   ])('says %s', (_, machine, expected) => {
     const problem = publishProblem(machine);
     if (expected === null) expect(problem).toBeNull();
