@@ -34,7 +34,8 @@ export function installNotifications(): void {
           rows.push({
             id: task.id,
             lane: laneOf(task, session),
-            started: session?.started ?? false,
+            // A trust question is the session's first ask: it reports nothing before it.
+            started: (session?.started ?? false) || task.session?.asksTrust === true,
             lookedAt: document.hasFocus() && isShown(dir) && selectedId === task.id && panelOpen !== false,
             dir,
             project: name,

@@ -68,7 +68,7 @@
 
 **Files:**
 - Modify: `src/shared/types.ts`: `ManagerView.stoppedEarly?: true`.
-- Modify: `src/main/manager/managerService.ts`: set it on an exit by itself, with no signal and a non-zero code, before any report, while not quitting. Clear it at the next launch.
+- Modify: `src/main/manager/managerService.ts`: set it on an exit by itself, with no signal (any code: Esc exits 0), before any report, while not quitting. Clear it at the next launch.
 - Modify: `src/renderer/src/manager/ManagerColumn.tsx`: the note text when `stoppedEarly`.
 - Test: `src/main/manager/managerService.test.ts`, a table of exits: by itself before a report → true; after a report, by a signal, on quit, or a spawn failure → absent.
 - [ ] Test, implement, run, commit.

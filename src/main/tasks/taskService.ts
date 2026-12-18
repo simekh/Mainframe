@@ -5,7 +5,7 @@ import { basename, dirname, extname, join } from 'node:path';
 import { AGENT_NAMES, isEnded, MIN_AGENT_VERSION, type AgentName, type ChangedFile, type DiffResult, type ModelChoice, type DiscardPreview, type ProgramState, type ProgramStatus, type StartCheck, type TaskAttachment, type TaskCardRef, type TaskGitState, type TaskPlace, type TaskView } from '../../shared/types';
 import { sameCard } from '../../shared/cardKey';
 import { ADAPTERS } from '../agents/adapters';
-import type { LaunchArgs, ModelPick, TaskMcp } from '../agents/agent';
+import type { LaunchArgs, ModelPick, TaskMcp, TrustStep } from '../agents/agent';
 import { FolderLeftError, type GitQueries } from '../git';
 import { clearImages } from '../images/imageLog';
 import type { AgentsInUse } from '../setup/agentsInUse';
@@ -134,7 +134,7 @@ interface Session {
 type SessionStart = Pick<Session, 'taskId' | 'launch' | 'startedWithPrompt' | 'resumePending' | 'continued' | 'trust' | 'trustAsked' | 'putBack'>;
 
 /** Why a task whose trust step was not answered yes is paused. */
-const TRUST_REFUSED = "Claude Code wasn't allowed to work in this folder, so the task didn't start. Reopen asks again.";
+const trustRefused = (agent: AgentName) => `${AGENT_NAMES[agent]} wasn't allowed to work in this folder, so the task didn't start. Reopen asks again.`;
 
 /** What a task starts from: New Task's fields, or a card. */
 type StartRequest = {
@@ -830,7 +830,7 @@ export class TaskService {
       this.problems.set(task.id, 'The session ended before its worktree was made');
     }
     const refused = byItself && session.trust !== undefined;
-    if (refused) this.problems.set(task.id, TRUST_REFUSED);
+    if (refused) this.problems.set(task.id, trustRefused(agentOf(task)));
     this.commit();
     session.putBack?.settle(!refused);
     // A task's exit is when it may have finished: Finish is Close.
@@ -849,7 +849,13 @@ export class TaskService {
     const { taskId, launch, startedWithPrompt, resumePending, continued, putBack } = session;
     // As the launch it stands in for, so a refusal leaves the same prompt owed.
     const retry = { taskId, launch, startedWithPrompt, resumePending, continued, putBack };
-    const step = trustStep({ bin: launch.argv[0], nodeBin: this.deps.nodeBin, dir: join(this.taskDir(taskId), 'trust') });
+    let step: TrustStep;
+    try {
+      step = trustStep({ bin: launch.argv[0], nodeBin: this.deps.nodeBin, dir: join(this.taskDir(taskId), 'trust') });
+    } catch (err) {
+      this.warn(`Could not ask whether the folder is trusted for task ${taskId} (${message(err)})`);
+      return undefined;
+    }
     return { ...retry, launch: { ...step.launch, cwd: this.deps.projectDir }, startedWithPrompt: false, trust: { retry, accepted: step.accepted } };
   }
 
