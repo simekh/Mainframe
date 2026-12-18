@@ -172,7 +172,7 @@ export function held(chord: Chord, e: Mods, onMac: boolean, ignore: (keyof Mods)
     shiftKey: chord.mods.includes('shift'),
     altKey: chord.mods.includes('alt'),
   }
-  return (Object.keys(wanted) as (keyof Mods)[]).every((m) => ignore.includes(m) || e[m] === wanted[m])
+  return (Object.keys(wanted) as (keyof Mods)[]).every((m) => ignore.includes(m) || !!e[m] === wanted[m])
 }
 
 /** `key` is what the caller reads from the event (`e.key`, a letter helper, …). */

@@ -1,8 +1,8 @@
 import { createMemo, createResource, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import { isImageFile } from '../../../shared/imageLabels';
+import { chordsFor, keyLabel, pressed, SHORTCUTS, systemOf } from '../../../shared/shortcuts';
 import { AGENT_NAMES, type AgentName, type StartCheck, type TaskAttachment } from '../../../shared/types';
 import { errorMessage } from '../bridgeError';
-import { commandHeld, commandName } from '../keys';
 import { useProject } from '../projects/projectContext';
 import { loadSettings, settingsView } from '../settings/settingsStore';
 import { startTask } from '../tasksStore';
@@ -18,7 +18,7 @@ const baseName = (path: string) => path.slice(Math.max(path.lastIndexOf('/'), pa
 /** Mounted to show it, as a modal; it calls `onClose` once it has closed (Cancel, Esc or a start). */
 export default function NewTaskDialog(props: { onClose: () => void }) {
   const project = useProject();
-  const platform = window.mainframe.platform;
+  const system = systemOf(window.mainframe.platform);
   let dialog!: HTMLDialogElement;
   let textBox!: HTMLTextAreaElement;
   const [text, setText] = createSignal('');
@@ -204,7 +204,8 @@ export default function NewTaskDialog(props: { onClose: () => void }) {
             onInput={(e) => setText(e.currentTarget.value)}
             onPaste={pasteIntoText}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && commandHeld(e, platform)) {
+              // Cmd with any other keys on the Mac, as it has always been; elsewhere Ctrl, with Shift or without.
+              if (pressed(SHORTCUTS.startTask, e, e.key, system, system === 'mac' ? ['ctrlKey', 'shiftKey', 'altKey'] : ['shiftKey'])) {
                 e.preventDefault();
                 void start();
               }
@@ -383,7 +384,9 @@ export default function NewTaskDialog(props: { onClose: () => void }) {
           )}
         </Show>
         <div class="nt-actions">
-          <span class="nt-shortcut" data-testid="new-task-shortcut">{commandName(platform)}+Enter starts it</span>
+          <span class="nt-shortcut" data-testid="new-task-shortcut">
+            {keyLabel(chordsFor(SHORTCUTS.startTask, system)[0], system)} starts it
+          </span>
           <button class="btn" type="button" disabled={starting()} onClick={() => dialog.close()}>
             Cancel
           </button>

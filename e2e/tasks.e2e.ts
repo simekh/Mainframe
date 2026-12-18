@@ -63,7 +63,7 @@ test('New task launches claude -w in the main checkout with a fresh session id, 
 test("the New task box's hint names the system's key, and that key with Enter starts the task, titled by its first line", async () => {
   const { app, page, dataDir } = await launchApp({}, repo());
   await page.getByTestId('new-task').click();
-  await expect(page.getByTestId('new-task-shortcut')).toHaveText(`${process.platform === 'darwin' ? 'Cmd' : 'Ctrl'}+Enter starts it`);
+  await expect(page.getByTestId('new-task-shortcut')).toHaveText(`${process.platform === 'darwin' ? '⌘↩' : 'Ctrl+Enter'} starts it`);
   await page.getByTestId('new-task-text').fill('Fix login\nKeep the old form');
   await page.keyboard.press('ControlOrMeta+Enter');
 

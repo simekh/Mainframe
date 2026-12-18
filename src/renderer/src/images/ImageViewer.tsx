@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, onCleanup, Show } from 'solid-js';
 import { imageUrl } from '../../../shared/imageUrl';
+import { pressed, SHORTCUTS, systemOf, type Shortcut } from '../../../shared/shortcuts';
 import { closeImage, imagesOf, openImage, stepIndex, viewerState } from './imagesStore';
 
 const SHOW_IN: Partial<Record<NodeJS.Platform, string>> = { darwin: 'Show in Finder', win32: 'Show in Explorer' };
@@ -56,9 +57,12 @@ export default function ImageViewer() {
   };
   // On the window, so the arrows work wherever the focus is while the view is open: a step button at an end goes.
   const onKeyDown = (e: KeyboardEvent) => {
-    if (dialog.open && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+    if (!dialog.open) return;
+    const is = (s: Shortcut) => pressed(s, e, e.key, systemOf(window.mainframe.platform), ['metaKey', 'ctrlKey', 'shiftKey', 'altKey']);
+    const delta = is(SHORTCUTS.imagePrevious) ? -1 : is(SHORTCUTS.imageNext) ? 1 : 0;
+    if (delta) {
       e.preventDefault();
-      step(e.key === 'ArrowLeft' ? -1 : 1);
+      step(delta);
     }
   };
   window.addEventListener('keydown', onKeyDown);

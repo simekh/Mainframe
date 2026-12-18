@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, createUniqueId, For, Match, onCleanup, Show, Switch, untrack } from 'solid-js';
 import { httpUrl } from '../../../shared/httpUrl';
+import { pressed, SHORTCUTS, systemOf } from '../../../shared/shortcuts';
 import type { StartCheck, SyncModel } from '../../../shared/types';
 import { now } from '../board/ageClock';
 import { aheadOf } from '../board/StartCheckWarning';
@@ -346,9 +347,10 @@ export default function TodoPanel(props: {
     scroller: () => aside.querySelector<HTMLElement>('.todo-scroll')!,
   });
   const rankByKey = (e: KeyboardEvent & { currentTarget: HTMLElement }, key: string) => {
-    const step = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+    const system = systemOf(window.mainframe.platform);
+    const step = pressed(SHORTCUTS.moveUp, e, e.key, system) ? -1 : pressed(SHORTCUTS.moveDown, e, e.key, system) ? 1 : undefined;
     const at = ranked().findIndex((i) => i.key === key);
-    if (step === undefined || at < 0 || !e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    if (step === undefined || at < 0) return;
     e.preventDefault();
     // Each step is a write to Trello, so a held key makes one.
     if (e.repeat) return;

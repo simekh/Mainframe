@@ -10,27 +10,12 @@ import { focusFirstItem, moveInMenu } from '../menu';
 import { openLinkLogged } from '../openLink';
 import { useProject } from '../projects/projectContext';
 import { dismissNotice, draftOf, keepDraft, liveCard, noticeOf, pendingOf, readLiveCard, saveText, submitEdit, ticketOf, type TextDraft } from './cardEditStore';
+import { fieldKeys } from './fieldKeys';
 import Markdown from './MarkdownView';
 import { commentedLine } from './todoItems';
 import { todoOf } from './todoStore';
 
 const keepFocus = (e: MouseEvent) => e.preventDefault();
-
-/**
- * Enter and Esc in a field of the ticket; in one of several lines Enter is a new line, and saves with Cmd or Ctrl. The
- * Esc goes no further, as it would close the ticket too: a native listener (`on:keydown`).
- */
-const fieldKeys = (o: { save(): void; leave(): void; multiline?: true }) => (e: KeyboardEvent) => {
-  // The Enter or Esc that ends an input method's composition is its own.
-  if (e.isComposing) return;
-  if (e.key === 'Escape') {
-    e.stopPropagation();
-    o.leave();
-  } else if (e.key === 'Enter' && (!o.multiline || e.metaKey || e.ctrlKey)) {
-    e.preventDefault();
-    o.save();
-  }
-};
 
 /**
  * A Trello card as it is now, to change in place: each change shows at once and goes to Trello. Until the card has been

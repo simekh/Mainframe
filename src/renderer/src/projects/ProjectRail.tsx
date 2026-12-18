@@ -1,4 +1,5 @@
 import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js';
+import { pressed, SHORTCUTS, systemOf } from '../../../shared/shortcuts';
 import PanelStrip, { createFoldHandOff, FoldButton } from '../panel/PanelStrip';
 import { createRowDrag } from '../rowDrag';
 import { needsYouCount } from '../tasksStore';
@@ -122,8 +123,9 @@ export default function ProjectRail() {
                             onMouseDown={keepFocus}
                             onClick={() => focusProject(project.dir)}
                             onKeyDown={(e) => {
-                              const step = { ArrowUp: -1, ArrowDown: 1 }[e.key];
-                              if (step === undefined || !e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
+                              const system = systemOf(window.mainframe.platform);
+                              const step = pressed(SHORTCUTS.moveUp, e, e.key, system) ? -1 : pressed(SHORTCUTS.moveDown, e, e.key, system) ? 1 : undefined;
+                              if (step === undefined) return;
                               e.preventDefault();
                               const button = e.currentTarget;
                               moveProjectTo(project.dir, index() + step);
