@@ -88,10 +88,11 @@ function unitsOf(view: SetupView, choice: AgentChoice | null, looking: boolean, 
     };
   });
   const step = view.ask && choice ? agentUnits(view, choice) : [];
+  // Git's name and email come before the project question, whose button they hold back.
   const blocks = explanations(view, platform).flatMap((block): Unit[] => [
+    ...(block.check === 'project' && view.identity ? [{ key: 'identity', kind: 'identity' } as const] : []),
     ...block.lines.map((text, i): Unit => ({ key: `${block.check}-${i}`, kind: 'line', text, tone: block.tones?.[i] })),
     ...(block.command ? [{ key: `${block.check}-command`, kind: 'command', command: block.command } as const] : []),
-    ...(block.check === 'project' && view.identity ? [{ key: 'identity', kind: 'identity' } as const] : []),
     { key: `${block.check}-buttons`, kind: 'buttons', buttons: block.buttons },
   ]);
   return [...intro(view).map((line, i): Unit => ({ key: `intro-${i}`, kind: 'line', ...line })), ...checks, ...step, ...blocks];
@@ -198,7 +199,7 @@ export default function SetupScreen(props: { view: SetupView }) {
             {field('name', 'name', 'text', 'name')}
             {field('email', 'email', 'email', 'email')}
             <p class="setup-line" data-tone="hint">
-              Git puts them on every commit, yours and your agents'. Saved in git's own settings, for every project.
+              Git puts them on every commit, yours and your agents'. I save them in git's own settings, for every project.
             </p>
           </div>
         );

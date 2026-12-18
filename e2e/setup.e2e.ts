@@ -1,8 +1,11 @@
+import { execFileSync } from 'node:child_process';
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { MIN_CLAUDE_VERSION } from '../src/shared/types';
-import { cleanUp, fakeClaude, launchApp } from './launch';
-import { answerDialogs, claudeFile, computer, openedLinks, projectPane, repo, savedSettings } from './tasks';
+import { cleanUp, fakeClaude, launchApp, removeAfterTest } from './launch';
+import { answerDialogs, answerMessageBoxes, claudeFile, computer, openedLinks, projectPane, repo, savedSettings, systemGit } from './tasks';
 
 test.afterEach(cleanUp);
 
@@ -112,7 +115,7 @@ test('a claude too old says to update', async () => {
   await app.close();
 });
 
-test('git missing offers only How to install and Look again', async () => {
+test('git missing offers its download page and Look again', async () => {
   const pc = computer({ git: false });
   pc.installClaude();
   const { app, page } = await launchApp(pc.env, undefined, { firstStart: true });
@@ -120,17 +123,62 @@ test('git missing offers only How to install and Look again', async () => {
   await expect(setupItem(page, 'git')).toHaveAttribute('data-state', 'missing');
   await expect(setupItem(page, 'git')).toContainText('not found');
   await expect(setupItem(page, 'claude')).toHaveAttribute('data-state', 'found');
-  await expect(setupItem(page, 'install-git')).toBeVisible();
+  await expect(setupItem(page, 'git-download')).toBeVisible();
   await expect(setupItem(page, 'look-again')).toBeVisible();
   for (const other of ['find-claude', 'install-claude', 'choose-project']) await expect(setupItem(page, other)).toHaveCount(0);
 
-  await setupItem(page, 'install-git').click();
+  await setupItem(page, 'git-download').click();
   await expect.poll(() => openedLinks(app)).toEqual(['https://git-scm.com/downloads']);
 
   // Git is still not on PATH: the screen says so, and that a program installed since needs a new start.
   await setupItem(page, 'look-again').click();
   await expect(page.getByTestId('setup')).toContainText('Just installed it?');
   await expect(setupItem(page, 'git')).toHaveAttribute('data-state', 'missing');
+  await app.close();
+});
+
+test('Install git starts the installer and carries on by itself once git works', async () => {
+  test.skip(process.platform !== 'darwin', "Apple's installer is the Mac's; winget is checked by the unit tests");
+  const pc = computer({ git: false });
+  pc.installClaude();
+  // A stand-in for xcode-select on the app's PATH: its install puts git beside it, as Apple's puts it in /usr/bin.
+  // On a Mac the app's PATH is one folder of links.
+  const bin = pc.env.PATH!;
+  const installer = join(bin, 'xcode-select');
+  writeFileSync(installer, `#!/bin/sh\n[ "$1" = --install ] && /bin/ln -s '${systemGit()}' '${join(bin, 'git')}'\nexit 0\n`);
+  chmodSync(installer, 0o755);
+  const { app, page } = await launchApp(pc.env, undefined, { firstStart: true });
+
+  await expect(setupItem(page, 'git')).toHaveAttribute('data-state', 'missing');
+  await setupItem(page, 'install-git').click();
+
+  await expect(setupItem(page, 'git')).toHaveAttribute('data-state', 'found');
+  await expect(setupItem(page, 'choose-project')).toBeEnabled();
+  await app.close();
+});
+
+test("a first start asks for git's name and email, and sets up a plain folder with a first commit", async () => {
+  const pc = computer({ identity: false });
+  pc.installClaude();
+  const folder = removeAfterTest(mkdtempSync(join(os.tmpdir(), 'mainframe-e2e-plain-')));
+  writeFileSync(join(folder, 'notes.txt'), 'notes\n');
+  const { app, page } = await launchApp(pc.env, undefined, { firstStart: true });
+
+  await expect(setupItem(page, 'choose-project')).toBeDisabled();
+  await setupItem(page, 'git-name').fill('Ada Lovelace');
+  await setupItem(page, 'git-email').fill('ada@example.com');
+  await expect(setupItem(page, 'choose-project')).toBeEnabled();
+
+  await answerDialogs(app, folder);
+  // Set it up, the first of the box's buttons.
+  await answerMessageBoxes(app, [0]);
+  await setupItem(page, 'choose-project').click();
+
+  await boardShows(page, folder);
+  expect(readFileSync(join(pc.home, '.gitconfig'), 'utf8')).toContain('name = Ada Lovelace');
+  const gitIn = (...args: string[]) => execFileSync('git', ['-C', folder, ...args], { encoding: 'utf8' }).trim();
+  expect(gitIn('log', '--format=%an %s')).toBe('Ada Lovelace First commit');
+  expect(gitIn('ls-files')).toBe('notes.txt');
   await app.close();
 });
 

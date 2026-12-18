@@ -288,7 +288,7 @@ export function explanations(view: SetupView, platform: NodeJS.Platform): Explan
       ? [
           {
             check: 'project',
-            lines: ['All here. Last thing: which project should we start with?', "Any folder that's a git repository. You can open more later."],
+            lines: ['All here. Last thing: which project should we start with?', "Any folder: if it isn't a git repository yet, I'll offer to make it one. You can open more later."],
             buttons: ['choose-project'],
             tones: ['strong', 'hint'],
           },
