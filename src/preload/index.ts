@@ -95,6 +95,7 @@ const api: MainframeApi = {
   opencodeChoices: () => ipcRenderer.invoke(IPC.opencodeChoices),
   taskModelChoices: (agent) => ipcRenderer.invoke(IPC.taskModelChoices, agent),
   onShowSettings: (cb) => listen(IPC.showSettings, cb),
+  onShowShortcuts: (cb) => listen(IPC.showShortcuts, cb),
   getUpdate: () => ipcRenderer.invoke(IPC.getUpdate),
   onUpdate: (cb) => listen(IPC.updateChanged, cb),
   checkForUpdates: () => ipcRenderer.invoke(IPC.checkForUpdates),

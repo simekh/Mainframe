@@ -584,6 +584,7 @@ async function start(
         zoom: zoom.step,
         openProject: () => void openPicked(),
         openSettings: () => toWindow(IPC.showSettings, null),
+        openShortcuts: () => toWindow(IPC.showShortcuts, null),
         checkForUpdates: () => toWindow(IPC.menuCheckForUpdates, null),
       }),
     );

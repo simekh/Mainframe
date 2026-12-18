@@ -1,6 +1,8 @@
 // The window's own keys, read from Electron's `before-input-event` input. No `electron` import here,
 // so a unit test never loads it.
 
+import { SHORTCUTS, pressed, type Mods } from '../shared/shortcuts';
+
 type Input = { type: string; key: string; code: string; control: boolean; shift: boolean; alt: boolean; meta: boolean };
 
 /**
@@ -11,9 +13,11 @@ export function isDevToolsKey(input: Input): boolean {
   return input.type === 'keyDown' && input.control && input.shift && !input.alt && !input.meta && input.key.toLowerCase() === 'i';
 }
 
+const modsOf = (i: Input): Mods => ({ metaKey: i.meta, ctrlKey: i.control, shiftKey: i.shift, altKey: i.alt });
+
 /** Ctrl+, pressed down: Settings on Windows and Linux, which have no menu for it. Never with Shift, Alt (AltGr) or Meta. */
 export function isSettingsKey(input: Input): boolean {
-  return input.type === 'keyDown' && input.control && !input.shift && !input.alt && !input.meta && input.key === ',';
+  return input.type === 'keyDown' && pressed(SHORTCUTS.settings, modsOf(input), input.key, 'windows');
 }
 
 /**
@@ -25,10 +29,12 @@ export function isSettingsKey(input: Input): boolean {
  * types -).
  */
 export function zoomKey(input: Input, onMac: boolean): 'in' | 'out' | 'reset' | null {
-  const mod = onMac ? input.meta && !input.control : input.control && !input.meta;
-  if (input.type !== 'keyDown' || !mod || input.alt || /^Digit[1-9]$/.test(input.code)) return null;
-  if (input.key === '+' || input.key === '=') return 'in';
-  if (input.key === '-') return 'out';
-  if (input.key === '0') return 'reset';
+  if (input.type !== 'keyDown' || /^Digit[1-9]$/.test(input.code)) return null;
+  const system = onMac ? 'mac' : 'windows';
+  const key = input.key === '=' ? '+' : input.key;
+  const is = (s: typeof SHORTCUTS.zoomIn) => pressed(s, modsOf(input), key, system, ['shiftKey']);
+  if (is(SHORTCUTS.zoomIn)) return 'in';
+  if (is(SHORTCUTS.zoomOut)) return 'out';
+  if (is(SHORTCUTS.zoomReset)) return 'reset';
   return null;
 }

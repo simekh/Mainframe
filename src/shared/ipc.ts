@@ -125,6 +125,7 @@ export const IPC = {
   opencodeChoices: 'settings:opencode-choices',
   taskModelChoices: 'tasks:model-choices',
   showSettings: 'settings:show',
+  showShortcuts: 'shortcuts:show',
   getUpdate: 'updates:get',
   updateChanged: 'updates:changed',
   checkForUpdates: 'updates:check',
@@ -304,6 +305,8 @@ export interface MainframeApi {
   taskModelChoices(agent: AgentName): Promise<ModelChoices>;
   /** Cmd+, or Ctrl+, from main: the page opens Settings unless the setup screen or another dialog shows. */
   onShowSettings(cb: () => void): () => void;
+  /** From the Mac's menu: the page opens Keyboard Shortcuts unless the setup screen or another dialog shows. */
+  onShowShortcuts(cb: () => void): () => void;
   /** The update calls are the whole app's, like Settings. Answers once the running version is known. */
   getUpdate(): Promise<UpdateView>;
   /** Every change to the update state, with the whole view. */
