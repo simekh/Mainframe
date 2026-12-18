@@ -1,14 +1,27 @@
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { gitError, runGit } from './git';
 
-/** A folder ready to open, or one that needs a first commit: what that commit would take. */
-export type FolderState = { kind: 'ready' } | { kind: 'no-repo' | 'no-commit'; files: string[]; gitignore: boolean };
+/**
+ * A folder ready to open, or one that needs a first commit: what that commit would take. `top` is the folder the
+ * commit covers: the folder itself, or the top of the repository it is in.
+ */
+export type FolderState = { kind: 'ready' } | { kind: 'no-repo' | 'no-commit'; top: string; files: string[]; gitignore: boolean };
 export type NeedsSetUp = Exclude<FolderState, { kind: 'ready' }>;
 
 const exitCode = (err: unknown) => (err as { code?: unknown }).code;
 const listed = (out: string) => out.split('\0').filter(Boolean).sort();
+
+/** The files git lists, sorted; a list too long to read is told as what to do about it. */
+async function listFiles(dir: string, args: string[]): Promise<string[]> {
+  try {
+    return listed(await runGit(dir, args));
+  } catch (err) {
+    if (exitCode(err) !== 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') throw err;
+    throw new Error(`${dir} holds too many files for a first commit. Add a .gitignore that leaves out what doesn't belong in it, such as dependencies and build output, then try again.`);
+  }
+}
 
 /** The files a first commit would take, by git's own ignore rules, in a folder that isn't a repository yet. */
 async function filesOfPlainFolder(dir: string): Promise<string[]> {
@@ -16,7 +29,7 @@ async function filesOfPlainFolder(dir: string): Promise<string[]> {
   const scratch = mkdtempSync(join(tmpdir(), 'mainframe-first-commit-'));
   try {
     await runGit(scratch, ['init', '--quiet']);
-    return listed(await runGit(dir, [`--git-dir=${join(scratch, '.git')}`, `--work-tree=${dir}`, 'ls-files', '-z', '--others', '--exclude-standard']));
+    return await listFiles(dir, [`--git-dir=${join(scratch, '.git')}`, `--work-tree=${dir}`, 'ls-files', '-z', '--others', '--exclude-standard']);
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
@@ -34,7 +47,7 @@ export async function folderState(dir: string): Promise<FolderState> {
   } catch (err) {
     const why = gitError(err);
     if (!why.message.includes('not a git repository')) throw why;
-    return { kind: 'no-repo', files: await filesOfPlainFolder(dir), gitignore: existsSync(join(dir, '.gitignore')) };
+    return { kind: 'no-repo', top: dir, files: await filesOfPlainFolder(dir), gitignore: existsSync(join(dir, '.gitignore')) };
   }
   if (inside !== 'true') throw new Error(`${dir} is inside a git repository's own folder, not its files`);
   try {
@@ -44,9 +57,26 @@ export async function folderState(dir: string): Promise<FolderState> {
     if (exitCode(err) !== 1) throw gitError(err);
   }
   // From the repository's top: in a subfolder, `git add -A` takes the whole repository.
-  const top = (await runGit(dir, ['rev-parse', '--show-toplevel'])).trim();
-  const files = listed(await runGit(top, ['ls-files', '-z', '--others', '--exclude-standard', '--cached']));
-  return { kind: 'no-commit', files, gitignore: existsSync(join(top, '.gitignore')) };
+  // Git's own spelling of it (forward slashes on Windows, links resolved) stands for the picked folder when it is that.
+  const shown = (await runGit(dir, ['rev-parse', '--show-toplevel'])).trim();
+  const top = realpathSync(shown) === realpathSync(dir) ? dir : resolve(shown);
+  const files = await listFiles(top, ['ls-files', '-z', '--others', '--exclude-standard', '--cached']);
+  return { kind: 'no-commit', top, files, gitignore: existsSync(join(top, '.gitignore')) };
+}
+
+/**
+ * Throws, before anything is written, when git has no name and email to put on a commit: only the first start asks
+ * for them. `git var` fails just as a commit would, and passes where git makes them up from the account and host.
+ */
+async function checkIdentity(dir: string): Promise<void> {
+  try {
+    await runGit(dir, ['var', 'GIT_AUTHOR_IDENT']);
+    await runGit(dir, ['var', 'GIT_COMMITTER_IDENT']);
+  } catch (err) {
+    throw new Error(
+      `Git needs a name and email to put on the first commit. Set them in a terminal, then try again:\n\ngit config --global user.name "Your Name"\ngit config --global user.email you@example.com\n\n${gitError(err).message}`,
+    );
+  }
 }
 
 /** `git init` names no branch, so the user's own git picks it. */
@@ -76,6 +106,7 @@ export async function ensureRepository(deps: EnsureDeps): Promise<string | undef
     try {
       const state = await folderState(dir);
       if (state.kind === 'ready') return dir;
+      await checkIdentity(dir);
       const answer = await deps.ask(dir, state);
       if (answer === 'cancel') return undefined;
       if (answer === 'other') continue;
@@ -92,6 +123,8 @@ export async function ensureRepository(deps: EnsureDeps): Promise<string | undef
 export function setUpQuestion(dir: string, state: NeedsSetUp): { message: string; detail: string } {
   const name = basename(dir);
   const { files } = state;
+  // A folder inside a repository without a commit: the commit takes the whole repository, so the box names it.
+  const inside = state.top !== dir;
   const top = [...new Set(files.map((file) => file.split('/')[0]))];
   const shown = top.length > 6 ? `${top.slice(0, 6).join(', ')} and ${top.length - 6} more` : top.join(', ');
   const commits =
@@ -107,7 +140,12 @@ export function setUpQuestion(dir: string, state: NeedsSetUp): { message: string
             : 'It has no .gitignore, so everything in it goes in. If it holds passwords, keys or build output, choose Cancel and add a .gitignore first.',
         ];
   return {
-    message: state.kind === 'no-repo' ? `${name} isn't a git repository yet` : `${name} has no commit yet`,
+    message:
+      state.kind === 'no-repo'
+        ? `${name} isn't a git repository yet`
+        : inside
+          ? `${name} is in the git repository ${state.top}, which has no commit yet`
+          : `${name} has no commit yet`,
     detail: [
       'Each task works on its own copy of the project, made from git, so I need a first commit to copy from.',
       `Set it up ${state.kind === 'no-repo' ? 'makes it a git repository and ' : ''}${commits}`,

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -44,9 +44,9 @@ const FILES = ['.gitignore', 'a.txt', 'src/b.txt'];
 describe('folderState', () => {
   it('tells a plain folder, a repository without a commit and a ready one apart', async () => {
     const dir = plainFolder();
-    expect(await folderState(dir)).toEqual({ kind: 'no-repo', files: FILES, gitignore: true });
+    expect(await folderState(dir)).toEqual({ kind: 'no-repo', top: dir, files: FILES, gitignore: true });
     git(dir, 'init');
-    expect(await folderState(dir)).toEqual({ kind: 'no-commit', files: FILES, gitignore: true });
+    expect(await folderState(dir)).toEqual({ kind: 'no-commit', top: dir, files: FILES, gitignore: true });
     const { main } = makeRepo();
     try {
       expect(await folderState(main)).toEqual({ kind: 'ready' });
@@ -98,7 +98,9 @@ describe('ensureRepository', () => {
   it("a subfolder of a repository without a commit lists what the commit takes: the whole repository's files", async () => {
     const dir = plainFolder();
     git(dir, 'init');
-    expect(await folderState(join(dir, 'src'))).toEqual({ kind: 'no-commit', files: FILES, gitignore: true });
+    const state = await folderState(join(dir, 'src'));
+    expect(state).toMatchObject({ kind: 'no-commit', files: FILES, gitignore: true });
+    expect(state.kind !== 'ready' && realpathSync(state.top)).toBe(realpathSync(dir));
   });
 
   it('an empty folder gets an empty first commit', async () => {
@@ -127,9 +129,24 @@ describe('ensureRepository', () => {
     again.ask.mockResolvedValueOnce('other').mockResolvedValueOnce('cancel');
     expect(await ensureRepository(again)).toBeUndefined();
     expect(again.pick).toHaveBeenCalledTimes(2);
-    expect(again.ask).toHaveBeenLastCalledWith(other, { kind: 'no-repo', files: [], gitignore: false });
+    expect(again.ask).toHaveBeenLastCalledWith(other, { kind: 'no-repo', top: other, files: [], gitignore: false });
     expect(existsSync(join(dir, '.git'))).toBe(false);
     expect(existsSync(join(other, '.git'))).toBe(false);
+  });
+
+  it('a git with no name or email to commit with says how to set them, before anything is asked or written', async () => {
+    const dir = plainFolder();
+    const before = { ...process.env };
+    Object.assign(process.env, { GIT_AUTHOR_NAME: '', GIT_COMMITTER_NAME: '', GIT_AUTHOR_EMAIL: '', GIT_COMMITTER_EMAIL: '' });
+    try {
+      const d = deps([dir], 'set-up');
+      expect(await ensureRepository(d)).toBeUndefined();
+      expect(d.ask).not.toHaveBeenCalled();
+      expect(String(d.failed.mock.calls[0][1])).toContain('git config --global user.email');
+      expect(existsSync(join(dir, '.git'))).toBe(false);
+    } finally {
+      Object.assign(process.env, before);
+    }
   });
 
   it("a set-up git refuses shows git's message and opens nothing", async () => {

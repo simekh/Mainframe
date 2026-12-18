@@ -85,8 +85,12 @@ function harness(
   const ran: string[] = [];
   const events: string[] = [];
   const views: (SetupView | null)[] = [];
+  // `holdGit` keeps git's check waiting until `releaseGit`, as a slow one does.
+  let held: Promise<void> | null = null;
+  let release = () => {};
   const run: VersionRunner = async (file) => {
     ran.push(file);
+    if (file === GIT && held) await held;
     return programs[file] ?? null;
   };
   const start = vi.fn(async (_found: { settings: AppSettings; checks: Record<AgentName, ProgramCheck> }, _projectDirs: string[]) => {
@@ -104,6 +108,9 @@ function harness(
   const saved: { identity: GitIdentity } = { identity: o.identity ?? { name: 'Ada', email: 'ada@example.com' } };
   const gitFound = vi.fn();
   const startFailed = vi.fn();
+  const showError = vi.fn();
+  // Set to make the next save of git's name and email fail.
+  const failSave: { next?: Error } = {};
   const flow = new SetupFlow({
     dataDir,
     envBins: { claude: o.envClaudeBin, opencode: o.envOpencodeBin },
@@ -128,6 +135,7 @@ function harness(
     identity: {
       read: async () => saved.identity,
       save: async (_git, identity) => {
+        if (failSave.next) throw failSave.next;
         events.push('identity saved');
         saved.identity = identity;
       },
@@ -135,9 +143,15 @@ function harness(
     pollMs: 10,
     gitFound,
     startFailed,
+    showError,
   });
   return {
-    flow, programs, picks, ran, events, views, start, pickAgent, pickFolder, install, saved, gitFound, startFailed,
+    flow, programs, picks, ran, events, views, start, pickAgent, pickFolder, install, saved, gitFound, startFailed, showError, failSave,
+    holdGit: () => (held = new Promise((resolve) => (release = resolve))),
+    releaseGit: () => {
+      held = null;
+      release();
+    },
     finishInstall: (outcome: GitInstalling) => finishInstall(outcome),
   };
 }
@@ -740,6 +754,16 @@ describe('git', () => {
     expect(h.gitFound).toHaveBeenCalledWith(GIT);
   });
 
+  it('a click while git is being looked for by itself is not lost', async () => {
+    const h = harness({ programs: { [GIT]: "this isn't git\n", [NATIVE]: CURRENT } });
+    await h.flow.begin();
+    h.holdGit();
+    await vi.waitFor(() => expect(h.ran.filter((file) => file === GIT)).toHaveLength(2));
+    void h.flow.findAgent('claude');
+    await vi.waitFor(() => expect(h.pickAgent).toHaveBeenCalledWith('claude'));
+    h.releaseGit();
+  });
+
   it('is no longer looked for once the projects have started', async () => {
     existingInstall();
     const h = harness();
@@ -816,6 +840,16 @@ describe("git's name and email", () => {
     await expect(h.flow.chooseProject(CLAUDE_ONLY, identity)).rejects.toThrow('name and an email');
     expect(h.pickFolder).not.toHaveBeenCalled();
     expect(h.saved.identity).toEqual({ name: '', email: '' });
+  });
+
+  it("that git can't save are told, and the screen stays", async () => {
+    const h = harness({ identity: { name: '', email: '' } });
+    await h.flow.begin();
+    h.failSave.next = new Error('could not lock config file');
+    await h.flow.chooseProject(CLAUDE_ONLY, ADA);
+    expect(h.showError).toHaveBeenCalledWith(expect.any(String), 'could not lock config file');
+    expect(h.pickFolder).not.toHaveBeenCalled();
+    expect(h.flow.view()?.identity).toEqual({ name: '', email: '' });
   });
 
   it('a cancelled folder after them leaves the screen as it was', async () => {

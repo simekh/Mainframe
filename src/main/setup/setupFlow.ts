@@ -43,6 +43,8 @@ export interface SetupDeps {
   gitFound(path: string): void;
   /** The projects couldn't start from a look of the flow's own (the git poll): told, as the screen's actions tell theirs. */
   startFailed(err: unknown): void;
+  /** Tells the user something went wrong that the screen can go on from. */
+  showError(title: string, message: string): void;
 }
 
 type Checks = Record<AgentName, ProgramCheck>;
@@ -148,7 +150,13 @@ export class SetupFlow {
       }
       if (this.identity !== null) {
         if (!isGitIdentity(identity)) throw new Error('Git needs a name and an email for your commits');
-        await this.deps.identity.save(git.path, identity);
+        try {
+          await this.deps.identity.save(git.path, identity);
+        } catch (err) {
+          // Git's settings file can be locked or not the user's: said, and the screen stays for another try.
+          this.deps.showError("Git couldn't save your name and email", err instanceof Error ? err.message : String(err));
+          return;
+        }
         this.identity = null;
       }
       const dir = await this.deps.pickFolder();
@@ -209,20 +217,20 @@ export class SetupFlow {
     this.git = git;
   }
 
-  /** Looks for git alone, as the poll does; once it works, looks again at everything and goes on. */
-  private lookForGit(): Promise<void> {
-    // Another action is running: the next tick tries again.
-    if (this.pending) {
+  /**
+   * Looks for git alone, as the poll does; once it works, looks again at everything and goes on. The look itself runs
+   * beside the screen's actions, so a click during it is never lost: only going on waits its turn.
+   */
+  private async lookForGit(): Promise<void> {
+    if (this.started || this.git.state === 'found') return;
+    const git = await checkGit(this.deps.lookup, this.deps.run);
+    // Not found, or an action is running: the next tick tries again.
+    if (git.state !== 'found' || this.pending) {
       this.schedulePoll();
-      return Promise.resolve();
+      return;
     }
-    return this.once(async () => {
+    await this.once(async () => {
       if (this.git.state === 'found') return;
-      const git = await checkGit(this.deps.lookup, this.deps.run);
-      if (git.state !== 'found') {
-        this.schedulePoll();
-        return;
-      }
       this.foundGit(git);
       await this.recheck();
       await this.proceed();

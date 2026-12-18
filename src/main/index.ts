@@ -749,6 +749,7 @@ async function launch(config: AppConfig): Promise<void> {
       putOnPath(process.env as Record<string, string>, dirname(path), process.platform);
     },
     startFailed: failStart,
+    showError: (title, message) => dialog.showErrorBox(title, message),
   });
   // The calls are registered in the same turn, before the page can make one.
   const begun = flow.begin();
