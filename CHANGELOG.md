@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Fixed: On macOS 26, Mainframe's icon no longer sits on a grey square.
+
 ## 0.4.0 · 18 Dec 2026
 
 New: The New task box has one text box instead of a title and a description; Mainframe gives the task a short name from it.

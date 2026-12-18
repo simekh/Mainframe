@@ -1,7 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
   <!-- Mainframe's logo: an aisle between two rows of machines. The near cabinets and the light strips overhead
        make an M; the lit doorway at the end is the session that needs you. Drawn for 40 px and up; icon-small.svg
-       is the same picture for 16 to 32 px. Each group is one layer, as Apple's Icon Composer takes them. -->
+       is the same picture for 16 to 32 px. Each group but the tile is one layer of icon.icon, the Mac app's icon:
+       change both. -->
   <g id="tile">
     <!-- The rounded tile and its edge, which keeps it apart from a dark background. -->
     <rect x="100" y="100" width="824" height="824" rx="186" fill="#0c1218"/>

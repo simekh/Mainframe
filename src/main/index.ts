@@ -662,10 +662,11 @@ let imageLookup: (sessionId: string) => ImageEntry[] | null = () => null;
  * before that starts no project. Throws when Mainframe can't start.
  */
 async function launch(config: AppConfig): Promise<void> {
-  // The logo in the Mac's Dock in place of Electron's (there is no `app.dock` elsewhere). A picture that won't load is
-  // logged, never a failed start.
+  // The logo in the Mac's Dock for a clone (there is no `app.dock` elsewhere): its Electron bundle has only an icns,
+  // which macOS 26 puts on a grey tile. The installed app's bundle has the Icon Composer icon, which a picture set here
+  // would cover. A picture that won't load is logged, never a failed start.
   try {
-    app.dock?.setIcon(ICON_PNG);
+    if (!app.isPackaged) app.dock?.setIcon(ICON_PNG);
   } catch (err) {
     console.error('[icon] could not set the Dock icon', err);
   }

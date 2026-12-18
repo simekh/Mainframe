@@ -43,7 +43,8 @@ export function builderConfig({ version, repo, feedUrl, unsigned }) {
     appId: MAC_BUNDLE_ID,
     productName: 'Mainframe',
     directories: { output: 'dist' },
-    files: ['out/**', 'resources/**', 'package.json'],
+    // The Icon Composer file goes into the Mac app's bundle, not the app's files.
+    files: ['out/**', 'resources/**', '!resources/icon.icon/**', 'package.json'],
     asarUnpack: ['resources/**'],
     // node-pty stays as `npm ci` left it: its N-API prebuilds on macOS and Windows, its own build on Linux.
     npmRebuild: false,
@@ -60,6 +61,9 @@ export function builderConfig({ version, repo, feedUrl, unsigned }) {
       // Both archs named by their arch (x64 too), so the release tells them apart; the updater picks by `arm64`.
       artifactName: '${productName}-${version}-${arch}.${ext}',
       category: 'public.app-category.developer-tools',
+      // Icon Composer's layers: Xcode's actool (Xcode 26 or newer) compiles them into Assets.car, which macOS 26 draws
+      // without the grey tile it puts behind an icns, and into the icns that older macOS shows.
+      icon: 'resources/icon.icon',
       // Unsigned builds are ad-hoc signed ('-'): `identity: null` leaves the renamed Electron bundle with a broken
       // signature, which Apple Silicon calls "damaged". Ad-hoc signing needs the hardened runtime off (library validation).
       hardenedRuntime: !unsigned,
@@ -80,6 +84,8 @@ export function builderConfig({ version, repo, feedUrl, unsigned }) {
       ],
       category: 'Development',
       executableName: 'mainframe',
+      // Named here because Linux reads mac.icon before the shared icon, and can't use a .icon.
+      icon: 'resources/icon.png',
     },
   };
 }
