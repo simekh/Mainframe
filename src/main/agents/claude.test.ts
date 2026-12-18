@@ -130,7 +130,7 @@ it.each(['taskStart', 'taskReopen'] as const)(
   (launch) => {
     const dir = mkdtempSync(join(tmpdir(), 'mainframe-task-mcp-'));
     const mcp = { url: 'http://127.0.0.1:5000/mcp', token: 'task-token' };
-    const { argv } = claudeAgent[launch]({ bin: 'claude', nodeBin: NODE, taskDir: dir, slug: 's', name: 'p-s', sessionId: U, prompt: 'P', addDir: '/b', mcp });
+    const { argv } = claudeAgent[launch]({ bin: 'claude', nodeBin: NODE, taskDir: dir, projectDir: dir, slug: 's', name: 'p-s', sessionId: U, prompt: 'P', addDir: '/b', mcp });
     const file = join(dir, 'mcp.json');
     expect(argv.slice(argv.indexOf('--mcp-config'), argv.indexOf('--settings'))).toEqual(['--mcp-config', file]);
     expect(readFileSync(file, 'utf8')).toBe(mcpConfigJson(mcp.url, mcp.token));
@@ -141,7 +141,7 @@ it.each(['taskStart', 'taskReopen'] as const)(
     );
     expect(Object.keys(settings.hooks)).toEqual(['SessionStart', 'UserPromptSubmit', 'Stop']);
 
-    const plain = claudeAgent[launch]({ bin: 'claude', nodeBin: NODE, taskDir: dir, slug: 's', name: 'p-s', sessionId: U, prompt: 'P' });
+    const plain = claudeAgent[launch]({ bin: 'claude', nodeBin: NODE, taskDir: dir, projectDir: dir, slug: 's', name: 'p-s', sessionId: U, prompt: 'P' });
     expect(plain.argv).not.toContain('--mcp-config');
     expect(JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8')).permissions).toBeUndefined();
   },
@@ -227,7 +227,7 @@ it('the recorded session is the id SessionStart gave, whether or not Claude Code
 it('Claude Code needs Node', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'mainframe-no-node-'));
   const claude = ADAPTERS.claude;
-  expect(() => claude.taskStart({ bin: 'claude', nodeBin: null, taskDir: dir, slug: 's', name: 'p-s', sessionId: U, prompt: 'P' })).toThrow(
+  expect(() => claude.taskStart({ bin: 'claude', nodeBin: null, taskDir: dir, projectDir: dir, slug: 's', name: 'p-s', sessionId: U, prompt: 'P' })).toThrow(
     NODE_NEEDED,
   );
   await expect(

@@ -26,9 +26,9 @@ export interface LaunchBase { env?: Record<string, string>; warn?: (msg: string)
 export interface TaskMcp { url: string; token: string }
 
 /** `nodeBin` is null when no node was found: Claude Code's adapter then throws, and OpenCode's needs none. */
-export interface TaskStart extends ModelPick, LaunchBase { bin: string; nodeBin: string | null; taskDir: string; slug: string; name: string; sessionId: string; prompt: string; addDir?: string; mcp?: TaskMcp }
+export interface TaskStart extends ModelPick, LaunchBase { bin: string; nodeBin: string | null; taskDir: string; projectDir: string; slug: string; name: string; sessionId: string; prompt: string; addDir?: string; mcp?: TaskMcp }
 
-export interface TaskReopen extends ModelPick, LaunchBase { bin: string; nodeBin: string | null; taskDir: string; slug: string; sessionId: string; prompt?: string; addDir?: string; mcp?: TaskMcp }
+export interface TaskReopen extends ModelPick, LaunchBase { bin: string; nodeBin: string | null; taskDir: string; projectDir: string; slug: string; sessionId: string; prompt?: string; addDir?: string; mcp?: TaskMcp }
 
 /**
  * A launch, in the project folder, that shows the agent's own question about trusting the folder, and `accepted`, read

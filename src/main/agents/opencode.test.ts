@@ -52,8 +52,8 @@ it('turns OpenCode tabs off in its environment', () => {
 
 describe('a task on a picked model', () => {
   const id = newOpencodeSessionId();
-  const start = { bin: 'oc', nodeBin: null, taskDir: '/t', slug: 's', name: 'n', sessionId: id, prompt: 'P' };
-  const reopen = { bin: 'oc', nodeBin: null, taskDir: '/t', slug: 's', sessionId: id };
+  const start = { bin: 'oc', nodeBin: null, taskDir: '/t', projectDir: '/p', slug: 's', name: 'n', sessionId: id, prompt: 'P' };
+  const reopen = { bin: 'oc', nodeBin: null, taskDir: '/t', projectDir: '/p', slug: 's', sessionId: id };
   const envFor = (pick: { model?: string; effort?: string; env?: Record<string, string>; warn?: (msg: string) => void; mcp?: { url: string; token: string } }) => [
     opencodeAgent.taskStart({ ...start, ...pick }).env,
     opencodeAgent.taskReopen({ ...reopen, ...pick }).env,

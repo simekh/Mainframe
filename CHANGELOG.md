@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+New: Claude Code sessions show a status line with context used, model, effort, branch, cache time left and usage limits, unless you have a status line of your own.
 Fixed: On macOS 26, Mainframe's icon no longer sits on a grey square.
 
 ## 0.4.0 · 18 Dec 2026
