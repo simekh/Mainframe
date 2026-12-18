@@ -69,6 +69,12 @@ describe("Mainframe's status line", () => {
     expect(taskSettings(s).statusLine).toBeDefined();
   });
 
+  it("is left out, and the task still starts, when its script can't be written", () => {
+    const s = setup();
+    mkdirSync(join(s.taskDir, 'statusline.cjs'), { recursive: true });
+    expect(taskSettings(s).statusLine).toBeUndefined();
+  });
+
   it.each([
     // Git Bash eats backslashes; single quotes are literal in Git Bash and in PowerShell alike.
     ['win32', 'C:\\Users\\Jo Doe\\AppData\\Roaming\\mainframe\\tasks\\t1\\statusline.cjs', "node 'C:/Users/Jo Doe/AppData/Roaming/mainframe/tasks/t1/statusline.cjs'"],

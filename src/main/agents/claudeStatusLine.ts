@@ -39,16 +39,21 @@ function userHasOne(projectDir: string, env: Record<string, string> | undefined)
 
 /**
  * Mainframe's status line for a session whose files are in `dir`, written there on every launch, so one the user sets
- * later wins from the next; undefined when the user has one of their own, or its path can't be quoted.
+ * later wins from the next; undefined when the user has one of their own, or its path can't be quoted or written.
  */
 export function defaultStatusLine(o: { dir: string; projectDir: string; env?: Record<string, string> }): StatusLine | undefined {
   if (userHasOne(o.projectDir, o.env)) return undefined;
   const scriptPath = join(o.dir, SCRIPT_FILE);
   const command = statusLineCommand(scriptPath);
   if (command === null) return undefined;
-  mkdirSync(o.dir, { recursive: true });
-  // Beside this file's source in tests, beside the bundle in the app (electron.vite.config.ts puts it there), where
-  // Electron reads it from inside app.asar. Written out, as the node that runs it can't read app.asar.
-  writeFileSync(scriptPath, readFileSync(join(__dirname, 'statusLine.cjs')));
+  try {
+    mkdirSync(o.dir, { recursive: true });
+    // Beside this file's source in tests, beside the bundle in the app (electron.vite.config.ts puts it there), where
+    // Electron reads it from inside app.asar. Written out, as the node that runs it can't read app.asar.
+    writeFileSync(scriptPath, readFileSync(join(__dirname, 'statusLine.cjs')));
+  } catch {
+    // The line is an extra: the session starts without it.
+    return undefined;
+  }
   return { type: 'command', command, refreshInterval: 60 };
 }
