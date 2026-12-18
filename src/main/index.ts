@@ -37,6 +37,7 @@ import { startMcpServer } from './mcp/mcpServer';
 import { buildMenu } from './menu';
 import { Notifier } from './notify/notifier';
 import { recordingOutlets, systemOutlets } from './notify/outlets';
+import { ensureRepository, setUpQuestion, type SetUpAnswer } from './projectFolder';
 import { ProjectRegistry } from './projectRegistry';
 import { findExecutable, type ExecutableLookup } from './pty/findExecutable';
 import { spawnNodePty } from './pty/nodePty';
@@ -211,6 +212,28 @@ const pickProjectFolder = (win: BrowserWindow) =>
     message: 'Choose the folder of the project Mainframe should run on',
     buttonLabel: 'Open',
     properties: ['openDirectory'],
+  });
+
+const SET_UP_ANSWERS: SetUpAnswer[] = ['set-up', 'other', 'cancel'];
+
+/**
+ * A project folder from the dialog, made a git repository with a first commit when the user says so; undefined when
+ * they give up. The boxes are looked up at each call, so an e2e run can answer them.
+ */
+const pickProject = (win: BrowserWindow) =>
+  ensureRepository({
+    pick: () => pickProjectFolder(win),
+    ask: async (dir, state) => {
+      const { response } = await dialog.showMessageBox(win, {
+        type: 'question',
+        buttons: ['Set it up', 'Choose another folder…', 'Cancel'],
+        defaultId: 0,
+        cancelId: 2,
+        ...setUpQuestion(dir, state),
+      });
+      return SET_UP_ANSWERS[response] ?? 'cancel';
+    },
+    failed: (dir, err) => dialog.showErrorBox(`Mainframe could not open ${basename(dir)}`, messageOf(err)),
   });
 
 /**
@@ -540,7 +563,7 @@ async function start(
   // The project picked is brought on screen, whether it opens now or was open already.
   const openPicked = async () => {
     try {
-      const dir = await pickProjectFolder(win);
+      const dir = await pickProject(win);
       if (dir === undefined) return;
       await allOpen;
       await projects.open(dir);
@@ -704,7 +727,7 @@ async function launch(config: AppConfig): Promise<void> {
     run,
     nodeBin: programs.nodeBin,
     pickAgent: (name) => pickAgent(win, name),
-    pickFolder: () => pickProjectFolder(win),
+    pickFolder: () => pickProject(win),
     onChange: (view) => sendTo(win, IPC.setupChanged, view),
     start: async (found, dirs) => {
       if (!quitting) await start(config, programs, agentsFrom(found), dirs, win, zoom, () => theme);

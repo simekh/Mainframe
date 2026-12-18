@@ -1,0 +1,121 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ensureRepository, folderState, type SetUpAnswer } from './projectFolder';
+import { git, makeRepo } from './testing/makeRepo';
+
+// A first commit needs a name and an email; a test machine's git may have none.
+const IDENTITY = { GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 'test@example.com', GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.com' };
+const before: Record<string, string | undefined> = {};
+beforeAll(() => {
+  for (const [key, value] of Object.entries(IDENTITY)) {
+    before[key] = process.env[key];
+    process.env[key] = value;
+  }
+});
+afterAll(() => {
+  for (const [key, value] of Object.entries(before)) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+});
+
+let root: string;
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'mainframe-folder-'));
+});
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+const gitOut = (dir: string, ...args: string[]) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8' }).trim();
+
+/** A folder with two files, a .gitignore that leaves out node_modules, and something in node_modules. */
+function plainFolder(): string {
+  const dir = join(root, 'plain');
+  for (const [file, text] of [['a.txt', 'a'], ['src/b.txt', 'b'], ['.gitignore', 'node_modules/\n'], ['node_modules/x.js', 'x']]) {
+    mkdirSync(dirname(join(dir, file)), { recursive: true });
+    writeFileSync(join(dir, file), text);
+  }
+  return dir;
+}
+const FILES = ['.gitignore', 'a.txt', 'src/b.txt'];
+
+describe('folderState', () => {
+  it('tells a plain folder, a repository without a commit and a ready one apart', async () => {
+    const dir = plainFolder();
+    expect(await folderState(dir)).toEqual({ kind: 'no-repo', files: FILES, gitignore: true });
+    git(dir, 'init');
+    expect(await folderState(dir)).toEqual({ kind: 'no-commit', files: FILES, gitignore: true });
+    const { main } = makeRepo();
+    try {
+      expect(await folderState(main)).toEqual({ kind: 'ready' });
+      mkdirSync(join(main, 'sub'));
+      expect(await folderState(join(main, 'sub'))).toEqual({ kind: 'ready' });
+    } finally {
+      rmSync(dirname(main), { recursive: true, force: true });
+    }
+  });
+});
+
+describe('ensureRepository', () => {
+  const deps = (picks: (string | undefined)[], answer: SetUpAnswer) => ({
+    pick: vi.fn(async () => picks.shift()),
+    ask: vi.fn(async () => answer),
+    failed: vi.fn(),
+  });
+
+  it.each([
+    ['a plain folder', (dir: string) => dir],
+    ['a repository without a commit', (dir: string) => (git(dir, 'init'), dir)],
+  ])("Set it up gives %s a first commit of the files git doesn't ignore", async (_what, prepare) => {
+    const dir = prepare(plainFolder());
+    const d = deps([dir], 'set-up');
+    expect(await ensureRepository(d)).toBe(dir);
+    expect(gitOut(dir, 'log', '--format=%s')).toBe('First commit');
+    expect(gitOut(dir, 'ls-files').split('\n')).toEqual(FILES);
+    expect(gitOut(dir, 'status', '--porcelain')).toBe('');
+    expect(d.failed).not.toHaveBeenCalled();
+  });
+
+  it('an empty folder gets an empty first commit', async () => {
+    const dir = join(root, 'empty');
+    mkdirSync(dir);
+    expect(await ensureRepository(deps([dir], 'set-up'))).toBe(dir);
+    expect(gitOut(dir, 'log', '--format=%s')).toBe('First commit');
+  });
+
+  it('opens a ready repository without a question', async () => {
+    const { main } = makeRepo();
+    try {
+      const d = deps([main], 'cancel');
+      expect(await ensureRepository(d)).toBe(main);
+      expect(d.ask).not.toHaveBeenCalled();
+    } finally {
+      rmSync(dirname(main), { recursive: true, force: true });
+    }
+  });
+
+  it('Choose another folder… asks again, and Cancel gives up and changes nothing', async () => {
+    const dir = plainFolder();
+    const other = join(root, 'other');
+    mkdirSync(other);
+    const again = deps([dir, other], 'other');
+    again.ask.mockResolvedValueOnce('other').mockResolvedValueOnce('cancel');
+    expect(await ensureRepository(again)).toBeUndefined();
+    expect(again.pick).toHaveBeenCalledTimes(2);
+    expect(again.ask).toHaveBeenLastCalledWith(other, { kind: 'no-repo', files: [], gitignore: false });
+    expect(existsSync(join(dir, '.git'))).toBe(false);
+    expect(existsSync(join(other, '.git'))).toBe(false);
+  });
+
+  it("a set-up git refuses shows git's message and opens nothing", async () => {
+    const dir = plainFolder();
+    git(dir, 'init');
+    writeFileSync(join(dir, '.git', 'index.lock'), '');
+    const d = deps([dir], 'set-up');
+    expect(await ensureRepository(d)).toBeUndefined();
+    expect(d.failed).toHaveBeenCalledOnce();
+    expect(String(d.failed.mock.calls[0][1])).toContain('index.lock');
+  });
+});

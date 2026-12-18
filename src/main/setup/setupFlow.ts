@@ -28,7 +28,7 @@ export interface SetupDeps {
   nodeBin: string | null;
   /** Asks for the agent's program file; undefined when the user cancels. */
   pickAgent(name: AgentName): Promise<string | undefined>;
-  /** Asks for a project folder; undefined when the user cancels. */
+  /** Asks for a project folder, a git repository with a commit by then; undefined when the user gives up. */
   pickFolder(): Promise<string | undefined>;
   /** The setup screen to show, or null when it is to go. */
   onChange(view: SetupView | null): void;
