@@ -30,6 +30,12 @@ export interface TaskStart extends ModelPick, LaunchBase { bin: string; nodeBin:
 
 export interface TaskReopen extends ModelPick, LaunchBase { bin: string; nodeBin: string | null; taskDir: string; slug: string; sessionId: string; prompt?: string; addDir?: string; mcp?: TaskMcp }
 
+/**
+ * A launch, in the project folder, that shows the agent's own question about trusting the folder, and `accepted`, read
+ * once it has ended: whether the owner said yes.
+ */
+export interface TrustStep { launch: LaunchArgs; accepted(): boolean }
+
 /** What settings.json keeps of one agent. */
 export interface AgentSetting { enabled?: boolean; bin?: string; managerAgent?: string; syncModel?: string }
 
@@ -107,6 +113,12 @@ export interface AgentAdapter {
   newSessionId(uuid: () => string): string;
   taskStart(o: TaskStart): LaunchArgs;
   taskReopen(o: TaskReopen): LaunchArgs;
+  /**
+   * For an agent whose task launch refuses a folder it hasn't trusted yet (Claude Code's `-w`): the step that asks, with
+   * what it writes kept in `dir`. A task session that ends by itself, non-zero, before reporting anything, is followed by
+   * it, and launched again after a yes.
+   */
+  trustStep?(o: { bin: string; nodeBin: string | null; dir: string }): TrustStep;
   /** Whether a task's launch in `env` can carry Mainframe's server; always, unless the agent says. */
   takesMcp?(env: Record<string, string>): boolean;
   /** The models and efforts a new task can pick; rejects with an Error that names the agent when it can't list them. */

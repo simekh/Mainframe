@@ -120,7 +120,7 @@ it("a task's SessionStart hook runs node with no shell", () => {
 });
 
 it("adds the allow rules it is given as permissions.allow, beside the hook; the manager's have no turn hooks", () => {
-  const settings = JSON.parse(hookSettings('/d/m', NODE, { manager: true, allow: ['mcp__mainframe__*'] }));
+  const settings = JSON.parse(hookSettings('/d/m', NODE, { startOnly: true, allow: ['mcp__mainframe__*'] }));
   expect(settings.permissions).toEqual({ allow: ['mcp__mainframe__*'] });
   expect(Object.keys(settings.hooks)).toEqual(['SessionStart']);
 });

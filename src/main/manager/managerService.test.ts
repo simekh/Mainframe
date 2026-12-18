@@ -134,7 +134,7 @@ it('start writes manager.json, the hooks and permissions in settings.json, and m
   expect(readRecord()).toEqual({ version: 1, midTurn: false, agent: 'claude', chats: { claude: chatOf(view) } });
   expect(readFileSync(file('settings.json'), 'utf8')).toBe(
     hookSettings(dir, NODE, {
-      manager: true,
+      startOnly: true,
       allow: ['list_sessions', 'sync_todo', 'close_session', 'cards_list', 'card_get', 'board_lists'].map((t) => `mcp__mainframe__${t}`),
     }),
   );
