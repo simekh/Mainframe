@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AgentChoice, AgentName, ProgramCheck, SetupView } from '../../shared/types';
+import type { AgentChoice, AgentName, GitIdentity, GitInstalling, ProgramCheck, SetupView } from '../../shared/types';
 import { writeOpenProjects } from '../projects';
 import { tickedAgents } from './agentChoice';
 import type { VersionRunner } from './programChecks';
@@ -44,6 +44,9 @@ const expectedView = (
     },
     lookedAgain: false,
     ask: null,
+    gitInstall: { kind: 'run' },
+    gitInstalling: null,
+    identity: null,
     ...rest,
   };
 };
@@ -74,14 +77,20 @@ const settings = () => readSettings(dataDir, () => {});
  * prints for `--version`; change it between calls to install or fix one. The platform is passed in, so
  * this runs the same on every system.
  */
-function harness(o: { envClaudeBin?: string; envOpencodeBin?: string; programs?: Record<string, string>; nodeBin?: string | null } = {}) {
+function harness(
+  o: { envClaudeBin?: string; envOpencodeBin?: string; programs?: Record<string, string>; nodeBin?: string | null; identity?: GitIdentity } = {},
+) {
   const programs: Record<string, string> = o.programs ?? { [GIT]: 'git version 2.56.0\n', [NATIVE]: CURRENT };
   const picks: { claude?: string; opencode?: string; codex?: string; folder?: string } = {};
   const ran: string[] = [];
   const events: string[] = [];
   const views: (SetupView | null)[] = [];
+  // `holdGit` keeps git's check waiting until `releaseGit`, as a slow one does.
+  let held: Promise<void> | null = null;
+  let release = () => {};
   const run: VersionRunner = async (file) => {
     ran.push(file);
+    if (file === GIT && held) await held;
     return programs[file] ?? null;
   };
   const start = vi.fn(async (_found: { settings: AppSettings; checks: Record<AgentName, ProgramCheck> }, _projectDirs: string[]) => {
@@ -89,14 +98,27 @@ function harness(o: { envClaudeBin?: string; envOpencodeBin?: string; programs?:
     events.push('start finished');
   });
   const pickAgent = vi.fn(async (name: AgentName) => picks[name]);
-  const pickFolder = vi.fn(async () => picks.folder);
+  const pickFolder = vi.fn(async () => {
+    events.push('folder asked');
+    return picks.folder;
+  });
+  // The installer's outcome is settled by the test: `finishInstall` resolves the install that runs.
+  let finishInstall: (outcome: GitInstalling) => void = () => {};
+  const install = vi.fn(() => new Promise<GitInstalling>((resolve) => (finishInstall = resolve)));
+  const saved: { identity: GitIdentity } = { identity: o.identity ?? { name: 'Ada', email: 'ada@example.com' } };
+  const gitFound = vi.fn();
+  const startFailed = vi.fn();
+  const showError = vi.fn();
+  // Set to make the next save of git's name and email fail.
+  const failSave: { next?: Error } = {};
   const flow = new SetupFlow({
     dataDir,
     envBins: { claude: o.envClaudeBin, opencode: o.envOpencodeBin },
     lookup: {
       env: { PATH: '/usr/bin', HOME: '/Users/x' },
       cwd: '/repo',
-      platform: 'darwin',
+      // Not the Mac, whose /usr/bin/git runs only once Apple's tools are there (programChecks.test.ts).
+      platform: 'linux',
       files: { isExecutableFile: (path) => path in programs },
     },
     run,
@@ -109,8 +131,29 @@ function harness(o: { envClaudeBin?: string; envOpencodeBin?: string; programs?:
     },
     start,
     warn: () => {},
+    installer: { offer: { kind: 'run' }, install },
+    identity: {
+      read: async () => saved.identity,
+      save: async (_git, identity) => {
+        if (failSave.next) throw failSave.next;
+        events.push('identity saved');
+        saved.identity = identity;
+      },
+    },
+    pollMs: 10,
+    gitFound,
+    startFailed,
+    showError,
   });
-  return { flow, programs, picks, ran, events, views, start, pickAgent, pickFolder };
+  return {
+    flow, programs, picks, ran, events, views, start, pickAgent, pickFolder, install, saved, gitFound, startFailed, showError, failSave,
+    holdGit: () => (held = new Promise((resolve) => (release = resolve))),
+    releaseGit: () => {
+      held = null;
+      release();
+    },
+    finishInstall: (outcome: GitInstalling) => finishInstall(outcome),
+  };
 }
 
 /** An install that has run Mainframe before: its projects are remembered. */
@@ -142,7 +185,7 @@ describe('first start (no projects.json, no welcomeSeen)', () => {
     expect(settings()).toStrictEqual({ agents: { claude: { enabled: true, bin: NATIVE } }, defaultAgent: 'claude', welcomeSeen: true });
     expect(h.start).toHaveBeenCalledOnce();
     expect(h.start).toHaveBeenCalledWith(startedOn(NATIVE), [acme]);
-    expect(h.events).toEqual(['view shown', 'start finished', 'view cleared']);
+    expect(h.events).toEqual(['view shown', 'folder asked', 'start finished', 'view cleared']);
     expect(h.flow.view()).toBeNull();
   });
 
@@ -692,5 +735,136 @@ describe('the agents', () => {
     expect(h.pickAgent).toHaveBeenCalledWith('opencode');
     expect(settings()).toStrictEqual({ agents: { opencode: { bin: PICKED_OC } } });
     expect(h.flow.view()?.ask).toEqual(OPENCODE_ONLY);
+  });
+});
+
+describe('git', () => {
+  const noGit = { [NATIVE]: CURRENT };
+
+  it.each([
+    ['a first start asks for a project', () => {}, (h: ReturnType<typeof harness>) => h.flow.view()?.ask !== null],
+    ['a later start starts the projects', existingInstall, (h: ReturnType<typeof harness>) => h.start.mock.calls.length === 1],
+  ])('is found by itself once it is installed, and %s', async (_what, before, goneOn) => {
+    before();
+    const h = harness({ programs: { ...noGit } });
+    await h.flow.begin();
+    expect(h.flow.view()?.git).toEqual({ state: 'missing' });
+    h.programs[GIT] = 'git version 2.56.0\n';
+    await vi.waitFor(() => expect(goneOn(h)).toBe(true));
+    expect(h.gitFound).toHaveBeenCalledWith(GIT);
+  });
+
+  it('a click while git is being looked for by itself is not lost', async () => {
+    const h = harness({ programs: { [GIT]: "this isn't git\n", [NATIVE]: CURRENT } });
+    await h.flow.begin();
+    h.holdGit();
+    await vi.waitFor(() => expect(h.ran.filter((file) => file === GIT)).toHaveLength(2));
+    void h.flow.findAgent('claude');
+    await vi.waitFor(() => expect(h.pickAgent).toHaveBeenCalledWith('claude'));
+    h.releaseGit();
+  });
+
+  it('is no longer looked for once the projects have started', async () => {
+    existingInstall();
+    const h = harness();
+    await h.flow.begin();
+    const ran = h.ran.length;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(h.ran).toHaveLength(ran);
+    expect(h.gitFound).toHaveBeenCalledWith(GIT);
+  });
+
+  it('Install git shows the installer running, then why it failed, and runs one installer at a time', async () => {
+    const h = harness({ programs: { ...noGit } });
+    await h.flow.begin();
+    const installing = h.flow.installGit();
+    expect(h.flow.view()?.gitInstalling).toBe('running');
+    void h.flow.installGit();
+    expect(h.install).toHaveBeenCalledOnce();
+    h.finishInstall({ failed: 'No package found' });
+    await installing;
+    expect(h.flow.view()?.gitInstalling).toEqual({ failed: 'No package found' });
+  });
+
+  it("an installer still open (Apple's) stays running until git works, then goes on", async () => {
+    const h = harness({ programs: { ...noGit } });
+    await h.flow.begin();
+    const installing = h.flow.installGit();
+    h.finishInstall('running');
+    await installing;
+    expect(h.flow.view()?.gitInstalling).toBe('running');
+    h.programs[GIT] = 'git version 2.56.0\n';
+    await vi.waitFor(() => expect(h.flow.view()?.ask).toEqual(CLAUDE_ONLY));
+  });
+
+  it('an installer that finished without git to show for it offers Install git again', async () => {
+    const h = harness({ programs: { ...noGit } });
+    await h.flow.begin();
+    const installing = h.flow.installGit();
+    h.finishInstall(null);
+    await installing;
+    expect(h.flow.view()?.gitInstalling).toBeNull();
+  });
+
+  it('a start that fails once git is found by itself is told, as any failed start is', async () => {
+    existingInstall();
+    const h = harness({ programs: { ...noGit } });
+    await h.flow.begin();
+    h.start.mockRejectedValueOnce(new Error('no window'));
+    h.programs[GIT] = 'git version 2.56.0\n';
+    await vi.waitFor(() => expect(h.startFailed).toHaveBeenCalledWith(new Error('no window')));
+  });
+});
+
+describe("git's name and email", () => {
+  const ADA = { name: 'Ada', email: 'ada@example.com' };
+
+  it('are asked for at a first start when git has none, and saved before the folder is asked for', async () => {
+    const h = harness({ identity: { name: 'Ada', email: '' } });
+    await h.flow.begin();
+    expect(h.flow.view()).toEqual(expectedView({ ask: CLAUDE_ONLY, identity: { name: 'Ada', email: '' } }));
+    h.picks.folder = acme;
+    await h.flow.chooseProject(CLAUDE_ONLY, ADA);
+    expect(h.saved.identity).toEqual(ADA);
+    expect(h.events).toEqual(['view shown', 'identity saved', 'folder asked', 'start finished', 'view cleared']);
+  });
+
+  it.each([
+    ['none', undefined],
+    ['no email', { name: 'Ada', email: ' ' }],
+    ['an email without an @', { name: 'Ada', email: 'ada' }],
+    ['no name', { name: ' ', email: 'ada@example.com' }],
+  ])('are refused with %s, and no folder is asked for', async (_what, identity) => {
+    const h = harness({ identity: { name: '', email: '' } });
+    await h.flow.begin();
+    await expect(h.flow.chooseProject(CLAUDE_ONLY, identity)).rejects.toThrow('name and an email');
+    expect(h.pickFolder).not.toHaveBeenCalled();
+    expect(h.saved.identity).toEqual({ name: '', email: '' });
+  });
+
+  it("that git can't save are told, and the screen stays", async () => {
+    const h = harness({ identity: { name: '', email: '' } });
+    await h.flow.begin();
+    h.failSave.next = new Error('could not lock config file');
+    await h.flow.chooseProject(CLAUDE_ONLY, ADA);
+    expect(h.showError).toHaveBeenCalledWith(expect.any(String), 'could not lock config file');
+    expect(h.pickFolder).not.toHaveBeenCalled();
+    expect(h.flow.view()?.identity).toEqual({ name: '', email: '' });
+  });
+
+  it('a cancelled folder after them leaves the screen as it was', async () => {
+    const h = harness({ identity: { name: '', email: '' } });
+    await h.flow.begin();
+    await h.flow.chooseProject(CLAUDE_ONLY, ADA);
+    expect(h.start).not.toHaveBeenCalled();
+    expect(h.flow.view()?.ask).toEqual(CLAUDE_ONLY);
+  });
+
+  it('are never asked for at a later start', async () => {
+    existingInstall();
+    const h = harness({ identity: { name: '', email: '' } });
+    await h.flow.begin();
+    expect(h.start).toHaveBeenCalledOnce();
+    expect(h.views).toEqual([]);
   });
 });

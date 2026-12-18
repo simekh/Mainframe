@@ -10,7 +10,7 @@ test.afterEach(cleanUp);
 async function startOpencodeTask(page: Page, title: string): Promise<string> {
   const before = await ids(page);
   await page.getByTestId('new-task').click();
-  await page.getByTestId('new-task-description').fill(title);
+  await page.getByTestId('new-task-text').fill(title);
   await page.getByTestId('new-task-agent-opencode').check();
   await page.getByTestId('new-task-start').click();
   const added = async () => (await ids(page)).filter((id) => !before.includes(id));

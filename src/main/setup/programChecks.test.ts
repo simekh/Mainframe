@@ -5,7 +5,7 @@ import { MIN_CLAUDE_VERSION } from '../../shared/types';
 import { buildSpawnEnv } from '../pty/spawnEnv';
 import { fakeRun } from '../testing/fakeRun';
 import { mac, win } from '../testing/lookups';
-import { checkGit, isAtLeast, runVersion } from './programChecks';
+import { checkGit, isAtLeast, runVersion, type VersionRunner } from './programChecks';
 
 const mapPath = { PATH: '/usr/bin', HOME: '/Users/x' };
 const winEnv = { Path: 'C:\\bin', USERPROFILE: 'C:\\Users\\x', APPDATA: 'C:\\Users\\x\\AppData\\Roaming' };
@@ -20,12 +20,41 @@ describe('isAtLeast', () => {
   });
 });
 
+/** A run that answers by file and arguments, `"file arg…"`; it records what it ran. */
+function runner(answers: Record<string, string | null>): VersionRunner & { calls: string[] } {
+  const calls: string[] = [];
+  const run = async (file: string, args: string[]) => {
+    const key = [file, ...args].join(' ');
+    calls.push(key);
+    return answers[key] ?? null;
+  };
+  return Object.assign(run, { calls });
+}
+
+const TOOLS = '/Library/Developer/CommandLineTools';
+const toolsInstalled = { '/usr/bin/xcode-select -p': `${TOOLS}\n` };
+
 describe('checkGit', () => {
+  const winPlaces = { ...winEnv, ProgramFiles: 'C:\\Program Files', LOCALAPPDATA: 'C:\\Users\\x\\AppData\\Local' };
+
   it.each([
-    ['macOS', mac(mapPath, '/usr/bin/git'), '/usr/bin/git', 'git version 2.56.0\n', '2.56.0'],
+    ['macOS', mac(mapPath, '/usr/bin/git', `${TOOLS}/usr/bin/git`), '/usr/bin/git', 'git version 2.56.0\n', '2.56.0'],
     ["Windows, keeping its whole version token", win(winEnv, 'C:\\bin\\git.exe'), 'C:\\bin\\git.exe', 'git version 2.56.0.windows.1\n', '2.56.0.windows.1'],
+    // A fresh install changes PATH only for new processes, so Git for Windows' own folders are looked at too.
+    ['Windows, installed for all users but not on PATH', win(winPlaces, 'C:\\Program Files\\Git\\cmd\\git.exe'), 'C:\\Program Files\\Git\\cmd\\git.exe', 'git version 2.56.1.windows.1\n', '2.56.1.windows.1'],
+    ['Windows, installed for one user but not on PATH', win(winPlaces, 'C:\\Users\\x\\AppData\\Local\\Programs\\Git\\cmd\\git.exe'), 'C:\\Users\\x\\AppData\\Local\\Programs\\Git\\cmd\\git.exe', 'git version 2.56.1.windows.1\n', '2.56.1.windows.1'],
   ])('is found with its path and version on %s', async (_os, lookup, path, stdout, version) => {
-    expect(await checkGit(lookup, fakeRun({ [path]: stdout }))).toEqual({ state: 'found', path, version });
+    expect(await checkGit(lookup, runner({ ...toolsInstalled, [`${path} --version`]: stdout }))).toEqual({ state: 'found', path, version });
+  });
+
+  // Running Apple's stub without the tools may open Apple's installer, and the setup looks for git every few seconds.
+  it.each([
+    ['xcode-select names no folder', {}, ['/usr/bin/git']],
+    ['the folder it names has no git', toolsInstalled, ['/usr/bin/git']],
+  ])("on a Mac without Apple's tools git is broken and the stub never runs: %s", async (_why, answers, existing) => {
+    const run = runner({ ...answers, '/usr/bin/git --version': 'git version 2.56.0\n' });
+    expect(await checkGit(mac(mapPath, ...existing), run)).toEqual({ state: 'broken', path: '/usr/bin/git' });
+    expect(run.calls).not.toContain('/usr/bin/git --version');
   });
 
   it('is missing when PATH has no git, and runs nothing', async () => {
@@ -35,8 +64,9 @@ describe('checkGit', () => {
   });
 
   it("is broken when git doesn't run or doesn't say its version", async () => {
-    expect(await checkGit(mac(mapPath, '/usr/bin/git'), fakeRun({ '/usr/bin/git': null }))).toEqual({ state: 'broken', path: '/usr/bin/git' });
-    expect(await checkGit(mac(mapPath, '/usr/bin/git'), fakeRun({ '/usr/bin/git': 'hello\n' }))).toEqual({ state: 'broken', path: '/usr/bin/git' });
+    const lookup = mac(mapPath, '/usr/bin/git', `${TOOLS}/usr/bin/git`);
+    expect(await checkGit(lookup, runner({ ...toolsInstalled, '/usr/bin/git --version': null }))).toEqual({ state: 'broken', path: '/usr/bin/git' });
+    expect(await checkGit(lookup, runner({ ...toolsInstalled, '/usr/bin/git --version': 'hello\n' }))).toEqual({ state: 'broken', path: '/usr/bin/git' });
   });
 });
 

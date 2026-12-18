@@ -26,7 +26,12 @@ const promptInput = isCodex && args[0] === 'debug' && args[1] === 'prompt-input'
 const mcpList = isCodex && args[0] === 'mcp' && args[1] === 'list';
 // Codex's `debug models`, the New task box's model list: not a launch, so nothing is recorded; an empty catalog.
 const modelList = isCodex && args[0] === 'debug' && args[1] === 'models';
-const recorded = !versionCheck && !promptInput && !mcpList && !modelList;
+// FAKE_CLAUDE_UNTRUSTED=1 plays a folder Claude Code hasn't trusted yet, until <logDir>/trusted is there: `-w` refuses
+// it, and Mainframe's trust step (`--settings <file> /exit`) asks. Neither is recorded as a launch.
+const untrusted = !isOpencode && !isCodex && process.env.FAKE_CLAUDE_UNTRUSTED === '1';
+const trustStep = untrusted && args.at(-1) === '/exit';
+const refused = untrusted && (args.includes('-w') || args.includes('--worktree')) && !existsSync(join(logDir, 'trusted'));
+const recorded = !versionCheck && !promptInput && !mcpList && !modelList && !trustStep && !refused;
 
 // As OpenCode or Codex, a launch also records the environment Mainframe sets for it in <pid>.env, written first:
 // the tests wait on <pid>.argv. That is every OPENCODE_ variable, and PWD, where `run` and `api` take their folder from;
@@ -39,7 +44,12 @@ if (logDir && recorded && (isOpencode || isCodex)) {
 if (recorded) addWorktree();
 if (logDir && recorded) writeFileSync(own('argv'), [process.cwd(), ...args].map((arg) => `${arg}\0`).join(''));
 
-if (versionCheck && isOpencode) {
+if (refused) {
+  process.stdout.write('Error creating worktree: Workspace trust not yet accepted.\r\n');
+  process.exitCode = 1;
+} else if (trustStep) {
+  askTrust();
+} else if (versionCheck && isOpencode) {
   process.stdout.write(`opencode v${process.env.FAKE_OPENCODE_VERSION ?? '2.2.7'}\n`);
 } else if (versionCheck && isCodex) {
   process.stdout.write(`codex-cli ${process.env.FAKE_CODEX_VERSION ?? '0.169.0'}\n`);
@@ -73,6 +83,23 @@ if (versionCheck && isOpencode) {
   callMainframe(process.env.FAKE_CODEX_SESSION_ID, session);
 } else {
   session();
+}
+
+/**
+ * As Claude Code's trust question does: a `y` runs the SessionStart hook of the `--settings` file and keeps the folder
+ * trusted, then quits as `/exit` does; any other key quits with code 1, as No does.
+ */
+function askTrust() {
+  process.stdin.setRawMode(true);
+  process.stdout.write('Do you trust this folder? (y/n) ');
+  process.stdin.once('data', (key) => {
+    if (!String(key).startsWith('y')) return process.exit(1);
+    const settings = JSON.parse(readFileSync(args[args.indexOf('--settings') + 1], 'utf8'));
+    const [hook] = settings.hooks.SessionStart[0].hooks;
+    execFileSync(hook.command, hook.args, { input: JSON.stringify({ session_id: '11111111-2222-4333-8444-555555555555', source: 'startup' }) });
+    writeFileSync(join(logDir, 'trusted'), '');
+    process.exit(0);
+  });
 }
 
 /**

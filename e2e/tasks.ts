@@ -257,7 +257,7 @@ export async function sendAfterResize(send: (line: string) => Promise<void>, lin
 export async function startTask(page: Page, title = 'Task', description = '', agent?: string): Promise<string> {
   const before = await ids(page);
   await page.getByTestId('new-task').click();
-  await page.getByTestId('new-task-description').fill(description ? `${title}\n${description}` : title);
+  await page.getByTestId('new-task-text').fill(description ? `${title}\n${description}` : title);
   if (agent) await page.getByTestId(`new-task-agent-${agent}`).check();
   await page.getByTestId('new-task-start').click();
   const added = async () => (await ids(page)).filter((id) => !before.includes(id));
@@ -288,6 +288,13 @@ export function answerDialogs(app: ElectronApplication, picked: string | null): 
       return answer === null ? { canceled: true, filePaths: [] } : { canceled: false, filePaths: [answer] };
     };
   }, picked);
+}
+
+/** Answers the message boxes main shows, in order, with the index of the button pressed; main looks it up at each call. */
+export function answerMessageBoxes(app: ElectronApplication, responses: number[]): Promise<void> {
+  return app.evaluate(({ dialog }, answers) => {
+    dialog.showMessageBox = (async () => ({ response: answers.shift() ?? -1, checkboxChecked: false })) as typeof dialog.showMessageBox;
+  }, responses);
 }
 
 /** The links the app was asked to open, oldest first. `launchApp` keeps them from the owner's browser. */
@@ -494,7 +501,7 @@ export async function mcpCall(
 export const claudeFile = process.platform === 'win32' ? 'claude.exe' : 'claude';
 
 /** The git on the developer's own PATH, which the stand-in computers are given. */
-function systemGit(): string {
+export function systemGit(): string {
   const found = findExecutable('git', {
     env: process.env as Record<string, string>,
     cwd: process.cwd(),
@@ -509,10 +516,11 @@ function systemGit(): string {
  * A computer with nothing but node, and git unless `o.git` is false: the app's PATH holds only those,
  * and HOME, USERPROFILE and APPDATA name an empty folder (on Windows one with the AppData\Roaming
  * Electron needs), so no claude of the developer's can be found and `MAINFRAME_CLAUDE_BIN` is unset.
+ * Git has a name and email from the env, unless `o.identity` is false.
  * On POSIX PATH is a folder of links, as the stand-in for claude is a script that runs `node`; on
  * Windows it is node's own folder and Git's own folder.
  */
-export function computer(o: { git?: boolean } = {}) {
+export function computer(o: { git?: boolean; identity?: boolean } = {}) {
   const home = removeAfterTest(mkdtempSync(join(os.tmpdir(), 'mainframe-e2e-home-')));
   let dirs: string[];
   if (process.platform === 'win32') {
@@ -534,6 +542,18 @@ export function computer(o: { git?: boolean } = {}) {
     HOME: home,
     USERPROFILE: home,
     APPDATA: home,
+    // Without git, Git for Windows' own folders, which Mainframe also looks in, are the empty home too.
+    ...(o.git === false && process.platform === 'win32' && { ProgramFiles: home, LOCALAPPDATA: home }),
+    // Git's global settings are in the empty home alone, whatever the developer's XDG_CONFIG_HOME.
+    XDG_CONFIG_HOME: join(home, '.config'),
+    // Git's name and email, so a first start doesn't ask for them; `identity: false` leaves git without.
+    ...(o.identity !== false && {
+      GIT_CONFIG_COUNT: '2',
+      GIT_CONFIG_KEY_0: 'user.name',
+      GIT_CONFIG_VALUE_0: 'Test',
+      GIT_CONFIG_KEY_1: 'user.email',
+      GIT_CONFIG_VALUE_1: 'test@example.com',
+    }),
   };
   return {
     env,

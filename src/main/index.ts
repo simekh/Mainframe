@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import os from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import {
   app,
   BrowserWindow,
@@ -37,12 +37,15 @@ import { startMcpServer } from './mcp/mcpServer';
 import { buildMenu } from './menu';
 import { Notifier } from './notify/notifier';
 import { recordingOutlets, systemOutlets } from './notify/outlets';
+import { ensureRepository, setUpQuestion, type SetUpAnswer } from './projectFolder';
 import { ProjectRegistry } from './projectRegistry';
 import { findExecutable, type ExecutableLookup } from './pty/findExecutable';
 import { spawnNodePty } from './pty/nodePty';
-import { buildSpawnEnv } from './pty/spawnEnv';
+import { buildSpawnEnv, putOnPath } from './pty/spawnEnv';
 import { localFiles, SessionHost } from './pty/sessionHost';
 import { AgentsInUse } from './setup/agentsInUse';
+import { gitIdentityStore } from './setup/gitIdentity';
+import { execInstall, gitInstaller } from './setup/gitInstall';
 import { runVersion } from './setup/programChecks';
 import { readSettings, type AppSettings } from './setup/settings';
 import { SetupFlow } from './setup/setupFlow';
@@ -209,6 +212,33 @@ const pickProjectFolder = (win: BrowserWindow) =>
     message: 'Choose the folder of the project Mainframe should run on',
     buttonLabel: 'Open',
     properties: ['openDirectory'],
+  });
+
+/** The set-up box's buttons, in order; the last is its cancel. */
+const SET_UP_BUTTONS: [label: string, answer: SetUpAnswer][] = [
+  ['Set it up', 'set-up'],
+  ['Choose another folder…', 'other'],
+  ['Cancel', 'cancel'],
+];
+
+/**
+ * A project folder from the dialog, made a git repository with a first commit when the user says so; undefined when
+ * they give up. The boxes are looked up at each call, so an e2e run can answer them.
+ */
+const pickProject = (win: BrowserWindow) =>
+  ensureRepository({
+    pick: () => pickProjectFolder(win),
+    ask: async (dir, state) => {
+      const { response } = await dialog.showMessageBox(win, {
+        type: 'question',
+        buttons: SET_UP_BUTTONS.map(([label]) => label),
+        defaultId: 0,
+        cancelId: SET_UP_BUTTONS.length - 1,
+        ...setUpQuestion(dir, state),
+      });
+      return SET_UP_BUTTONS[response]?.[1] ?? 'cancel';
+    },
+    failed: (dir, err) => dialog.showErrorBox(`Mainframe could not open ${basename(dir)}`, messageOf(err)),
   });
 
 /**
@@ -538,7 +568,7 @@ async function start(
   // The project picked is brought on screen, whether it opens now or was open already.
   const openPicked = async () => {
     try {
-      const dir = await pickProjectFolder(win);
+      const dir = await pickProject(win);
       if (dir === undefined) return;
       await allOpen;
       await projects.open(dir);
@@ -702,12 +732,24 @@ async function launch(config: AppConfig): Promise<void> {
     run,
     nodeBin: programs.nodeBin,
     pickAgent: (name) => pickAgent(win, name),
-    pickFolder: () => pickProjectFolder(win),
+    pickFolder: () => pickProject(win),
     onChange: (view) => sendTo(win, IPC.setupChanged, view),
     start: async (found, dirs) => {
       if (!quitting) await start(config, programs, agentsFrom(found), dirs, win, zoom, () => theme);
     },
     warn: console.warn,
+    installer: gitInstaller(lookup, execInstall(programs.env)),
+    identity: gitIdentityStore(programs.env),
+    pollMs: 3000,
+    // Git installed while Mainframe runs may be in a folder its PATH doesn't name (Windows): the sessions and
+    // Mainframe's own git calls get it too. Git on PATH leaves PATH as it is.
+    gitFound: (path) => {
+      if (findExecutable('git', lookup) === path) return;
+      putOnPath(programs.env, dirname(path), process.platform);
+      putOnPath(process.env as Record<string, string>, dirname(path), process.platform);
+    },
+    startFailed: failStart,
+    showError: (title, message) => dialog.showErrorBox(title, message),
   });
   // The calls are registered in the same turn, before the page can make one.
   const begun = flow.begin();
@@ -723,6 +765,7 @@ async function launch(config: AppConfig): Promise<void> {
     failStart,
     // Looked up at each call, so an e2e run can stand in for the browser.
     (url) => shell.openExternal(url),
+    (text) => clipboard.writeText(text),
   );
   await begun;
 }

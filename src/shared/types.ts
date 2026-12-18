@@ -93,6 +93,22 @@ export type ProgramCheck = {
   version?: string;
 } & ({ state: 'found'; path: string } | { state: Exclude<CheckState, 'found'> });
 
+/** What this computer offers to install git: a button that runs its installer, a command to run in a terminal, or only the download page. */
+export type GitInstall = { kind: 'run' } | { kind: 'command'; command: string } | { kind: 'link' };
+
+/** The installer was started and git doesn't work yet; or why it couldn't run. */
+export type GitInstalling = 'running' | 'no-winget' | { failed: string } | null;
+
+/** The name and email git puts on commits. */
+export interface GitIdentity {
+  name: string;
+  email: string;
+}
+
+/** Both filled in, and the email has an @. */
+export const isGitIdentity = (id: GitIdentity | undefined): id is GitIdentity =>
+  id !== undefined && id.name.trim() !== '' && id.email.trim().includes('@');
+
 /** Which agents Mainframe uses, and the one the manager, the Todo sync and new tasks run on. */
 export interface AgentChoice {
   ticked: AgentName[];
@@ -116,6 +132,11 @@ export interface SetupView {
   lookedAgain: boolean;
   /** Everything needed is found at a first start: the agents step and the project question, starting from this choice. */
   ask: AgentChoice | null;
+  /** What this computer offers to install git. */
+  gitInstall: GitInstall;
+  gitInstalling: GitInstalling;
+  /** Git has no name or email at a first start: what it has, to be completed before a project is chosen. */
+  identity: GitIdentity | null;
 }
 
 /** One agent in Settings: as the setup screen shows it, with its saved options. */
@@ -253,13 +274,15 @@ export interface TaskView {
   card: TaskCardRef | null;
   /** The agent CLI its sessions run on. */
   agent: AgentName;
-  /** The running agent process; null when the task is closed. */
-  session: { id: string; startedWithPrompt: boolean } | null;
+  /** The running agent process; null when the task is closed. `asksTrust`: it is the agent's question about trusting the project folder, which the task's launch waits on. */
+  session: { id: string; startedWithPrompt: boolean; asksTrust?: true } | null;
 }
 
 export interface ManagerView {
   /** The running agent process, and the agent it runs; null before it starts and after it ends. */
   session: { id: string; startedWithPrompt: boolean; agent: AgentName } | null;
+  /** Its last session ended by itself before it began, as at a No to the agent's question about trusting the folder. */
+  stoppedEarly?: true;
 }
 
 /**

@@ -1,6 +1,7 @@
 import type { ThemeName } from './theme';
 import type {
   AgentChoice,
+  GitIdentity,
   AgentName,
   CardEdit,
   CardEditResult,
@@ -46,6 +47,7 @@ export const IPC = {
   setupFindAgent: 'setup:find-agent',
   setupUseAgent: 'setup:use-agent',
   setupChooseProject: 'setup:choose-project',
+  setupInstallGit: 'setup:install-git',
   listProjects: 'projects:list',
   openProject: 'projects:open',
   closeProject: 'projects:close',
@@ -156,8 +158,13 @@ export interface MainframeApi {
   setupFindAgent(name: AgentName): Promise<void>;
   /** At a later start whose ticked agents don't work: ticks this found agent, makes it the default, and starts. */
   setupUseAgent(name: AgentName): Promise<void>;
-  /** Asks for the first project's folder and starts Mainframe on it with this choice of agents; rejects a choice that can't be used. */
-  setupChooseProject(choice: AgentChoice): Promise<void>;
+  /**
+   * Saves git's name and email when the view asks for them, then asks for the first project's folder and starts
+   * Mainframe on it with this choice of agents; rejects a choice that can't be used.
+   */
+  setupChooseProject(choice: AgentChoice, identity?: GitIdentity): Promise<void>;
+  /** Starts the platform's git installer; the view says how it goes. */
+  setupInstallGit(): Promise<void>;
   /** The open projects, in the order the list shows them. */
   listProjects(): Promise<ProjectView[]>;
   /** Asks for a folder and opens it as a project; main says why when it can't. */

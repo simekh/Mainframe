@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest';
-import { buildSpawnEnv } from './spawnEnv';
+import { buildSpawnEnv, putOnPath } from './spawnEnv';
 
 it('sets the terminal identity and drops the parent terminal and Claude Code session markers', () => {
   expect(buildSpawnEnv({
@@ -71,4 +71,16 @@ it("drops the markers OpenCode sets in its shells, and keeps its other settings"
 
 it("keeps Mainframe's MCP token from the sessions", () => {
   expect(buildSpawnEnv({ MAINFRAME_MCP_TOKEN: 's3cret', EDITOR: 'vi' }, 'darwin')).not.toHaveProperty('MAINFRAME_MCP_TOKEN');
+});
+
+it.each([
+  ['puts the folder first', 'darwin', { PATH: '/usr/bin:/bin' }, '/opt/git/bin', { PATH: '/opt/git/bin:/usr/bin:/bin' }],
+  ['leaves a PATH that has it alone', 'linux', { PATH: '/usr/bin:/bin' }, '/bin', { PATH: '/usr/bin:/bin' }],
+  ["keeps Windows' own spelling, and its case-blind names", 'win32', { Path: 'C:\\Windows;C:\\GIT\\CMD' }, 'C:\\Git\\cmd', { Path: 'C:\\Windows;C:\\GIT\\CMD' }],
+  ['adds to Windows its own spelling', 'win32', { Path: 'C:\\Windows' }, 'C:\\Git\\cmd', { Path: 'C:\\Git\\cmd;C:\\Windows' }],
+  ['makes a PATH when there is none', 'darwin', { HOME: '/x' }, '/opt/git/bin', { HOME: '/x', PATH: '/opt/git/bin' }],
+] as const)('putOnPath %s', (_what, platform, before, dir, after) => {
+  const env: Record<string, string> = { ...before };
+  putOnPath(env, dir, platform);
+  expect(env).toEqual(after);
 });

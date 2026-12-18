@@ -177,7 +177,7 @@ async function readUntracked(
 }
 
 /** git's own words: execFile's message leads with the whole command line. */
-function gitError(err: unknown): Error {
+export function gitError(err: unknown): Error {
   const stderr = String((err as { stderr?: unknown }).stderr ?? '').trim();
   return stderr ? new Error(stderr) : (err as Error);
 }

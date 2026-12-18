@@ -3,7 +3,21 @@ import { createStore, reconcile } from 'solid-js/store';
 import { AGENT_NAMES, AGENT_ORDER, type AgentChoice, type AgentName, type ProgramCheck, type SetupView } from '../../../shared/types';
 import { openLinkLogged } from '../openLink';
 import { agentStep, TRELLO_HINT, buttonLabel, checkLine, explanations, intro, someAgentWorks, type AgentRow, type SetupButton } from './setupCopy';
-import { agentChoice, chooseProject, findAgent, isLooking, lookAgain, setDefaultAgent, toggleAgent, useAgent } from './setupStore';
+import {
+  agentChoice,
+  chooseProject,
+  copyGitCommand,
+  findAgent,
+  gitIdentity,
+  identityReady,
+  installGit,
+  isLooking,
+  lookAgain,
+  setDefaultAgent,
+  setGitIdentityField,
+  toggleAgent,
+  useAgent,
+} from './setupStore';
 
 /** How long each line waits for the one before it. */
 const LINE_MS = 60;
@@ -12,6 +26,8 @@ const LINE_MS = 60;
 type Unit = { key: string } & (
   | { kind: 'line'; text: string; tone?: 'logo' | 'strong' | 'hint'; aside?: string }
   | { kind: 'check'; name: 'git' | AgentName; text: string; state: ProgramCheck['state'] | 'looking'; quiet: boolean }
+  | { kind: 'command'; command: string }
+  | { kind: 'identity' }
   | { kind: 'buttons'; buttons: SetupButton[] }
   | { kind: 'agents'; rows: AgentRow[] }
   | { kind: 'default'; ticked: AgentName[]; defaultAgent: AgentName }
@@ -24,7 +40,9 @@ const press: Record<SetupButton, () => void> = {
   'install-claude': () => openLinkLogged('https://code.claude.com/docs/en/setup', 'setup'),
   'install-opencode': () => openLinkLogged('https://opencode.ai/', 'setup'),
   'install-codex': () => openLinkLogged('https://learn.chatgpt.com/docs/codex/cli', 'setup'),
-  'install-git': () => openLinkLogged('https://git-scm.com/downloads', 'setup'),
+  'install-git': () => void installGit(),
+  'git-download': () => openLinkLogged('https://git-scm.com/downloads', 'setup'),
+  'copy-git-command': copyGitCommand,
   'look-again': () => void lookAgain(),
   'choose-project': () => void chooseProject(),
   'use-claude': () => void useAgent('claude'),
@@ -59,18 +77,22 @@ function unitsOf(view: SetupView, choice: AgentChoice | null, looking: boolean, 
     const check = name === 'git' ? view.git : view.agents[name].check;
     const unseen = looking && check.state !== 'found';
     const quiet = name !== 'git' && agentWorks;
+    const installing = name === 'git' && check.state !== 'found' && view.gitInstalling === 'running';
     return {
       key: `check-${name}`,
       kind: 'check',
       name,
-      text: checkLine(name, unseen ? 'looking' : check, quiet),
-      state: unseen ? 'looking' : check.state,
+      text: installing ? 'installing…' : checkLine(name, unseen ? 'looking' : check, quiet),
+      state: unseen || installing ? 'looking' : check.state,
       quiet,
     };
   });
   const step = view.ask && choice ? agentUnits(view, choice) : [];
+  // Git's name and email come before the project question, whose button they hold back.
   const blocks = explanations(view, platform).flatMap((block): Unit[] => [
+    ...(block.check === 'project' && view.identity ? [{ key: 'identity', kind: 'identity' } as const] : []),
     ...block.lines.map((text, i): Unit => ({ key: `${block.check}-${i}`, kind: 'line', text, tone: block.tones?.[i] })),
+    ...(block.command ? [{ key: `${block.check}-command`, kind: 'command', command: block.command } as const] : []),
     { key: `${block.check}-buttons`, kind: 'buttons', buttons: block.buttons },
   ]);
   return [...intro(view).map((line, i): Unit => ({ key: `intro-${i}`, kind: 'line', ...line })), ...checks, ...step, ...blocks];
@@ -111,9 +133,31 @@ export default function SetupScreen(props: { view: SetupView }) {
   });
 
   const button = (b: SetupButton, primary: boolean) => (
-    <button class={primary ? 'btn primary' : 'btn'} data-testid={`setup-${b}`} onClick={press[b]}>
+    <button
+      class={primary ? 'btn primary' : 'btn'}
+      data-testid={`setup-${b}`}
+      disabled={b === 'choose-project' && !identityReady()}
+      onClick={press[b]}
+    >
       {buttonLabel(b, platform)}
     </button>
+  );
+
+  const field = (name: 'name' | 'email', label: string, type: string, autocomplete: string) => (
+    <label class="setup-field">
+      <span class="setup-name">
+        <span class="setup-caret">›</span> {label}
+      </span>
+      <input
+        class="setup-input"
+        data-testid={`setup-git-${name}`}
+        type={type}
+        autocomplete={autocomplete}
+        spellcheck={false}
+        value={gitIdentity()[name]}
+        onInput={(e) => setGitIdentityField(name, e.currentTarget.value)}
+      />
+    </label>
   );
 
   // Run once per unit: a key never changes its kind, and what a unit says is read where it shows.
@@ -136,6 +180,28 @@ export default function SetupScreen(props: { view: SetupView }) {
               <span class="setup-caret">›</span> {unit.name}
             </span> <span class="setup-status">{unit.text}</span>
           </p>
+        );
+      case 'command':
+        return (
+          <p class="setup-command" data-testid="setup-git-command">
+            <span class="setup-prompt" aria-hidden="true">
+              $
+            </span>{' '}
+            {unit.command}
+          </p>
+        );
+      case 'identity':
+        return (
+          <div class="setup-identity">
+            <p class="setup-line" data-tone="strong">
+              Which name and email should your commits carry?
+            </p>
+            {field('name', 'name', 'text', 'name')}
+            {field('email', 'email', 'email', 'email')}
+            <p class="setup-line" data-tone="hint">
+              Git puts them on every commit, yours and your agents'. I save them in git's own settings, for every project.
+            </p>
+          </div>
         );
       case 'buttons':
         return (

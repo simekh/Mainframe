@@ -5,7 +5,7 @@ import { findExecutable, searchDirs, type ExecutableFiles, type ExecutableLookup
 import { checkProgram, findProgram, type FindOptions, type VersionRunner } from '../setup/programChecks';
 import { MANAGER_TOOL_TIMEOUT_MS, syncPrompt } from '../todo/syncRun';
 import { MANAGER_CARD_READS, TASK_CARD_TOOLS } from '../mcp/cardToolNames';
-import type { AgentAdapter, Instructions, LaunchArgs, ManagerLaunch, ModelPick, SyncWords, TaskMcp } from './agent';
+import type { AgentAdapter, Instructions, LaunchArgs, ManagerLaunch, ModelPick, SyncWords, TaskMcp, TrustStep, TrustStepOptions } from './agent';
 import { chatKept, readResumableSession } from './claudeChat';
 import { claudeNaming, isMcpToolName, prepareClaudeSync, readSyncAnswer } from './claudeSync';
 
@@ -136,16 +136,16 @@ const SAVE_STDIN =
   "const fs=process.getBuiltinModule('node:fs'),t=process.argv[1],c=[];" +
   "process.stdin.on('data',(d)=>c.push(d)).on('end',()=>{fs.writeFileSync(t+'.tmp',Buffer.concat(c));fs.renameSync(t+'.tmp',t)})";
 
-/** What a session's settings file holds beyond its hooks: allow rules, a task's readable folder, and whether it is the manager's. */
-type SettingsExtras = { manager?: boolean; allow?: string[]; addDir?: string };
+/** What a session's settings file holds beyond its hooks: allow rules, a task's readable folder, and whether it has only SessionStart's. */
+type SettingsExtras = { startOnly?: boolean; allow?: string[]; addDir?: string };
 
 /**
- * The settings file of a session whose folder is `dir`: its SessionStart hook, a task's two for TURN_FILE (none for the
- * manager), and `allow` as permission rules. `addDir` is a folder the session may read without asking: here, not as
- * `--add-dir`, which makes Claude Code ask whether to trust the folder at every start and resume. A hook runs `nodeBin`
- * with its arguments, no shell, so nothing is quoted and a path may hold any character.
+ * The settings file of a session whose folder is `dir`: its SessionStart hook, a task's two for TURN_FILE (none with
+ * `startOnly`, as for the manager), and `allow` as permission rules. `addDir` is a folder the session may read without
+ * asking: here, not as `--add-dir`, which makes Claude Code ask whether to trust the folder at every start and resume. A
+ * hook runs `nodeBin` with its arguments, no shell, so nothing is quoted and a path may hold any character.
  */
-export function hookSettings(dir: string, nodeBin: string, { manager, allow, addDir }: SettingsExtras = {}): string {
+export function hookSettings(dir: string, nodeBin: string, { startOnly, allow, addDir }: SettingsExtras = {}): string {
   const saveTo = (file: string) => {
     const hook = { type: 'command', command: nodeBin, args: ['-e', SAVE_STDIN, join(dir, file)], timeout: 10 };
     return [{ hooks: [hook] }];
@@ -154,7 +154,7 @@ export function hookSettings(dir: string, nodeBin: string, { manager, allow, add
   return JSON.stringify({
     hooks: {
       SessionStart: saveTo(SESSION_START_FILE),
-      ...(!manager && { UserPromptSubmit: saveTo(TURN_FILE), Stop: saveTo(TURN_FILE) }),
+      ...(!startOnly && { UserPromptSubmit: saveTo(TURN_FILE), Stop: saveTo(TURN_FILE) }),
     },
     ...(Object.keys(permissions).length > 0 && { permissions }),
   });
@@ -249,9 +249,19 @@ function taskFiles(o: { taskDir: string; nodeBin: string | null; addDir?: string
   return o.mcp ? { settingsPath, mcpConfigPath: writeMcpConfig(o.taskDir, o.mcp) } : { settingsPath };
 }
 
+/**
+ * Plain `claude` in the project folder, which asks whether the owner trusts it, as `-w` won't, then quits by itself
+ * through `/exit`. Only a yes runs SessionStart, whose record in `dir`, cleared first, says it was given.
+ */
+function claudeTrustStep(o: TrustStepOptions): TrustStep {
+  rmSync(join(o.dir, SESSION_START_FILE), { force: true });
+  const settingsPath = writeHookSettings(o.dir, needNode(o.nodeBin), { startOnly: true });
+  return { launch: { argv: [o.bin, '--settings', settingsPath, '/exit'] }, accepted: () => readRecordedStart(o.dir) !== null };
+}
+
 /** Writes the manager's settings.json and mcp.json into its folder, on every launch. */
 async function claudeManagerLaunch(o: ManagerLaunch): Promise<LaunchArgs> {
-  const settingsPath = writeHookSettings(o.dir, needNode(o.nodeBin), { manager: true, allow: MANAGER_ALLOWED_TOOLS });
+  const settingsPath = writeHookSettings(o.dir, needNode(o.nodeBin), { startOnly: true, allow: MANAGER_ALLOWED_TOOLS });
   const mcpConfigPath = writeMcpConfig(o.dir, o.mcp);
   return {
     argv: managerArgv({
@@ -338,6 +348,8 @@ export const claudeAgent: AgentAdapter = {
     }),
     answerStatusEarly: true,
   }),
+  // "Error creating worktree: Workspace trust not yet accepted. Run `claude` once in this directory and accept the trust dialog…"
+  trust: { refused: (output) => /trust/i.test(output), step: claudeTrustStep },
   taskModels: async () => CLAUDE_MODELS,
   recordedSession: readRecordedSession,
   chatKept,

@@ -4,14 +4,14 @@ import { ipcMain, shell } from 'electron';
 import { IPC } from '../shared/ipc';
 import { isImageFile } from '../shared/imageLabels';
 import { isThemeName } from '../shared/theme';
-import { isAgentName, type AgentChoice, type AgentName, type DiffView, type ImageEntry, type Ping, type RendererConfig, type TaskAttachment, type TodoItemRef, type TerminalFont, type TerminalText, type TodoNoteDraft } from '../shared/types';
+import { isAgentName, type AgentChoice, type AgentName, type DiffView, type GitIdentity, type ImageEntry, type Ping, type RendererConfig, type TaskAttachment, type TodoItemRef, type TerminalFont, type TerminalText, type TodoNoteDraft } from '../shared/types';
 import { resolveClipboardPaste, type ClipboardReader } from './clipboard';
 import { readImages, recordImages, unchanged } from './images/imageLog';
 import { openLink } from './links';
 import type { ManagerService } from './manager/managerService';
 import type { Notifier } from './notify/notifier';
 import type { ProjectRegistry, RegisteredProject } from './projectRegistry';
-import type { SessionHost } from './pty/sessionHost';
+import type { SessionExit, SessionHost } from './pty/sessionHost';
 import type { AgentSettingPatch, AgentsInUse } from './setup/agentsInUse';
 import type { SetupFlow } from './setup/setupFlow';
 import type { TaskService } from './tasks/taskService';
@@ -27,6 +27,12 @@ function agentChoice(raw: unknown): AgentChoice {
   const { ticked, defaultAgent } = (raw ?? {}) as Record<string, unknown>;
   if (!Array.isArray(ticked) || !ticked.every(isAgentName) || !isAgentName(defaultAgent)) throw new Error("That choice of agents can't be used");
   return { ticked, defaultAgent };
+}
+
+/** The name and email sent with the first project, or undefined when the page sent none. */
+function gitIdentity(raw: unknown): GitIdentity | undefined {
+  const { name, email } = (raw ?? {}) as Record<string, unknown>;
+  return typeof name === 'string' && typeof email === 'string' ? { name, email } : undefined;
 }
 
 export interface ClipboardDeps {
@@ -100,6 +106,8 @@ export function registerSetupIpc(
   /** Told why the projects couldn't start; it ends the app. */
   startFailed: (err: unknown) => void,
   openExternal: (url: string) => Promise<void>,
+  /** Electron's clipboard, there from the setup screen on (it copies the command that installs git). */
+  writeText: (text: string) => Promise<void>,
 ): void {
   ipcMain.handle(IPC.getConfig, () => rendererConfig);
   ipcMain.handle(IPC.openLink, (_e, url: unknown) => openLink(url, openExternal));
@@ -119,7 +127,14 @@ export function registerSetupIpc(
   ipcMain.handle(IPC.setupLookAgain, () => action(() => flow.lookAgain()));
   ipcMain.handle(IPC.setupFindAgent, (_e, name: unknown) => (isAgentName(name) ? action(() => flow.findAgent(name)) : undefined));
   ipcMain.handle(IPC.setupUseAgent, (_e, name: unknown) => (isAgentName(name) ? action(() => flow.useAgent(name)) : undefined));
-  ipcMain.handle(IPC.setupChooseProject, (_e, choice: unknown) => action(() => flow.chooseProject(agentChoice(choice))));
+  ipcMain.handle(IPC.setupChooseProject, (_e, choice: unknown, identity: unknown) =>
+    action(() => flow.chooseProject(agentChoice(choice), gitIdentity(identity))),
+  );
+  // A failed install is shown on the screen; only a start that fails once git is found ends the app.
+  ipcMain.handle(IPC.setupInstallGit, () => action(() => flow.installGit()));
+  ipcMain.on(IPC.copyText, (_e, text: unknown) => {
+    if (typeof text === 'string') writeText(text).catch((err: unknown) => console.error('[clipboard] copy failed', err));
+  });
 }
 
 /** The Settings calls: the whole app's, naming no project. Each saves through `agents`, which tells the page. */
@@ -330,9 +345,9 @@ export function registerIpc(
 
   // Logged, never thrown: it must not escape the PTY's exit callback or replace a spawn error.
   const sessionEnded = (
-    owner: { onSessionExit(sessionId: string, exit?: { exitCode: number; signal: number | null }): void },
+    owner: { onSessionExit(sessionId: string, exit?: SessionExit): void },
     sessionId: string,
-    exit?: { exitCode: number; signal: number | null },
+    exit?: SessionExit,
   ) => {
     try {
       owner.onSessionExit(sessionId, exit);
@@ -362,9 +377,9 @@ export function registerIpc(
           send(IPC.status, { sessionId, status });
           owner.noteStatus(sessionId, status?.state ?? null);
         },
-        onExit: ({ exitCode, signal }) => {
-          send(IPC.exit, { sessionId, exitCode, signal });
-          sessionEnded(owner, sessionId, { exitCode, signal });
+        onExit: (exit) => {
+          send(IPC.exit, { sessionId, exitCode: exit.exitCode, signal: exit.signal });
+          sessionEnded(owner, sessionId, exit);
         },
       });
     } catch (err) {
@@ -388,10 +403,6 @@ export function registerIpc(
     const entry = imagesOf(projects, sessionId)?.[index as number];
     if (entry && existsSync(entry.path) && unchanged(entry)) shell.showItemInFolder(entry.path);
   });
-  ipcMain.on(IPC.copyText, (_e, text: string) => {
-    clipboardDeps.clipboard.writeText(text).catch((err: unknown) => console.error('[clipboard] copy failed', err));
-  });
-
   ipcMain.on(IPC.write, (_e, sessionId: string, data: string) => host.write(sessionId, data));
   ipcMain.on(IPC.resize, (_e, sessionId: string, cols: number, rows: number) => host.resize(sessionId, cols, rows));
   ipcMain.on(IPC.pause, (_e, sessionId: string) => host.pause(sessionId));

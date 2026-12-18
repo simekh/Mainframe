@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { posix, win32 } from 'node:path';
 import { promisify } from 'node:util';
 import type { ProgramCheck } from '../../shared/types';
 import { findExecutable, type ExecutableFiles, type ExecutableLookup } from '../pty/findExecutable';
@@ -68,9 +69,34 @@ export async function findProgram(
   return failures.find((f) => f.state === 'too-old') ?? failures.find((f) => f.state === 'broken') ?? { state: 'missing' };
 }
 
+/**
+ * Git on PATH, else on Windows in Git for Windows' own folders: an install changes PATH only for processes started
+ * after it, so one made while Mainframe runs is there and not on its PATH.
+ */
+function gitPath(lookup: ExecutableLookup): string | null {
+  const onPath = findExecutable('git', lookup);
+  if (onPath !== null || lookup.platform !== 'win32') return onPath;
+  const { ProgramFiles, LOCALAPPDATA } = lookup.env;
+  const places = [
+    ProgramFiles && win32.join(ProgramFiles, 'Git', 'cmd', 'git.exe'),
+    LOCALAPPDATA && win32.join(LOCALAPPDATA, 'Programs', 'Git', 'cmd', 'git.exe'),
+  ];
+  return places.find((place) => place && lookup.files.isExecutableFile(place)) || null;
+}
+
+/**
+ * Without Apple's command line tools, the Mac's /usr/bin/git is a stub that may open Apple's installer when run, so it
+ * runs only once xcode-select names a folder with git in it.
+ */
+async function appleToolsMissing(run: VersionRunner, files: ExecutableFiles): Promise<boolean> {
+  const dir = (await run('/usr/bin/xcode-select', ['-p']))?.trim();
+  return !dir || !files.isExecutableFile(posix.join(dir, 'usr', 'bin', 'git'));
+}
+
 export async function checkGit(lookup: ExecutableLookup, run: VersionRunner): Promise<ProgramCheck> {
-  const path = findExecutable('git', lookup);
+  const path = gitPath(lookup);
   if (path === null) return { state: 'missing' };
+  if (lookup.platform === 'darwin' && path === '/usr/bin/git' && (await appleToolsMissing(run, lookup.files))) return { state: 'broken', path };
   const version = /git version (\S+)/.exec((await run(path, ['--version'])) ?? '')?.[1];
   return version === undefined ? { state: 'broken', path } : { state: 'found', path, version };
 }

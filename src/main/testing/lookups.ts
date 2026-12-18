@@ -13,3 +13,7 @@ export const mac = (env: Record<string, string>, ...existing: string[]) =>
 /** The lookup Windows does, over `env`, with `existing` as the executable files. */
 export const win = (env: Record<string, string>, ...existing: string[]) =>
   ({ env, cwd: 'C:\\repo', platform: 'win32' as const, files: files(...existing) });
+
+/** The lookup Linux does, over `env`, with `existing` as the executable files. */
+export const linux = (env: Record<string, string>, ...existing: string[]) =>
+  ({ env, cwd: '/repo', platform: 'linux' as const, files: files(...existing) });

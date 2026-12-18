@@ -1,9 +1,8 @@
-import { existsSync, mkdtempSync, readFileSync, realpathSync } from 'node:fs';
-import os from 'node:os';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
-import { cleanUp, launchAgain, launchApp, pressWindowKey, removeAfterTest } from './launch';
-import { answerDialogs, launches, projectPane, screen, sendLine, sessionLaunches, startTask } from './tasks';
+import { cleanUp, launchAgain, launchApp, pressWindowKey } from './launch';
+import { answerDialogs, launches, projectPane, repo, screen, sendLine, sessionLaunches, startTask } from './tasks';
 
 test.afterEach(cleanUp);
 
@@ -104,7 +103,8 @@ test('Open Project… opens the picked folder beside the open one and shows it, 
   const { app, page, dataDir } = await launchApp();
   const projectsFile = join(dataDir, 'projects.json');
   const [first] = JSON.parse(readFileSync(projectsFile, 'utf8')).open;
-  const picked = removeAfterTest(mkdtempSync(join(os.tmpdir(), 'mainframe-e2e-project-')));
+  // A repository with a commit, which opens without a question.
+  const picked = repo();
   await answerDialogs(app, picked);
   await clickOpenProject(app, page);
 
@@ -117,7 +117,8 @@ test('Open Project… opens the picked folder beside the open one and shows it, 
 test('Ctrl+Shift+O opens Open Project… on Windows and Linux', async () => {
   test.skip(process.platform === 'darwin', "a Windows and Linux key: the Mac's is the menu's Cmd+O, which keys pressed in the page never reach");
   const { app, page } = await launchApp();
-  const picked = removeAfterTest(mkdtempSync(join(os.tmpdir(), 'mainframe-e2e-project-')));
+  // A repository with a commit, which opens without a question.
+  const picked = repo();
   await answerDialogs(app, picked);
   await page.keyboard.press('Control+Shift+O');
 

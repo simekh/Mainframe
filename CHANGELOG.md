@@ -2,8 +2,10 @@
 
 ## Unreleased
 
-New: New Task has a single box for what the task should do; Mainframe gives the task a short name from it.
+New: The New task box has one text box instead of a title and a description; Mainframe gives the task a short name from it.
+New: The first start can install git for you, asks for git's name and email when it has none, and offers to make a plain project folder a git repository with a first commit.
 New: Mainframe comes as an app to install on macOS, Windows and Linux, and updates itself.
+Fixed: A Claude Code task in a folder Claude Code hasn't trusted yet shows Claude Code's trust question in its own pane and starts after a yes, instead of failing with a worktree error.
 Fixed: On a Mac, Mainframe's notification banners show its own icon instead of Electron's, and a deleted copy of Mainframe no longer makes macOS refuse them.
 New: Choose a colour theme in Settings: Ember, the new default, or Midnight, the previous look.
 New: Choose the terminals' font in Settings: JetBrains Mono, Intel One Mono or Atkinson Hyperlegible Mono.

@@ -545,6 +545,52 @@ html[data-platform='darwin'] .setup-titlebar {
   color: var(--fg-subtle);
 }
 
+/* A command to type in a terminal, as a terminal shows one: the prompt in the accent, the command bright, selectable. */
+.setup-command {
+  color: var(--fg);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.setup-prompt {
+  color: var(--accent);
+  user-select: none;
+}
+
+/* Git's name and email: each field on a check line's grid, its name where a check's name sits. */
+.setup-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.setup-identity > .setup-line {
+  margin: 0;
+}
+
+.setup-field {
+  display: grid;
+  grid-template-columns: 11ch minmax(0, 36ch);
+  align-items: center;
+}
+
+.setup-input {
+  min-width: 0;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  color: var(--fg);
+  font: inherit;
+  caret-color: var(--accent);
+  transition: border-color var(--motion-fast) var(--ease-out);
+}
+
+.setup-input:focus {
+  outline: none;
+  border-color: var(--border-focus);
+}
+
 .setup-buttons {
   display: flex;
   flex-wrap: wrap;
@@ -3432,7 +3478,8 @@ kbd {
 }
 
 /* Why a Reopen clicked here failed, under the header's divider. It may name a folder by its full path. */
-.session .p-error {
+.session .p-error,
+.session .p-trust {
   margin: 8px 16px 0;
   overflow-wrap: anywhere;
 }
@@ -3946,12 +3993,14 @@ kbd {
 .nt textarea,
 .ticket-field textarea {
   resize: vertical;
-  min-height: 88px;
 }
 
-/* The one box New Task has: tall enough for a few lines of brief before it scrolls. */
 .nt textarea {
   min-height: 132px;
+}
+
+.ticket-field textarea {
+  min-height: 88px;
 }
 
 .nt textarea:focus,
@@ -4185,6 +4234,7 @@ kbd {
 }
 
 .nt-warn,
+.p-trust,
 .nt-error,
 .manager-error,
 .p-error,
@@ -4195,7 +4245,8 @@ kbd {
   border-radius: var(--radius-md);
 }
 
-.nt-warn {
+.nt-warn,
+.p-trust {
   background: color-mix(in srgb, var(--warning) 9%, transparent);
   color: var(--fg-muted);
 }

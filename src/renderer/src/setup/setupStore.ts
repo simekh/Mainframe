@@ -1,5 +1,5 @@
 import { createSignal } from 'solid-js';
-import { AGENT_ORDER, type AgentChoice, type AgentName, type SetupView } from '../../../shared/types';
+import { AGENT_ORDER, isGitIdentity, type AgentChoice, type AgentName, type GitIdentity, type SetupView } from '../../../shared/types';
 import { errorMessage } from '../bridgeError';
 import { loadProjects } from '../projects/projectsStore';
 
@@ -15,11 +15,21 @@ export const isLooking = looking;
 const [choice, setChoice] = createSignal<AgentChoice | null>(null);
 export const agentChoice = choice;
 
+/** Git's name and email as typed so far, while the view asks for them. */
+const [identity, setIdentity] = createSignal<GitIdentity>({ name: '', email: '' });
+export const gitIdentity = identity;
+export const setGitIdentityField = (field: keyof GitIdentity, value: string) => setIdentity((now) => ({ ...now, [field]: value }));
+
+/** A project can be chosen: git's name and email aren't asked for, or both are filled in. */
+export const identityReady = () => !view()?.identity || isGitIdentity(identity());
+
 function show(next: SetupView | null): void {
   setLooking(false);
   // Before the view, so the screen never reads a new view with the last one's choice. A new view comes after an agent
   // was found by hand, and starts again from what main found.
   setChoice(next?.ask ?? null);
+  // What git has, the first time they are asked for; what was typed stays while they still are.
+  if (next?.identity && !view()?.identity) setIdentity(next.identity);
   setView(next);
   // Main registers the project calls only once the projects have started.
   if (next === null) loadProjects().catch((err: unknown) => console.error('[projects] could not list the open projects', err));
@@ -65,5 +75,15 @@ export const useAgent = (name: AgentName) => run(`use ${name}`, () => window.mai
 
 export const chooseProject = () => {
   const now = choice();
-  return now === null ? Promise.resolve() : run('start the project', () => window.mainframe.setupChooseProject(now));
+  if (now === null || !identityReady()) return Promise.resolve();
+  // Main saves it only while it asks for it.
+  return run('start the project', () => window.mainframe.setupChooseProject(now, identity()));
 };
+
+export const installGit = () => run('install git', () => window.mainframe.setupInstallGit());
+
+/** The package manager's command that installs git, on the clipboard. */
+export function copyGitCommand(): void {
+  const install = view()?.gitInstall;
+  if (install?.kind === 'command') window.mainframe.copyText(install.command);
+}

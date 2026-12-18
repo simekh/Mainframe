@@ -12,7 +12,15 @@ import {
 import { works } from '../settings/defaultChoice';
 
 /** What the setup screen's buttons do; main and the screen both decide nothing else about them. */
-export type SetupButton = `find-${AgentName}` | `install-${AgentName}` | `use-${AgentName}` | 'install-git' | 'look-again' | 'choose-project';
+export type SetupButton =
+  | `find-${AgentName}`
+  | `install-${AgentName}`
+  | `use-${AgentName}`
+  | 'install-git'
+  | 'git-download'
+  | 'copy-git-command'
+  | 'look-again'
+  | 'choose-project';
 
 /** The screen's words for what one failing check, or the last question, needs from the person. */
 export interface Explanation {
@@ -23,6 +31,8 @@ export interface Explanation {
   buttons: SetupButton[];
   /** The tone of each line by its place, where the block sets one. */
   tones?: Array<'strong' | 'hint'>;
+  /** A command to run in a terminal, shown after the lines. */
+  command?: string;
 }
 
 /** A line of the screen's opening. */
@@ -91,7 +101,11 @@ export function buttonLabel(button: SetupButton, platform: NodeJS.Platform): str
     case 'install-codex':
       return 'How to install Codex ↗';
     case 'install-git':
+      return 'Install git';
+    case 'git-download':
       return 'How to install git ↗';
+    case 'copy-git-command':
+      return 'Copy';
     case 'look-again':
       return 'Look again';
     case 'choose-project':
@@ -108,25 +122,54 @@ export function buttonLabel(button: SetupButton, platform: NodeJS.Platform): str
 const NEW_TERMINAL =
   'Just installed it? A program installed after Mainframe started is often invisible to it: close Mainframe, open a new terminal and run npm start again.';
 
-function gitBlock({ git }: SetupView, platform: NodeJS.Platform): Explanation | null {
+const GIT_TAIL = "Once git works, I'll carry on by myself.";
+
+/** Why git can't be used, then how to get it: the platform's installer, a command to run, or the download page. */
+function gitBlock({ git, gitInstall, gitInstalling }: SetupView, platform: NodeJS.Platform): Explanation | null {
   if (git.state === 'found') return null;
-  const buttons: SetupButton[] = ['install-git', 'look-again'];
-  if (git.state === 'missing') {
+  if (gitInstalling === 'running') {
+    // Apple's dialog may have been closed: Install git opens it again. winget runs once.
+    return platform === 'win32'
+      ? { check: 'git', lines: ['Installing git… Windows may ask for your permission.', GIT_TAIL], buttons: ['git-download', 'look-again'] }
+      : {
+          check: 'git',
+          lines: ["Apple's installer is open: install the command line tools it offers, which bring git. It can take a few minutes.", GIT_TAIL],
+          buttons: ['install-git', 'git-download', 'look-again'],
+        };
+  }
+  if (gitInstalling === 'no-winget') {
     return {
       check: 'git',
-      lines: [
-        "I couldn't find git on your PATH. Every task runs in its own git worktree, so I need it. Install git, then I'll look again.",
-      ],
-      buttons,
+      lines: ["I couldn't start winget, the installer that comes with Windows' App Installer. Git's own installer does the same job.", GIT_TAIL],
+      buttons: ['git-download', 'look-again'],
     };
   }
-  const lines = [`I found git at ${git.path}, but it didn't run.`];
-  if (platform === 'darwin') {
-    lines.push(
-      "On a Mac that usually means Apple's command line tools aren't installed yet: run xcode-select --install in a terminal, then I'll look again.",
-    );
+  const lines = [
+    git.state === 'missing'
+      ? "I couldn't find git. Every task runs in its own git worktree, so I need it."
+      : platform === 'darwin' && git.path === '/usr/bin/git'
+        ? "git is here, but it needs Apple's command line tools, and they aren't installed yet."
+        : `I found git at ${git.path}, but it didn't run.`,
+  ];
+  if (gitInstalling !== null) lines.push(`The install didn't finish: ${gitInstalling.failed}`);
+  switch (gitInstall.kind) {
+    case 'run':
+      lines.push(
+        platform === 'darwin'
+          ? "Install git opens Apple's installer for its command line tools, which bring git."
+          : platform === 'win32'
+            ? 'Install git installs Git for Windows with winget.'
+            : 'Install git installs it for you.',
+        GIT_TAIL,
+      );
+      return { check: 'git', lines, buttons: ['install-git', 'git-download', 'look-again'] };
+    case 'command':
+      lines.push("Install it with your package manager in a terminal, and I'll carry on by myself once git works:");
+      return { check: 'git', lines, command: gitInstall.command, buttons: ['copy-git-command', 'git-download', 'look-again'] };
+    case 'link':
+      lines.push('Install it from its download page.', GIT_TAIL);
+      return { check: 'git', lines, buttons: ['git-download', 'look-again'] };
   }
-  return { check: 'git', lines, buttons };
 }
 
 /** What each agent's lines name when it can't be used. */
@@ -245,7 +288,7 @@ export function explanations(view: SetupView, platform: NodeJS.Platform): Explan
       ? [
           {
             check: 'project',
-            lines: ['All here. Last thing: which project should we start with?', "Any folder that's a git repository. You can open more later."],
+            lines: ['All here. Last thing: which project should we start with?', "Any folder: if it isn't a git repository yet, I'll offer to make it one. You can open more later."],
             buttons: ['choose-project'],
             tones: ['strong', 'hint'],
           },

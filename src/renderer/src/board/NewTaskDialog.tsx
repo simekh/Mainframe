@@ -20,8 +20,8 @@ export default function NewTaskDialog(props: { onClose: () => void }) {
   const project = useProject();
   const platform = window.mainframe.platform;
   let dialog!: HTMLDialogElement;
-  let briefInput!: HTMLTextAreaElement;
-  const [description, setDescription] = createSignal('');
+  let textBox!: HTMLTextAreaElement;
+  const [text, setText] = createSignal('');
   const [noQuestions, setNoQuestions] = createSignal(false);
   // The name is what the chip shows and what the session's copy is called.
   const [attachments, setAttachments] = createSignal<TaskAttachment[]>([]);
@@ -41,7 +41,7 @@ export default function NewTaskDialog(props: { onClose: () => void }) {
   const hasFiles = (data: DataTransfer | null) => data?.types.includes('Files') ?? false;
   // Copied files are attached, and so is a screenshot, which main saves as a file the session can open. Text pastes as
   // text, also when the app that copied it added a picture of it (a spreadsheet's cells, a document's lines).
-  function pasteIntoDescription(e: ClipboardEvent): void {
+  function pasteIntoText(e: ClipboardEvent): void {
     const data = e.clipboardData;
     if (!hasFiles(data) || (data!.types.includes('text/plain') && filePaths(data!.files).length === 0)) return;
     e.preventDefault();
@@ -119,7 +119,7 @@ export default function NewTaskDialog(props: { onClose: () => void }) {
 
   onMount(() => {
     dialog.showModal();
-    briefInput.focus();
+    textBox.focus();
     window.mainframe.startCheck(project.dir).then(setCheck, (err: unknown) => console.error('[new task] start check failed', err));
     if (!settingsView()) void loadSettings();
   });
@@ -130,13 +130,13 @@ export default function NewTaskDialog(props: { onClose: () => void }) {
   };
 
   async function start(): Promise<void> {
-    if (!description().trim() || starting() || reading() > 0) return;
+    if (!text().trim() || starting() || reading() > 0) return;
     setStarting(true);
     setError(null);
     try {
       await startTask(project.dir, {
-        title: briefTitle(description()),
-        description: description().trim(),
+        title: briefTitle(text()),
+        description: text().trim(),
         nameIt: true,
         noQuestions: noQuestions(),
         agent: agent(),
@@ -158,7 +158,7 @@ export default function NewTaskDialog(props: { onClose: () => void }) {
       aria-labelledby="nt-heading"
       onCancel={holdWhileStarting}
       onClose={() => props.onClose()}
-      // Files dropped anywhere on the box are attached, so a drop just off the description isn't lost.
+      // Files dropped anywhere on the box are attached, so a drop just off the text isn't lost.
       onDragOver={(e) => {
         if (!hasFiles(e.dataTransfer)) return;
         e.preventDefault();
@@ -195,15 +195,14 @@ export default function NewTaskDialog(props: { onClose: () => void }) {
           .
         </p>
         <div class="field nt-brief" classList={{ dropping: dropping() }}>
-          <label for="nt-desc">What should this task do?</label>
           <textarea
-            ref={briefInput}
-            id="nt-desc"
+            ref={textBox}
+            aria-label="What should change"
             placeholder="What should change, and anything the session should know first."
-            data-testid="new-task-description"
-            value={description()}
-            onInput={(e) => setDescription(e.currentTarget.value)}
-            onPaste={pasteIntoDescription}
+            data-testid="new-task-text"
+            value={text()}
+            onInput={(e) => setText(e.currentTarget.value)}
+            onPaste={pasteIntoText}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && commandHeld(e, platform)) {
                 e.preventDefault();
@@ -388,7 +387,7 @@ export default function NewTaskDialog(props: { onClose: () => void }) {
           <button class="btn" type="button" disabled={starting()} onClick={() => dialog.close()}>
             Cancel
           </button>
-          <button class="btn primary" type="submit" data-testid="new-task-start" disabled={!description().trim() || starting() || reading() > 0}>
+          <button class="btn primary" type="submit" data-testid="new-task-start" disabled={!text().trim() || starting() || reading() > 0}>
             {ahead() ? 'Start anyway' : 'Start'}
           </button>
         </div>
