@@ -3492,8 +3492,14 @@ describe("a task's images", () => {
 });
 
 describe("a folder Claude Code hasn't trusted yet", () => {
-  /** How `claude -w` ends in a folder Claude Code hasn't trusted: by itself, code 1, before any report. */
-  const REFUSED = { exitCode: 1, signal: null };
+  /** How `claude -w` ends in a folder Claude Code hasn't trusted: by itself, code 1, before any report, saying why. */
+  const REFUSED = {
+    exitCode: 1,
+    signal: null,
+    output: 'Error creating worktree: Workspace trust not yet accepted. Run `claude` once in this directory and accept the trust dialog, then retry with --worktree.\r\n',
+  };
+  /** How a step ends: the end of its output says nothing of it. */
+  const ended = (exitCode: number) => ({ exitCode, signal: null, output: '' });
   const TRUST_PROBLEM = "Claude Code wasn't allowed to work in this folder, so the task didn't start. Reopen asks again.";
   /** What the trust step's SessionStart hook leaves once the owner chose Yes. */
   function trustAccepted(t: ReturnType<typeof setup>, taskId: string): void {
@@ -3515,7 +3521,7 @@ describe("a folder Claude Code hasn't trusted yet", () => {
     expect(readFileSync(join(trustDir, 'settings.json'), 'utf8')).toBe(hookSettings(trustDir, NODE, { startOnly: true }));
 
     trustAccepted(t, view.id);
-    t.service.onSessionExit(asking.session!.id, { exitCode: 0, signal: null });
+    t.service.onSessionExit(asking.session!.id, ended(0));
     const [started] = t.service.list();
     expect(started.session).toEqual({ id: expect.any(String), startedWithPrompt: true });
     expect(t.service.launchSpec(started.session!.id)).toEqual(launch);
@@ -3533,7 +3539,7 @@ describe("a folder Claude Code hasn't trusted yet", () => {
     trustAccepted(t, view.id);
     t.service.onSessionExit(reopened.session!.id, REFUSED);
     const asking = t.service.list()[0];
-    t.service.onSessionExit(asking.session!.id, { exitCode: 1, signal: null });
+    t.service.onSessionExit(asking.session!.id, ended(1));
     expect(t.service.list()[0]).toMatchObject({ session: null, problem: TRUST_PROBLEM });
     expect(t.readState()[0]).toMatchObject({ open: false, midTurn: true });
 
@@ -3544,8 +3550,9 @@ describe("a folder Claude Code hasn't trusted yet", () => {
 
   it.each([
     ['it reported a state first', async (t: ReturnType<typeof setup>, s: { id: string }) => t.service.noteStatus(s.id, 'idle'), REFUSED],
-    ['it was ended by a signal', async () => {}, { exitCode: 0, signal: 1 }],
-    ['it ended with code 0', async () => {}, { exitCode: 0, signal: null }],
+    ['it was ended by a signal', async () => {}, { ...REFUSED, exitCode: 0, signal: 1 }],
+    ['it ended with code 0', async () => {}, { ...REFUSED, exitCode: 0 }],
+    ['it failed for another reason, as when Claude Code no longer has the chat', async () => {}, { ...REFUSED, output: 'No conversation found with session ID: 0b7e8a52\r\n' }],
     ['it never spawned', async () => {}, undefined],
     ['the owner closed it', async (t: ReturnType<typeof setup>) => t.service.close(t.service.list()[0].id), REFUSED],
     ['the app is quitting', async (t: ReturnType<typeof setup>) => t.service.beginQuit(), REFUSED],
@@ -3569,7 +3576,7 @@ describe("a folder Claude Code hasn't trusted yet", () => {
     const view = await t.service.start(NEW_TASK);
     t.service.onSessionExit(view.session!.id, REFUSED);
     trustAccepted(t, view.id);
-    t.service.onSessionExit(t.service.list()[0].session!.id, { exitCode: 0, signal: null });
+    t.service.onSessionExit(t.service.list()[0].session!.id, ended(0));
     t.service.onSessionExit(t.service.list()[0].session!.id, REFUSED);
     expect(t.service.list()[0]).toMatchObject({ session: null, problem: null });
   });
@@ -3581,7 +3588,7 @@ describe("a folder Claude Code hasn't trusted yet", () => {
     const asking = t.service.list()[0];
     t.service.close(view.id);
     expect(t.killed).toEqual([asking.session!.id]);
-    t.service.onSessionExit(asking.session!.id, { exitCode: 0, signal: 1 });
+    t.service.onSessionExit(asking.session!.id, { ...ended(0), signal: 1 });
     expect(t.service.list()[0]).toMatchObject({ session: null, problem: null });
     expect(t.readState()[0].open).toBe(false);
   });

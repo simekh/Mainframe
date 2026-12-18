@@ -44,10 +44,16 @@ export const localFiles: LaunchFiles = {
   },
 };
 
+/** How much of a session's last output its exit carries: enough for the error a program ends with. */
+export const OUTPUT_TAIL = 2000;
+
+/** How a session ended, with the end of its output. */
+export interface SessionExit { exitCode: number; signal: number | null; output: string }
+
 export interface SessionListener {
   onData(data: Uint8Array): void;
   onStatus(status: ProgramStatus | null): void;
-  onExit(e: { exitCode: number; signal: number | null }): void;
+  onExit(e: SessionExit): void;
 }
 
 interface Session {
@@ -122,6 +128,7 @@ export class SessionHost {
     // The end of the output so far, to see PASTE_ON split across two chunks; null once the early answers have begun, or
     // once the session has asked or reported, so none are needed.
     let pasteTail: string | null = spec.answerStatusEarly ? '' : null;
+    let output = '';
 
     proc.onData((chunk) => {
       for (const event of scanner.feed(chunk)) {
@@ -144,6 +151,7 @@ export class SessionHost {
           this.answerEarly(id, session);
         }
       }
+      output = (output + chunk).slice(-OUTPUT_TAIL);
       batcher.push(chunk);
     });
 
@@ -154,7 +162,7 @@ export class SessionHost {
       records.onProcessExit();
       // The exit first, so the task has closed before its working state goes: the other way round,
       // a running session with no state shows as starting for a moment.
-      listener.onExit({ exitCode, signal: signal ?? null });
+      listener.onExit({ exitCode, signal: signal ?? null, output });
       listener.onStatus(records.current());
       this.sessions.delete(id);
       if (this.sessions.size === 0) for (const end of this.endWaits.splice(0)) end();

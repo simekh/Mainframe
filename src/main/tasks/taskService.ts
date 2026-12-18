@@ -9,6 +9,7 @@ import type { LaunchArgs, ModelPick, TaskMcp, TrustStep } from '../agents/agent'
 import { FolderLeftError, type GitQueries } from '../git';
 import { clearImages } from '../images/imageLog';
 import type { AgentsInUse } from '../setup/agentsInUse';
+import type { SessionExit } from '../pty/sessionHost';
 import { fitsWindowsCommandLine } from '../pty/windowsCommandLine';
 import { continuePrompt, inTurn, putBackPrompt, resumePromptFor, TurnTracker } from './carryOn';
 import { MANAGER_SLUG, sessionName, slugify, uniqueSlug, WINDOWS_RESERVED_NAMES } from './naming';
@@ -798,13 +799,13 @@ export class TaskService {
   }
 
   /** `exit` is the PTY's; a spawn that failed has none. */
-  onSessionExit(sessionId: string, exit?: { exitCode: number; signal: number | null }): void {
+  onSessionExit(sessionId: string, exit?: SessionExit): void {
     const session = this.sessions.get(sessionId);
     if (!session) return;
     this.sessions.delete(sessionId);
     // Ended by itself, not closed by the owner nor by a quit.
     const byItself = exit !== undefined && !exit.signal && !session.turn.ending && !this.quitting;
-    const next = byItself ? this.trustFollowUp(session, exit.exitCode) : undefined;
+    const next = byItself ? this.trustFollowUp(session, exit) : undefined;
     if (next) {
       this.addSession(next);
       this.commit();
@@ -839,19 +840,19 @@ export class TaskService {
 
   /**
    * What runs after a session that ended by itself: its launch again once its trust step got a yes; the agent's trust
-   * step after a launch that ended at once, non-zero, before reporting anything, as Claude Code's `-w` does in a folder
-   * it hasn't trusted yet. Nothing after a step that got no yes, nor after a launch that a step went before.
+   * step after a launch that ended at once, non-zero, before reporting anything, saying the agent hasn't trusted the
+   * folder yet, as Claude Code's `-w` does. Nothing after a step that got no yes, nor after a launch that a step went before.
    */
-  private trustFollowUp(session: Session, exitCode: number): SessionStart | undefined {
+  private trustFollowUp(session: Session, { exitCode, output }: SessionExit): SessionStart | undefined {
     if (session.trust) return session.trust.accepted() ? { ...session.trust.retry, trustAsked: true } : undefined;
-    const trustStep = ADAPTERS[agentOf(this.find(session.taskId))].trustStep;
-    if (!trustStep || session.trustAsked || session.reported || exitCode === 0) return undefined;
+    const trust = ADAPTERS[agentOf(this.find(session.taskId))].trust;
+    if (!trust || session.trustAsked || session.reported || exitCode === 0 || !trust.refused(output)) return undefined;
     const { taskId, launch, startedWithPrompt, resumePending, continued, putBack } = session;
     // As the launch it stands in for, so a refusal leaves the same prompt owed.
     const retry = { taskId, launch, startedWithPrompt, resumePending, continued, putBack };
     let step: TrustStep;
     try {
-      step = trustStep({ bin: launch.argv[0], nodeBin: this.deps.nodeBin, dir: join(this.taskDir(taskId), 'trust') });
+      step = trust.step({ bin: launch.argv[0], nodeBin: this.deps.nodeBin, dir: join(this.taskDir(taskId), 'trust') });
     } catch (err) {
       this.warn(`Could not ask whether the folder is trusted for task ${taskId} (${message(err)})`);
       return undefined;

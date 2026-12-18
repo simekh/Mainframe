@@ -117,11 +117,12 @@ export interface AgentAdapter {
   taskStart(o: TaskStart): LaunchArgs;
   taskReopen(o: TaskReopen): LaunchArgs;
   /**
-   * For an agent whose task launch refuses a folder it hasn't trusted yet (Claude Code's `-w`): the step that asks, with
-   * what it writes kept in `dir`. A task session that ends by itself, non-zero, before reporting anything, is followed by
-   * it, and launched again after a yes.
+   * For an agent whose task launch refuses a folder it hasn't trusted yet (Claude Code's `-w`). `refused`: whether the
+   * end of a launch's output says so. `step`: the launch that asks, with what it writes kept in `dir`. A task session
+   * that ends by itself, non-zero, before reporting anything, with a refusal, is followed by the step, and launched again
+   * after a yes.
    */
-  trustStep?(o: TrustStepOptions): TrustStep;
+  readonly trust?: { refused(output: string): boolean; step(o: TrustStepOptions): TrustStep };
   /** Whether a task's launch in `env` can carry Mainframe's server; always, unless the agent says. */
   takesMcp?(env: Record<string, string>): boolean;
   /** The models and efforts a new task can pick; rejects with an Error that names the agent when it can't list them. */

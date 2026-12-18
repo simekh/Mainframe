@@ -33,7 +33,8 @@ is Claude Code's). Codex and OpenCode launches don't change: Codex asks its own 
 ## Approaches
 
 1. **After the failure (chosen).** Launch `-w` as today. A Claude Code task session that ends by itself, non-zero,
-   before it has reported anything, gets a trust step in its pane: `claude --settings <step settings> "/exit"` in the
+   before it has reported anything, with "trust" in the end of its output (the session host keeps its last 2,000
+   characters), gets a trust step in its pane: `claude --settings <step settings> "/exit"` in the
    project folder. Its SessionStart hook writes a marker. If the marker is there when the step ends, the task's own
    launch runs again, once. Trusted folders cost nothing, and nothing reads `~/.claude.json`.
 2. **Read `~/.claude.json` first.** It is undocumented and keyed by git root, and Windows' key format is untested.
@@ -43,12 +44,14 @@ is Claude Code's). Codex and OpenCode launches don't change: Codex asks its own 
 
 ## Design
 
-- **Adapter:** an optional `trustStep({ bin, nodeBin, dir })` returns the step's launch and `accepted()`. Only Claude
+- **Adapter:** an optional `trust: { refused(output), step({ bin, nodeBin, dir }) }`; `step` returns the step's
+  launch and `accepted()`. Only Claude
   Code's adapter has one. The step has its own folder (`<task>/trust/`) with its own settings and marker, never the
   task's `session-start.json`, which says whether the conversation began. The marker is cleared before each step.
 - **TaskService:** each session notes whether it reported a state. In `onSessionExit`, a qualifying session is followed
   by the step as a new session of the same task. A qualifying session is one that:
-  - ended by itself with a non-zero exit code and no signal, and never reported;
+  - ended by itself with a non-zero exit code and no signal, never reported, and its output's end says the folder
+    isn't trusted (so a resume of a chat Claude Code has deleted, or a bad flag, ends as before);
   - wasn't closed by the owner, while Mainframe isn't quitting;
   - belongs to an agent that has a trust step, and isn't itself a step or a launch already retried after one.
 
