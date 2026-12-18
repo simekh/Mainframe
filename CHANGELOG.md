@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.4.0 · 18 Dec 2026
+
 New: The New task box has one text box instead of a title and a description; Mainframe gives the task a short name from it.
 New: The first start can install git for you, asks for git's name and email when it has none, and offers to make a plain project folder a git repository with a first commit.
 New: Mainframe comes as an app to install on macOS, Windows and Linux, and updates itself.
