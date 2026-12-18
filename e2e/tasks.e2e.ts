@@ -394,7 +394,7 @@ test('cards move between lanes as the session reports, and Reopen brings a close
 test("a task in a folder Claude Code hasn't trusted asks in its own pane: a No pauses it, and after a Reopen a yes starts it", async () => {
   const { app, page, dataDir } = await launchApp({ FAKE_CLAUDE_UNTRUSTED: '1' }, repo());
   await page.getByTestId('new-task').click();
-  await page.getByTestId('new-task-title').fill('Fix login');
+  await page.getByTestId('new-task-text').fill('Fix login');
   await page.getByTestId('new-task-start').click();
   await expect.poll(() => ids(page)).toHaveLength(1);
   const [id] = await ids(page);
