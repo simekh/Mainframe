@@ -6,7 +6,7 @@ import png256 from '../../resources/icon-256.png?asset';
 
 // Mainframe's logo while it runs from a terminal; an installed app would carry it in its bundle instead.
 // resources/icon.svg is the source, and scripts/render-icon.mjs makes these files from it.
-/** The logo as a PNG, for the Mac's Dock (its About panel shows the Dock's). */
+/** The logo as a PNG, for a clone's Dock on the Mac (its About panel shows the Dock's). */
 export const ICON_PNG = png;
 /**
  * The windows' icon: Windows takes the ICO (its sizes, sharp at each), Linux a 256 px PNG (X11 sends the whole picture

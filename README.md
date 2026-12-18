@@ -221,6 +221,6 @@ That tags a release for clones. The installers go out with it: the same command 
 
 `npm run release -- --unsigned` releases an unsigned Mac build, for forks without an Apple account. Those Macs can't update themselves. The command cuts and pushes the tag, makes a draft release, builds and uploads the Mac files, waits for the Windows and Linux files, then publishes. Notarizing can take 5 to 25 minutes. If it stops partway, `npm run release -- --finish <version>` picks up from the draft.
 
-To build installers locally into `dist/`, run `npm run dist -- [--mac|--win|--linux] [--dir] [--unsigned]`. Each system builds its own, and the Mac build needs a Mac.
+To build installers locally into `dist/`, run `npm run dist -- [--mac|--win|--linux] [--dir] [--unsigned]`. Each system builds its own, and the Mac build needs a Mac with Xcode 26 or newer (for the app's icon).
 
 Never move or delete a tag once it is pushed: clones may already have it. Fix a bad release with a new patch release.

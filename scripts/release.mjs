@@ -109,12 +109,18 @@ export function signingReady(env, identities) {
 }
 
 /**
- * Null when this machine can publish the installers; else why not. `signing` is signingProblem, asked last: it runs
- * macOS's `security`. Checked before the tag is pushed, which can't be undone.
+ * Null when this machine can publish the installers; else why not. `actool` returns what `actool --version` prints
+ * (empty without it). `signing` is signingProblem, asked last: it runs macOS's `security`. Checked before the tag is
+ * pushed, which can't be undone.
  */
-export function publishProblem({ platform, signedIn, signing }) {
+export function publishProblem({ platform, signedIn, actool, signing }) {
   if (platform !== 'darwin') return 'The Mac app is built during the release, which needs a Mac, signed or not. Release from macOS.';
   if (!signedIn) return 'gh is not signed in to GitHub. Run: gh auth login';
+  // The Mac app's icon is an Icon Composer file, which only Xcode 26's actool compiles.
+  const xcode = /<key>short-bundle-version<\/key>\s*<string>(\d+)/.exec(actool())?.[1];
+  if (!(Number(xcode) >= 26)) {
+    return "The Mac app's icon needs Xcode 26 or newer, not only the Command Line Tools. Install Xcode, then run: sudo xcode-select -s /Applications/Xcode.app";
+  }
   const problem = signing();
   return problem && `The Mac app can't be signed: ${problem}`;
 }
@@ -223,6 +229,7 @@ function machineProblem(repo, unsigned) {
   return publishProblem({
     platform: process.platform,
     signedIn: spawnSync('gh', ['auth', 'status', '--hostname', host], { stdio: 'ignore' }).status === 0,
+    actool: () => spawnSync('actool', ['--version'], { encoding: 'utf8' }).stdout ?? '',
     signing: () => signingProblem(unsigned),
   });
 }

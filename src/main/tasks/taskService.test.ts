@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FolderLeftError, gitQueries, type GitQueries } from '../git';
+import { ownStatusLineEnv } from '../testing/claudeConfig';
 import { makeRepo } from '../testing/makeRepo';
 import type { AgentName, ChangedFile, FileDiff, ModelChoices, ProgramState, ProgramStatus, TaskCardRef, TaskGitState, TaskView } from '../../shared/types';
 import type { AgentSetting, TaskMcp } from '../agents/agent';
@@ -110,7 +111,7 @@ function setup(gitOverrides: Partial<GitQueries> = {}, platform: NodeJS.Platform
   const stateFile = join(dataDir, 'state.json');
   /** A service as a new run of the app makes it: it reads state.json afresh, unless it is handed the run's records. */
   /** The environment sessions start in. */
-  const env: Record<string, string> = {};
+  const env: Record<string, string> = ownStatusLineEnv();
   /** What the service's clock reads. */
   const clock = { now: 1000 };
   /** What the service is told of each launch's card tools: none, unless a test says. */

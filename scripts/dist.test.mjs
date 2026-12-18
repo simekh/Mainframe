@@ -55,6 +55,12 @@ describe('builderConfig', () => {
     expect(builderConfig({ version: '1.2.3', repo: null, unsigned }).mac).toMatchObject(expected);
   });
 
+  it('gives the Mac the Icon Composer icon and keeps the PNG for Linux', () => {
+    const config = builderConfig({ version: '1.2.3', repo: null, unsigned: false });
+    // Linux takes mac.icon over the shared icon and drops a .icon, which would leave it Electron's icon.
+    expect(config).toMatchObject({ mac: { icon: 'resources/icon.icon' }, linux: { icon: 'resources/icon.png' } });
+  });
+
   it('names the installers as the release and update feeds expect them', () => {
     const config = builderConfig({ version: '1.2.3', repo: null, unsigned: false });
     expect(config).toMatchObject({
