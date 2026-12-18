@@ -110,6 +110,8 @@ Cloned before updates came in? Run `git pull` once.
 
 The Mac has Cmd keys. Windows and Linux have Ctrl keys, as Windows Terminal and VS Code do.
 
+The app lists the keys for your system under Settings ▸ Keyboard shortcuts, and on the Mac in the app menu.
+
 | What it does | Mac | Windows and Linux |
 |---|---|---|
 | Jump to project 1–9 | Cmd+1…9 | Ctrl+1…9 |
@@ -119,14 +121,24 @@ The Mac has Cmd keys. Windows and Linux have Ctrl keys, as Windows Terminal and 
 | Zoom in / out / back to normal (both windows; remembered) | Cmd++ / Cmd+− / Cmd+0 | Ctrl++ / Ctrl+− / Ctrl+0 (in a terminal, undo is Ctrl+Shift+−) |
 | Next / previous session that needs you | Ctrl+Tab / Ctrl+Shift+Tab | Ctrl+Tab / Ctrl+Shift+Tab |
 | Start a task from the New task box | Cmd+Enter | Ctrl+Enter |
+| Move the focused project or to-do up / down | Alt+↑ / Alt+↓ | Alt+↑ / Alt+↓ |
+| Save a ticket field | Enter | Enter |
+| Save a ticket field of several lines (Enter is a new line there) | Cmd+Enter or Ctrl+Enter | Ctrl+Enter |
+| Leave a ticket field without saving | Esc | Esc |
+| Close the open ticket | Esc | Esc |
+| New line in the prompt | Shift+Enter | Shift+Enter |
 | Open a link in a terminal | Cmd+click | Ctrl+click |
 | Copy in a terminal | Cmd+C | Ctrl+C when text is selected (otherwise it interrupts, as usual), or Ctrl+Shift+C |
 | Paste in a terminal (text, files, images) | Cmd+V | Ctrl+V or Ctrl+Shift+V |
+| Paste a file or image in a terminal (other text goes on to the agent) | Ctrl+V | |
 | Right-click in a terminal | nothing | a Copy / Paste menu |
 | Start / end of the line | Cmd+← / Cmd+→ | Home / End |
+| Delete to the start of the line | Cmd+Backspace | |
 | Delete the previous word | Option+Delete | Ctrl+Backspace |
 | Scroll a line | Cmd+Shift+↑ / ↓ | Ctrl+Shift+↑ / ↓ |
 | Scroll a page | Cmd+Shift+PgUp / PgDn | Shift+PgUp / PgDn |
+| Close the diff window | Esc or Cmd+W | Esc or Ctrl+W |
+| Previous / next image in the image viewer | ← / → | ← / → |
 
 Copy also works on text selected inside Claude Code's fullscreen mode, which selects with the mouse itself: with nothing selected in the terminal, Mainframe sends Claude Code its own copy key.
 

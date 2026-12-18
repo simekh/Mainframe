@@ -15,6 +15,7 @@ import { loadSettings, settingsView } from './settings/settingsStore';
 import { loadTrello } from './settings/trelloStore';
 import SetupScreen from './setup/SetupScreen';
 import { loadSetup, setupView } from './setup/setupStore';
+import ShortcutsDialog from './shortcuts/ShortcutsDialog';
 import { tasksOf, tasksStore, terminalOf } from './tasksStore';
 import { getFit, getTerminal } from './terminal/registry';
 import { loadTerminalFont } from './terminal/terminalFont';
@@ -162,6 +163,7 @@ export default function App() {
             </div>
           </Show>
           <SettingsDialog />
+          <ShortcutsDialog />
           <UpdateDialog />
           <ImageViewer />
           <Show when={fallback()}>

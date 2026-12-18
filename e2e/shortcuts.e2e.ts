@@ -1,4 +1,5 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
+import { IPC } from '../src/shared/ipc';
 import { cleanUp, launchApp } from './launch';
 import { card, cardIn, run, screen, startTask, terminalHasFocus } from './tasks';
 
@@ -132,5 +133,36 @@ test('behind the open New task dialog, Ctrl+Tab changes nothing and the dialog k
   await expect(page.locator('dialog[open]')).toHaveCount(0);
   await page.keyboard.press('Control+Tab');
   await expectJumpedTo(page, a);
+  await app.close();
+});
+
+const showShortcutsFromMenu = (app: ElectronApplication) =>
+  app.evaluate(({ BrowserWindow }, channel) => BrowserWindow.getAllWindows()[0].webContents.send(channel), IPC.showShortcuts);
+
+test("Keyboard Shortcuts opens from Settings in Settings' place, lists this system's keys, and never over another dialog", async () => {
+  const { app, page } = await launchApp();
+  await page.getByTestId('settings-open').click();
+  await expect(page.getByTestId('settings-dialog')).toBeVisible();
+  await page.getByTestId('settings-shortcuts').click();
+  await expect(page.getByTestId('settings-dialog')).toBeHidden();
+  const list = page.getByTestId('shortcuts-dialog');
+  await expect(list).toBeVisible();
+  const row = list.locator('li', { hasText: 'Take the focused pane off screen' });
+  await expect(row.locator('kbd')).toHaveText(process.platform === 'darwin' ? '⌘W' : 'Ctrl+Shift+W');
+  await page.keyboard.press('Escape');
+  await expect(list).toBeHidden();
+
+  // The Mac menu's item: it opens the list, but not over the New task dialog.
+  await showShortcutsFromMenu(app);
+  await expect(list).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(list).toBeHidden();
+  await page.getByTestId('new-task').click();
+  await expect(page.getByTestId('new-task-text')).toBeFocused();
+  await showShortcutsFromMenu(app);
+  // Nothing to wait for when the page rightly does nothing: give the event time to arrive.
+  await page.waitForTimeout(500);
+  await expect(page.locator('dialog[open]')).toHaveCount(1);
+  await expect(list).toBeHidden();
   await app.close();
 });

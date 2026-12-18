@@ -41,3 +41,16 @@ describe('fieldKeys on the Mac', () => {
     expect(press({ multiline: true }, { key: 'Escape', shiftKey: true })).toEqual({ saved: false, left: true, stopped: true });
   });
 });
+
+describe('fieldKeys on Windows', () => {
+  beforeAll(() => {
+    vi.stubGlobal('window', { mainframe: { platform: 'win32' } });
+  });
+
+  it.each([
+    ['several lines, Ctrl+Enter', { key: 'Enter', ctrlKey: true }, true],
+    ['several lines, Win+Enter', { key: 'Enter', metaKey: true }, false],
+  ] as [string, Pressed, boolean][])('%s saves: %s', (_name, k, saves) => {
+    expect(press({ multiline: true }, k).saved).toBe(saves);
+  });
+});

@@ -14,6 +14,7 @@ import { THEMES, type ThemeName } from '../../../shared/theme';
 import { errorMessage } from '../bridgeError';
 import { notifyProblem } from '../notify/notifyStore';
 import { checkLine } from '../setup/setupCopy';
+import { openShortcuts } from '../shortcuts/shortcutsStore';
 import { TERMINAL_FONT_FAMILY } from '../terminal/terminalOptions';
 import { checkNow, updateView, versionOf } from '../updates/updateStore';
 import { defaultChoice, works } from './defaultChoice';
@@ -364,7 +365,7 @@ function TextAndColoursSection(props: { text: TerminalText; theme: ThemeName }) 
   );
 }
 
-/** Mainframe's own version, and Check for Updates…: the way in on Windows and Linux, which have no menu bar. */
+/** Mainframe's own version, Check for Updates… and Keyboard shortcuts: the way in on Windows and Linux, which have no menu bar. */
 function MainframeSection() {
   const [checking, setChecking] = createSignal(false);
   const check = () => {
@@ -383,6 +384,18 @@ function MainframeSection() {
           {checking() ? 'Checking…' : 'Check for Updates…'}
         </button>
       </div>
+      <button
+        class="settings-link"
+        type="button"
+        data-testid="settings-shortcuts"
+        onClick={(e) => {
+          // Keyboard Shortcuts takes Settings' place: it would not open over it.
+          e.currentTarget.closest('dialog')?.close();
+          openShortcuts();
+        }}
+      >
+        Keyboard shortcuts
+      </button>
     </section>
   );
 }

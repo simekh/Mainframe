@@ -4722,6 +4722,85 @@ kbd {
   user-select: text;
 }
 
+/* Keyboard shortcuts in Settings' Mainframe section: a plain link to its own dialog. */
+.settings-link {
+  margin-top: 6px;
+  color: var(--accent);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.settings-link:hover {
+  color: var(--accent-hover);
+  text-decoration: underline;
+}
+
+/* --- Keyboard Shortcuts: Settings' box, each row the sentence and its keys as caps ----------- */
+
+/* The dialog scrolls inside the window (the browser caps a modal's height); the head stays in view. */
+.shortcuts-dialog .settings-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg-elevated);
+}
+
+.shortcuts-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shortcuts-row {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  padding: 6px 0;
+}
+
+.shortcuts-row + .shortcuts-row {
+  border-top: 1px solid color-mix(in srgb, var(--border-subtle) 60%, transparent);
+}
+
+.shortcuts-does {
+  flex: 1;
+  min-width: 0;
+}
+
+.shortcuts-does .settings-hint {
+  padding-left: 0;
+}
+
+.shortcuts-keys {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: 6px;
+  max-width: 50%;
+}
+
+/* The app's key caps, a size up, with a deeper bottom edge, as a key sits on the board. */
+.shortcuts-keys kbd {
+  padding: 3px 6px;
+  border-bottom-width: 2px;
+  color: var(--fg);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.shortcuts-or {
+  color: var(--fg-subtle);
+  font-size: 12px;
+}
+
+.shortcuts-foot {
+  margin: 0;
+  padding: 12px 20px 16px;
+  border-top: 1px solid var(--border-subtle);
+}
+
 /* Another agent stands in for the saved default: a quiet note at the window's bottom right, until its ✕. */
 .default-fallback {
   position: fixed;

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+New: Keyboard Shortcuts lists every key for your system; open it from Settings, or the Mac's app menu.
 Fixed: On macOS 26, Mainframe's icon no longer sits on a grey square.
 
 ## 0.4.0 · 18 Dec 2026
