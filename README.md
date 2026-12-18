@@ -120,6 +120,7 @@ The app lists the keys for your system under Settings ▸ Keyboard shortcuts, an
 | Settings | Cmd+, | Ctrl+, |
 | Zoom in / out / back to normal (both windows; remembered) | Cmd++ / Cmd+− / Cmd+0 | Ctrl++ / Ctrl+− / Ctrl+0 (in a terminal, undo is Ctrl+Shift+−) |
 | Next / previous session that needs you | Ctrl+Tab / Ctrl+Shift+Tab | Ctrl+Tab / Ctrl+Shift+Tab |
+| Developer tools | Option+Cmd+I (View menu) | Ctrl+Shift+I |
 | Start a task from the New task box | Cmd+Enter | Ctrl+Enter |
 | Move the focused project or to-do up / down | Option+↑ / Option+↓ | Alt+↑ / Alt+↓ |
 | Save a ticket field | Enter | Enter |

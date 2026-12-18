@@ -68,6 +68,12 @@ export const SHORTCUTS = {
     does: 'Previous session that needs you',
     keys: same([plain('Tab', 'ctrl', 'shift')]),
   },
+  devTools: {
+    group: 'Mainframe',
+    does: 'Developer tools',
+    // The Mac's is the View menu's own.
+    keys: { mac: [text(cmd('i', 'alt'), 'system')], other: [cmd('i', 'shift')] },
+  },
 
   startTask: { group: 'New task and to-dos', does: 'Start a task from the New task box', keys: same([cmd('Enter')]) },
   moveUp: {

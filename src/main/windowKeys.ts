@@ -5,15 +5,15 @@ import { SHORTCUTS, pressed, type Mods, type Shortcut } from '../shared/shortcut
 
 type Input = { type: string; key: string; code: string; control: boolean; shift: boolean; alt: boolean; meta: boolean };
 
+const modsOf = (i: Input): Mods => ({ metaKey: i.meta, ctrlKey: i.control, shiftKey: i.shift, altKey: i.alt });
+
 /**
- * Ctrl+Shift+I pressed down: DevTools on Windows and Linux, as in Chrome and VS Code. Never with Alt,
- * as AltGr arrives as Ctrl+Alt on Windows, nor with Meta.
+ * Ctrl+Shift+I pressed down: DevTools on Windows and Linux (the same chord), as in Chrome and VS Code. Never with
+ * Alt, as AltGr arrives as Ctrl+Alt on Windows, nor with Meta. The key is `I` or `i`, as Shift and Caps Lock leave it.
  */
 export function isDevToolsKey(input: Input): boolean {
-  return input.type === 'keyDown' && input.control && input.shift && !input.alt && !input.meta && input.key.toLowerCase() === 'i';
+  return input.type === 'keyDown' && pressed(SHORTCUTS.devTools, modsOf(input), input.key.toLowerCase(), 'windows');
 }
-
-const modsOf = (i: Input): Mods => ({ metaKey: i.meta, ctrlKey: i.control, shiftKey: i.shift, altKey: i.alt });
 
 /** Ctrl+, pressed down: Settings on Windows and Linux, which have no menu for it and the same chord. Never with Shift, Alt (AltGr) or Meta. */
 export function isSettingsKey(input: Input): boolean {
