@@ -20,8 +20,8 @@ export function execInstall(env: Record<string, string>): InstallExec {
 
 export interface GitInstaller {
   offer: GitInstall;
-  /** Only with a `run` offer. Null once the installer has done its part: Apple's dialog is open, or winget has finished. */
-  install?: () => Promise<Exclude<GitInstalling, 'running'>>;
+  /** Only with a `run` offer. Running while the installer goes on by itself (Apple's dialog); null once it has finished (winget). */
+  install?: () => Promise<GitInstalling>;
 }
 
 /** Each needs root, so Linux gets the command to run in a terminal; the first package manager found wins. */
@@ -41,10 +41,10 @@ const WINGET_ARGS = ['install', '--id', 'Git.Git', '-e', '--source', 'winget', '
  * PATH finds them: winget is an app execution alias that a file check can't see.
  */
 export function gitInstaller(lookup: ExecutableLookup, exec: InstallExec): GitInstaller {
-  const run = async (file: string, args: string[]): Promise<Exclude<GitInstalling, 'running'>> => {
+  const run = async (file: string, args: string[], done: GitInstalling): Promise<GitInstalling> => {
     try {
       const { code, output } = await exec(file, args);
-      if (code === 0) return null;
+      if (code === 0) return done;
       const last = output.split('\n').map((line) => line.trim()).filter(Boolean).at(-1);
       return { failed: last ?? `it ended with code ${code}` };
     } catch (err) {
@@ -54,9 +54,10 @@ export function gitInstaller(lookup: ExecutableLookup, exec: InstallExec): GitIn
   };
   switch (lookup.platform) {
     case 'darwin':
-      return { offer: { kind: 'run' }, install: () => run('xcode-select', ['--install']) };
+      // xcode-select returns once Apple's dialog is open; the install goes on in it.
+      return { offer: { kind: 'run' }, install: () => run('xcode-select', ['--install'], 'running') };
     case 'win32':
-      return { offer: { kind: 'run' }, install: () => run('winget', WINGET_ARGS) };
+      return { offer: { kind: 'run' }, install: () => run('winget', WINGET_ARGS, null) };
     default: {
       const found = LINUX_COMMANDS.find(([manager]) => findExecutable(manager, lookup) !== null);
       return { offer: found ? { kind: 'command', command: found[1] } : { kind: 'link' } };

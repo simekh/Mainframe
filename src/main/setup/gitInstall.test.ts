@@ -32,15 +32,17 @@ describe('gitInstaller', () => {
   });
 
   it.each([
-    ["Apple's installer on a Mac", mac(PATH), ['xcode-select', ['--install']]],
+    // Apple's installer is a dialog that goes on after xcode-select returns.
+    ["Apple's installer on a Mac", mac(PATH), ['xcode-select', ['--install']], 'running'],
     [
       'winget on Windows, with the agreements accepted',
       win({ Path: 'C:\\Windows' }),
       ['winget', ['install', '--id', 'Git.Git', '-e', '--source', 'winget', '--accept-source-agreements', '--accept-package-agreements', '--disable-interactivity']],
+      null,
     ],
-  ])('runs %s', async (_what, lookup, call) => {
+  ])('runs %s', async (_what, lookup, call, outcome) => {
     const exec = fakeExec(ok);
-    expect(await gitInstaller(lookup, exec).install?.()).toBeNull();
+    expect(await gitInstaller(lookup, exec).install?.()).toBe(outcome);
     expect(exec.calls).toEqual([call]);
   });
 

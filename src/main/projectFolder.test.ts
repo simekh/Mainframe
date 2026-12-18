@@ -58,6 +58,23 @@ describe('folderState', () => {
   });
 });
 
+describe('folderState in another language', () => {
+  const keys = ['LANGUAGE', 'LC_ALL', 'LANG'] as const;
+  const saved = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+  afterEach(() => {
+    for (const key of keys) {
+      if (saved[key] === undefined) delete process.env[key];
+      else process.env[key] = saved[key];
+    }
+  });
+
+  // Git translates its messages; a plain folder is still told apart where git speaks German.
+  it('tells a plain folder from a repository whatever language git speaks', async () => {
+    Object.assign(process.env, { LANGUAGE: 'de', LC_ALL: 'de_DE.UTF-8', LANG: 'de_DE.UTF-8' });
+    expect(await folderState(plainFolder())).toMatchObject({ kind: 'no-repo' });
+  });
+});
+
 describe('ensureRepository', () => {
   const deps = (picks: (string | undefined)[], answer: SetUpAnswer) => ({
     pick: vi.fn(async () => picks.shift()),
@@ -76,6 +93,12 @@ describe('ensureRepository', () => {
     expect(gitOut(dir, 'ls-files').split('\n')).toEqual(FILES);
     expect(gitOut(dir, 'status', '--porcelain')).toBe('');
     expect(d.failed).not.toHaveBeenCalled();
+  });
+
+  it("a subfolder of a repository without a commit lists what the commit takes: the whole repository's files", async () => {
+    const dir = plainFolder();
+    git(dir, 'init');
+    expect(await folderState(join(dir, 'src'))).toEqual({ kind: 'no-commit', files: FILES, gitignore: true });
   });
 
   it('an empty folder gets an empty first commit', async () => {

@@ -130,8 +130,8 @@ export function registerSetupIpc(
   ipcMain.handle(IPC.setupChooseProject, (_e, choice: unknown, identity: unknown) =>
     action(() => flow.chooseProject(agentChoice(choice), gitIdentity(identity))),
   );
-  // Not an `action`: a failed install is shown on the screen, never an end to the app.
-  ipcMain.handle(IPC.setupInstallGit, () => flow.installGit());
+  // A failed install is shown on the screen; only a start that fails once git is found ends the app.
+  ipcMain.handle(IPC.setupInstallGit, () => action(() => flow.installGit()));
   ipcMain.on(IPC.copyText, (_e, text: unknown) => {
     if (typeof text === 'string') writeText(text).catch((err: unknown) => console.error('[clipboard] copy failed', err));
   });

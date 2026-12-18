@@ -99,10 +99,11 @@ function harness(
     return picks.folder;
   });
   // The installer's outcome is settled by the test: `finishInstall` resolves the install that runs.
-  let finishInstall: (outcome: Exclude<GitInstalling, 'running'>) => void = () => {};
-  const install = vi.fn(() => new Promise<Exclude<GitInstalling, 'running'>>((resolve) => (finishInstall = resolve)));
+  let finishInstall: (outcome: GitInstalling) => void = () => {};
+  const install = vi.fn(() => new Promise<GitInstalling>((resolve) => (finishInstall = resolve)));
   const saved: { identity: GitIdentity } = { identity: o.identity ?? { name: 'Ada', email: 'ada@example.com' } };
   const gitFound = vi.fn();
+  const startFailed = vi.fn();
   const flow = new SetupFlow({
     dataDir,
     envBins: { claude: o.envClaudeBin, opencode: o.envOpencodeBin },
@@ -133,10 +134,11 @@ function harness(
     },
     pollMs: 10,
     gitFound,
+    startFailed,
   });
   return {
-    flow, programs, picks, ran, events, views, start, pickAgent, pickFolder, install, saved, gitFound,
-    finishInstall: (outcome: Exclude<GitInstalling, 'running'>) => finishInstall(outcome),
+    flow, programs, picks, ran, events, views, start, pickAgent, pickFolder, install, saved, gitFound, startFailed,
+    finishInstall: (outcome: GitInstalling) => finishInstall(outcome),
   };
 }
 
@@ -760,15 +762,33 @@ describe('git', () => {
     expect(h.flow.view()?.gitInstalling).toEqual({ failed: 'No package found' });
   });
 
-  it('an installer that has done its part stays running until git works, then goes on', async () => {
+  it("an installer still open (Apple's) stays running until git works, then goes on", async () => {
+    const h = harness({ programs: { ...noGit } });
+    await h.flow.begin();
+    const installing = h.flow.installGit();
+    h.finishInstall('running');
+    await installing;
+    expect(h.flow.view()?.gitInstalling).toBe('running');
+    h.programs[GIT] = 'git version 2.56.0\n';
+    await vi.waitFor(() => expect(h.flow.view()?.ask).toEqual(CLAUDE_ONLY));
+  });
+
+  it('an installer that finished without git to show for it offers Install git again', async () => {
     const h = harness({ programs: { ...noGit } });
     await h.flow.begin();
     const installing = h.flow.installGit();
     h.finishInstall(null);
     await installing;
-    expect(h.flow.view()?.gitInstalling).toBe('running');
+    expect(h.flow.view()?.gitInstalling).toBeNull();
+  });
+
+  it('a start that fails once git is found by itself is told, as any failed start is', async () => {
+    existingInstall();
+    const h = harness({ programs: { ...noGit } });
+    await h.flow.begin();
+    h.start.mockRejectedValueOnce(new Error('no window'));
     h.programs[GIT] = 'git version 2.56.0\n';
-    await vi.waitFor(() => expect(h.flow.view()?.ask).toEqual(CLAUDE_ONLY));
+    await vi.waitFor(() => expect(h.startFailed).toHaveBeenCalledWith(new Error('no window')));
   });
 });
 

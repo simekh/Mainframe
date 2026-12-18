@@ -27,14 +27,14 @@ async function filesOfPlainFolder(dir: string): Promise<string[]> {
  * inside a repository counts. Throws with git's own words when git can't tell.
  */
 export async function folderState(dir: string): Promise<FolderState> {
-  const gitignore = existsSync(join(dir, '.gitignore'));
   let inside: string;
   try {
-    inside = (await runGit(dir, ['rev-parse', '--is-inside-work-tree'])).trim();
+    // In English whatever the user's language: its message is how a plain folder is told apart.
+    inside = (await runGit(dir, ['rev-parse', '--is-inside-work-tree'], { env: { LC_ALL: 'C', LANGUAGE: 'C' } })).trim();
   } catch (err) {
     const why = gitError(err);
     if (!why.message.includes('not a git repository')) throw why;
-    return { kind: 'no-repo', files: await filesOfPlainFolder(dir), gitignore };
+    return { kind: 'no-repo', files: await filesOfPlainFolder(dir), gitignore: existsSync(join(dir, '.gitignore')) };
   }
   if (inside !== 'true') throw new Error(`${dir} is inside a git repository's own folder, not its files`);
   try {
@@ -43,7 +43,10 @@ export async function folderState(dir: string): Promise<FolderState> {
   } catch (err) {
     if (exitCode(err) !== 1) throw gitError(err);
   }
-  return { kind: 'no-commit', files: listed(await runGit(dir, ['ls-files', '-z', '--others', '--exclude-standard', '--cached'])), gitignore };
+  // From the repository's top: in a subfolder, `git add -A` takes the whole repository.
+  const top = (await runGit(dir, ['rev-parse', '--show-toplevel'])).trim();
+  const files = listed(await runGit(top, ['ls-files', '-z', '--others', '--exclude-standard', '--cached']));
+  return { kind: 'no-commit', files, gitignore: existsSync(join(top, '.gitignore')) };
 }
 
 /** `git init` names no branch, so the user's own git picks it. */

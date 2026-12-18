@@ -41,6 +41,8 @@ export interface SetupDeps {
   pollMs: number;
   /** Git works, at this path: called before anything starts, so it can be put where sessions and Mainframe run it. */
   gitFound(path: string): void;
+  /** The projects couldn't start from a look of the flow's own (the git poll): told, as the screen's actions tell theirs. */
+  startFailed(err: unknown): void;
 }
 
 type Checks = Record<AgentName, ProgramCheck>;
@@ -117,10 +119,10 @@ export class SetupFlow {
     try {
       this.installing = 'running';
       this.republish();
-      const outcome = await install();
-      this.installing = outcome ?? 'running';
-      if (outcome === null) await this.lookForGit();
-      else this.republish();
+      this.installing = await install();
+      // Git may be there already (winget has finished); if not, the screen says how the install stands.
+      if (this.installing === null) await this.lookForGit();
+      this.republish();
     } finally {
       this.installRunning = false;
     }
@@ -231,7 +233,8 @@ export class SetupFlow {
     if (this.poll !== null || this.started) return;
     this.poll = setTimeout(() => {
       this.poll = null;
-      void this.lookForGit().catch((err: unknown) => this.deps.warn(`[setup] could not look for git: ${String(err)}`));
+      // The look may start the projects: a start that fails is told as any other is.
+      void this.lookForGit().catch((err: unknown) => this.deps.startFailed(err));
     }, this.deps.pollMs);
     // A pending look never keeps Mainframe from quitting.
     this.poll.unref?.();

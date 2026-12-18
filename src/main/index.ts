@@ -742,11 +742,13 @@ async function launch(config: AppConfig): Promise<void> {
     identity: gitIdentityStore(programs.env),
     pollMs: 3000,
     // Git installed while Mainframe runs may be in a folder its PATH doesn't name (Windows): the sessions and
-    // Mainframe's own git calls get it too.
+    // Mainframe's own git calls get it too. Git on PATH leaves PATH as it is.
     gitFound: (path) => {
+      if (findExecutable('git', lookup) === path) return;
       putOnPath(programs.env, dirname(path), process.platform);
       putOnPath(process.env as Record<string, string>, dirname(path), process.platform);
     },
+    startFailed: failStart,
   });
   // The calls are registered in the same turn, before the page can make one.
   const begun = flow.begin();
