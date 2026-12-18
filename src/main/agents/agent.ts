@@ -36,6 +36,9 @@ export interface TaskReopen extends ModelPick, LaunchBase { bin: string; nodeBin
  */
 export interface TrustStep { launch: LaunchArgs; accepted(): boolean }
 
+/** What a trust step is made from: the agent, node for its hook, and the folder it keeps its files in. */
+export interface TrustStepOptions { bin: string; nodeBin: string | null; dir: string }
+
 /** What settings.json keeps of one agent. */
 export interface AgentSetting { enabled?: boolean; bin?: string; managerAgent?: string; syncModel?: string }
 
@@ -118,7 +121,7 @@ export interface AgentAdapter {
    * what it writes kept in `dir`. A task session that ends by itself, non-zero, before reporting anything, is followed by
    * it, and launched again after a yes.
    */
-  trustStep?(o: { bin: string; nodeBin: string | null; dir: string }): TrustStep;
+  trustStep?(o: TrustStepOptions): TrustStep;
   /** Whether a task's launch in `env` can carry Mainframe's server; always, unless the agent says. */
   takesMcp?(env: Record<string, string>): boolean;
   /** The models and efforts a new task can pick; rejects with an Error that names the agent when it can't list them. */

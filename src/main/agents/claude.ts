@@ -5,7 +5,7 @@ import { findExecutable, searchDirs, type ExecutableFiles, type ExecutableLookup
 import { checkProgram, findProgram, type FindOptions, type VersionRunner } from '../setup/programChecks';
 import { MANAGER_TOOL_TIMEOUT_MS, syncPrompt } from '../todo/syncRun';
 import { MANAGER_CARD_READS, TASK_CARD_TOOLS } from '../mcp/cardToolNames';
-import type { AgentAdapter, Instructions, LaunchArgs, ManagerLaunch, ModelPick, SyncWords, TaskMcp, TrustStep } from './agent';
+import type { AgentAdapter, Instructions, LaunchArgs, ManagerLaunch, ModelPick, SyncWords, TaskMcp, TrustStep, TrustStepOptions } from './agent';
 import { chatKept, readResumableSession } from './claudeChat';
 import { isMcpToolName, prepareClaudeSync, readSyncAnswer } from './claudeSync';
 
@@ -253,7 +253,7 @@ function taskFiles(o: { taskDir: string; nodeBin: string | null; addDir?: string
  * Plain `claude` in the project folder, which asks whether the owner trusts it, as `-w` won't, then quits by itself
  * through `/exit`. Only a yes runs SessionStart, whose record in `dir`, cleared first, says it was given.
  */
-function claudeTrustStep(o: { bin: string; nodeBin: string | null; dir: string }): TrustStep {
+function claudeTrustStep(o: TrustStepOptions): TrustStep {
   rmSync(join(o.dir, SESSION_START_FILE), { force: true });
   const settingsPath = writeHookSettings(o.dir, needNode(o.nodeBin), { startOnly: true });
   return { launch: { argv: [o.bin, '--settings', settingsPath, '/exit'] }, accepted: () => readRecordedStart(o.dir) !== null };

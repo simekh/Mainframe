@@ -192,9 +192,10 @@ export class ManagerService {
     writeJsonAtomic(this.recordFile, session.record);
     // Ended by itself before it reported anything. A quit, a closed pane, a restart (a signal) or a spawn that failed
     // ends it for other reasons.
-    this.stoppedEarly = !session.reported && !this.quitting && exit !== undefined && !exit.signal;
+    const early = !session.reported && !this.quitting && exit !== undefined && !exit.signal;
+    this.stoppedEarly = early;
     // A resumed chat that did so with an error is one the agent no longer has.
-    if (session.resumed && this.stoppedEarly && exit!.exitCode !== 0) {
+    if (session.resumed && early && exit.exitCode !== 0) {
       try {
         session.adapter.forgetManagerChat?.(this.dir);
       } catch (err) {

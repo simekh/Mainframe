@@ -843,21 +843,14 @@ export class TaskService {
    * it hasn't trusted yet. Nothing after a step that got no yes, nor after a launch that a step went before.
    */
   private trustFollowUp(session: Session, exitCode: number): SessionStart | undefined {
-    if (session.trust) return session.trust.accepted() ? { ...session.trust.retry, trustAsked: true, putBack: session.putBack } : undefined;
+    if (session.trust) return session.trust.accepted() ? { ...session.trust.retry, trustAsked: true } : undefined;
     const trustStep = ADAPTERS[agentOf(this.find(session.taskId))].trustStep;
     if (!trustStep || session.trustAsked || session.reported || exitCode === 0) return undefined;
     const { taskId, launch, startedWithPrompt, resumePending, continued, putBack } = session;
+    // As the launch it stands in for, so a refusal leaves the same prompt owed.
+    const retry = { taskId, launch, startedWithPrompt, resumePending, continued, putBack };
     const step = trustStep({ bin: launch.argv[0], nodeBin: this.deps.nodeBin, dir: join(this.taskDir(taskId), 'trust') });
-    return {
-      taskId,
-      launch: { ...step.launch, cwd: this.deps.projectDir },
-      startedWithPrompt: false,
-      // As the launch it stands in for: a refusal leaves the same prompt owed.
-      resumePending,
-      continued,
-      putBack,
-      trust: { retry: { taskId, launch, startedWithPrompt, resumePending, continued }, accepted: step.accepted },
-    };
+    return { ...retry, launch: { ...step.launch, cwd: this.deps.projectDir }, startedWithPrompt: false, trust: { retry, accepted: step.accepted } };
   }
 
   /**
