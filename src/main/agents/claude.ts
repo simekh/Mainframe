@@ -7,7 +7,7 @@ import { MANAGER_TOOL_TIMEOUT_MS, syncPrompt } from '../todo/syncRun';
 import { MANAGER_CARD_READS, TASK_CARD_TOOLS } from '../mcp/cardToolNames';
 import type { AgentAdapter, Instructions, LaunchArgs, ManagerLaunch, ModelPick, SyncWords, TaskMcp } from './agent';
 import { chatKept, readResumableSession } from './claudeChat';
-import { isMcpToolName, prepareClaudeSync, readSyncAnswer } from './claudeSync';
+import { claudeNaming, isMcpToolName, prepareClaudeSync, readSyncAnswer } from './claudeSync';
 
 // Only claude's own line counts, so a wrong file picked by hand that prints some other version isn't taken for claude.
 export function parseClaudeVersion(stdout: string): string | null {
@@ -355,4 +355,5 @@ export const claudeAgent: AgentAdapter = {
     isToolName: isMcpToolName,
     afterRun: () => {},
   },
+  naming: claudeNaming,
 };

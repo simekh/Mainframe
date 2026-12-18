@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseSyncAnswer, SYNC_ANSWER_JSON, type SyncAnswer } from '../todo/todoSchema';
-import type { SyncAdapter, SyncRunSpec } from './agent';
+import type { NamingAdapter, SyncAdapter, SyncRunSpec } from './agent';
 
 /** A connector's tool: the only kind of tool the owner may confirm for a sync. */
 export const isMcpToolName = (name: string): boolean => /^mcp__[A-Za-z0-9_-]+__[A-Za-z0-9_-]+$/.test(name);
@@ -104,3 +104,32 @@ export function readSyncAnswer(stdout: string): SyncAnswer {
   }
   return parseSyncAnswer(structured_output);
 }
+
+/**
+ * Claude Code's naming run: haiku with no tools, no connectors and no hooks (`--settings` outranks the owner's own, so
+ * their hooks stay off), in the naming folder, so no project's instructions are read. Not `--bare`: it can't use a
+ * subscription login.
+ */
+export const claudeNaming: NamingAdapter = {
+  prepare: ({ bin, dir, env }) => {
+    const settingsPath = join(dir, 'naming-settings.json');
+    writeFileSync(settingsPath, JSON.stringify({ disableAllHooks: true }));
+    return {
+      argv: [bin, '-p', '--model', 'haiku', '--no-session-persistence', '--tools', '', '--strict-mcp-config', '--disable-slash-commands', '--settings', settingsPath, '--output-format', 'json', '--max-budget-usd', '0.25'],
+      cwd: dir,
+      env,
+    };
+  },
+  readAnswer: (stdout) => {
+    let printed: unknown;
+    try {
+      printed = JSON.parse(stdout);
+    } catch {
+      throw new Error("the run printed something Mainframe can't read");
+    }
+    const { is_error, result } = (printed ?? {}) as Record<string, unknown>;
+    if (is_error === true) throw new Error(`the run failed${typeof result === 'string' && result ? `: ${result}` : ''}`);
+    if (typeof result !== 'string') throw new Error('the run ended without an answer');
+    return result;
+  },
+};

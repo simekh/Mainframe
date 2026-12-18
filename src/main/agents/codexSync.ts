@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { syncPrompt, type SyncStep } from '../todo/syncRun';
 import { parseSyncAnswer, SYNC_ANSWER_JSON, type SyncAnswer } from '../todo/todoSchema';
-import type { SyncAdapter, SyncWords } from './agent';
+import type { NamingAdapter, SyncAdapter, SyncWords } from './agent';
 import { isMcpToolName } from './claudeSync';
 import { CODEX_TIMEOUT_MS, runCodex, type Run } from './codexInstructions';
 import { agentsMdInstructions } from './opencode';
@@ -44,16 +44,27 @@ type Item = { type?: string; text?: string; server?: string; tool?: string; stat
 type Event = { type?: string; message?: string; error?: { message?: string }; item?: Item };
 
 /**
+ * Why a `codex exec --json` run failed; undefined when it didn't. Codex prints an error for a dropped stream, then
+ * reconnects and may still complete the turn: an error counts only when no turn completed.
+ */
+function failureOf(all: Event[]): string | undefined {
+  const completed = all.some((e) => e.type === 'turn.completed');
+  const failed = all.find((e) => e.type === 'turn.failed' || (e.type === 'error' && !completed));
+  return failed && (failed.error?.message ?? failed.message ?? 'unknown error');
+}
+
+/** The text of a run's last agent message. */
+const lastMessage = (all: Event[]): string | undefined =>
+  all.findLast((e) => e.type === 'item.completed' && e.item?.type === 'agent_message')?.item?.text;
+
+/**
  * The run's answer from `codex exec --json`: the text of its last agent message, checked against SYNC_ANSWER. A run
  * that failed, or that completed a tool outside `tools`, has no answer. Throws an Error whose message is for the panel.
  */
 export function readCodexAnswer(stdout: string, tools: string[]): SyncAnswer {
   const all = jsonLines<Event>(stdout);
-  // Codex prints an error for a dropped stream, then reconnects and may still complete the turn: an error counts
-  // only when no turn completed.
-  const completed = all.some((e) => e.type === 'turn.completed');
-  const failed = all.find((e) => e.type === 'turn.failed' || (e.type === 'error' && !completed));
-  if (failed) throw new Error(`The sync run failed: ${failed.error?.message ?? failed.message ?? 'unknown error'}`);
+  const failure = failureOf(all);
+  if (failure !== undefined) throw new Error(`The sync run failed: ${failure}`);
   // Codex shows a tool `get-card` as `get_card`, so the confirmed names are compared as it spells them; its event keeps `get-card`.
   const allowed = new Set(tools.map(codexNamespace));
   for (const { type, item } of all) {
@@ -61,7 +72,7 @@ export function readCodexAnswer(stdout: string, tools: string[]): SyncAnswer {
     const prefix = `mcp__${codexNamespace(`${item.server}`)}__`;
     if (!allowed.has(prefix + codexNamespace(`${item.tool}`))) throw new Error(`The sync used a tool that wasn't allowed: ${prefix}${item.tool}`);
   }
-  const text = all.findLast((e) => e.type === 'item.completed' && e.item?.type === 'agent_message')?.item?.text;
+  const text = lastMessage(all);
   if (text === undefined) throw new Error('The sync run ended without an answer');
   let printed: unknown;
   try {
@@ -112,6 +123,9 @@ export const tomlString = (text: string): string => JSON.stringify(text).replace
 const toml = (key: string, value: string | string[]): string =>
   `${key}=${typeof value === 'string' ? tomlString(value) : `[${value.map(tomlString).join(',')}]`}`;
 
+/** Codex's own tools that act, and its web search, switched off. */
+const OWN_TOOLS_OFF = ['features.shell_tool=false', toml('web_search', 'disabled'), 'agents.enabled=false', 'features.apps=false', 'features.goals=false'];
+
 /**
  * The run's `-c` values. Its own tools that act are switched off. Discover sees every server, but a call to any tool
  * needs an approval that a `codex exec` can't give. A read leaves only the confirmed tools callable and the other
@@ -132,7 +146,7 @@ export function codexSyncConfig(step: SyncStep, tools: string[], servers: string
     const spellings = tool.includes('_') ? [tool, tool.replace(/_/g, '-')] : [tool];
     allowedOf.set(owners[0], [...(allowedOf.get(owners[0]) ?? []), ...spellings]);
   }
-  const config = ['features.shell_tool=false', toml('web_search', 'disabled'), 'agents.enabled=false', 'features.apps=false', 'features.goals=false'];
+  const config = [...OWN_TOOLS_OFF];
   for (const server of servers) {
     const allowed = allowedOf.get(server);
     const prefix = `mcp_servers.${server}`;
@@ -180,5 +194,33 @@ export function makeCodexSync({ run }: { run?: Run } = {}): SyncAdapter {
     readAnswer: readCodexAnswer,
     isToolName: isMcpToolName,
     afterRun: () => {},
+  };
+}
+
+/**
+ * Codex's naming run: at low effort, with its own tools and every MCP server off, in the naming folder (not a git
+ * repo, so no project's instructions are read). `run` lists the servers; tests hand it a fake.
+ */
+export function makeCodexNaming({ run }: { run?: Run } = {}): NamingAdapter {
+  return {
+    prepare: async ({ bin, dir, env }) => {
+      const servers = await listCodexServers({ bin, projectDir: dir, env, run });
+      const unpassable = servers.find((server) => !passable(server));
+      if (unpassable !== undefined) throw new Error(`Codex's MCP server "${unpassable}" has a name Mainframe can't pass to Codex`);
+      const config = [...OWN_TOOLS_OFF, toml('model_reasoning_effort', 'low'), ...servers.map((server) => `mcp_servers.${server}.enabled=false`)];
+      return {
+        argv: [bin, 'exec', '--json', '--ephemeral', '-s', 'read-only', '--skip-git-repo-check', '-C', dir, ...config.flatMap((c) => ['-c', c]), '-'],
+        cwd: dir,
+        env,
+      };
+    },
+    readAnswer: (stdout) => {
+      const all = jsonLines<Event>(stdout);
+      const failure = failureOf(all);
+      if (failure !== undefined) throw new Error(`the run failed: ${failure}`);
+      const text = lastMessage(all);
+      if (text === undefined) throw new Error('the run ended without an answer');
+      return text;
+    },
   };
 }

@@ -7,7 +7,7 @@ import { findExecutable, type ExecutableFiles, type ExecutableLookup } from '../
 import { checkProgram, findProgram, type FindOptions, type VersionRunner } from '../setup/programChecks';
 import { MANAGER_CARD_READS, MANAGER_CARD_WRITES, TASK_CARD_TOOLS } from '../mcp/cardToolNames';
 import type { AgentAdapter, Instructions, LaunchArgs, LaunchBase, ManagerLaunch, ModelPick, TaskMcp } from './agent';
-import { apiList, listModels, listTaskModels, makeOpencodeSync } from './opencodeSync';
+import { apiList, listModels, listTaskModels, makeOpencodeNaming, makeOpencodeSync } from './opencodeSync';
 
 /** OpenCode's own tabs would sit inside Mainframe's terminal: switched off for the session. */
 export const OPENCODE_ENV: Record<string, string> = { OPENCODE_CLI_CONFIG_CONTENT: '{"tabs":{"mode":"off"}}' };
@@ -248,6 +248,7 @@ export function makeOpencodeAgent({ run = runOpencode }: { run?: typeof runOpenc
     managerChat: (_dir, saved) => saved ?? null,
     managerLaunch: (o) => opencodeManagerLaunch(o, run),
     sync: makeOpencodeSync({ run, instructions: agentsMdInstructions }),
+    naming: makeOpencodeNaming({ run }),
   };
 }
 

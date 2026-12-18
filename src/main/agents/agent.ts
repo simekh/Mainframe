@@ -80,6 +80,19 @@ export interface SyncAdapter {
   models?(o: { bin: string; dir: string; env: Record<string, string> }): Promise<SyncModel[]>;
 }
 
+/** How one agent runs the headless run that names a task started from New Task: no tools, no connectors, one short answer. */
+export interface NamingAdapter {
+  /**
+   * The run in `dir` (made by the caller), writing there what it reads; null when this agent can't name tasks with
+   * `setting`. A promise is for a run that must ask the agent something first.
+   */
+  prepare(o: { bin: string; dir: string; env: Record<string, string>; setting: AgentSetting }): SyncRunSpec | null | Promise<SyncRunSpec | null>;
+  /** The answer's text from what the run printed; throws an Error that says why there is none. */
+  readAnswer(stdout: string): string;
+  /** Tidies up after a run, from what it printed. Never throws. */
+  afterRun?(o: { bin: string; dir: string; env: Record<string, string>; stdout: string }): void;
+}
+
 /** The first model with a price: the cheapest known, as `models` sorts them. */
 export const cheapestKnown = (models: SyncModel[]): string | null => models.find((m) => m.price !== null)?.id ?? null;
 
@@ -135,4 +148,5 @@ export interface AgentAdapter {
   /** Forgets the chat `noteManagerChat` kept. */
   forgetManagerChat?(dir: string): void;
   readonly sync: SyncAdapter;
+  readonly naming: NamingAdapter;
 }

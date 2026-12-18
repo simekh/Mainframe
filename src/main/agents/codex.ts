@@ -10,7 +10,7 @@ import { MANAGER_CARD_READS, MANAGER_CARD_WRITES, TASK_CARD_TOOLS } from '../mcp
 import type { AgentAdapter, ModelPick, TaskMcp } from './agent';
 import { isUuid } from './claude';
 import { runCodex, type Run } from './codexInstructions';
-import { makeCodexSync, tomlString } from './codexSync';
+import { makeCodexNaming, makeCodexSync, tomlString } from './codexSync';
 import { agentsMdInstructions, mainframeWorktreeNote } from './opencode';
 
 /** Where the manager's and a task's Codex find their Mainframe MCP token: set for that launch alone. */
@@ -187,4 +187,5 @@ export const codexAgent: AgentAdapter = {
   },
   forgetManagerChat: (dir) => rmSync(join(dir, CODEX_CHAT_FILE), { force: true }),
   sync: makeCodexSync(),
+  naming: makeCodexNaming(),
 };
