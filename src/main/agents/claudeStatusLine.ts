@@ -1,7 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import SCRIPT from './statusLine.cjs?raw';
 
 /** The `statusLine` setting Mainframe gives a session: its script re-runs each minute, so the cache's minutes count down. */
 export interface StatusLine { type: 'command'; command: string; refreshInterval: number }
@@ -48,6 +47,8 @@ export function defaultStatusLine(o: { dir: string; projectDir: string; env?: Re
   const command = statusLineCommand(scriptPath);
   if (command === null) return undefined;
   mkdirSync(o.dir, { recursive: true });
-  writeFileSync(scriptPath, SCRIPT);
+  // Beside this file's source in tests, beside the bundle in the app (electron.vite.config.ts puts it there), where
+  // Electron reads it from inside app.asar. Written out, as the node that runs it can't read app.asar.
+  writeFileSync(scriptPath, readFileSync(join(__dirname, 'statusLine.cjs')));
   return { type: 'command', command, refreshInterval: 60 };
 }
