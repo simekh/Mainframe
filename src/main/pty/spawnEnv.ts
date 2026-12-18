@@ -46,3 +46,12 @@ export function buildSpawnEnv(base: NodeJS.ProcessEnv, platform: NodeJS.Platform
   env.FORCE_HYPERLINK ??= '1';
   return env;
 }
+
+/** Puts `dir` first on the env's PATH, unless it is there already (Windows compares without case). */
+export function putOnPath(env: Record<string, string>, dir: string, platform: NodeJS.Platform): void {
+  const key = pathKey(env, platform) ?? 'PATH';
+  const { delimiter } = pathFor(platform);
+  const entries = env[key] ? env[key].split(delimiter) : [];
+  const same = (entry: string) => (platform === 'win32' ? entry.toLowerCase() === dir.toLowerCase() : entry === dir);
+  if (!entries.some(same)) env[key] = [dir, ...entries].join(delimiter);
+}

@@ -96,7 +96,8 @@ function harness(o: { envClaudeBin?: string; envOpencodeBin?: string; programs?:
     lookup: {
       env: { PATH: '/usr/bin', HOME: '/Users/x' },
       cwd: '/repo',
-      platform: 'darwin',
+      // Not the Mac, whose /usr/bin/git runs only once Apple's tools are there (programChecks.test.ts).
+      platform: 'linux',
       files: { isExecutableFile: (path) => path in programs },
     },
     run,
