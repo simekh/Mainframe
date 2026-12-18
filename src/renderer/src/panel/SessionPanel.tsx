@@ -135,6 +135,15 @@ export default function SessionPanel(props: { task: TaskView | undefined; config
             </p>
           )}
         </Show>
+        {/* The question's highlighted answer is No, which pauses the task: worth a word before the owner presses Enter. */}
+        <Show when={props.task?.session?.asksTrust && props.task}>
+          {(task) => (
+            <p class="p-trust" data-testid="panel-trust-note">
+              {AGENT_NAMES[task().agent]} asks once whether it may work in this project's folder. Choose “Yes, I trust this
+              folder” to start the task; No pauses it.
+            </p>
+          )}
+        </Show>
       </header>
 
       <ChangedFiles taskId={props.task?.id ?? null} running={!!props.task?.session} />

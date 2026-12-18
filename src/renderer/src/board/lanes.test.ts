@@ -34,10 +34,31 @@ const state = (
 
 const branch = { text: 'worktree-fix-login', kind: 'branch' };
 const starting = { text: 'Starting…', kind: 'busy' };
+const trustAsk = { text: 'Answer the folder trust question to start', kind: 'busy' };
 
 describe('the lane table', () => {
   it.each([
     ['session null', closedTask(), undefined, 'paused', 'dot', 'Paused', 'subtle', branch],
+    [
+      'asking whether the folder is trusted, none reported',
+      task({ session: { id: 's1', startedWithPrompt: false, asksTrust: true } }),
+      undefined,
+      'needs-you',
+      'ask',
+      'Asks to trust folder',
+      'warn',
+      trustAsk,
+    ],
+    [
+      'asking whether the folder is trusted, idle reported after a yes',
+      task({ session: { id: 's1', startedWithPrompt: false, asksTrust: true } }),
+      state('idle'),
+      'needs-you',
+      'ask',
+      'Asks to trust folder',
+      'warn',
+      trustAsk,
+    ],
     ['no report yet', task(), undefined, 'working', 'start', 'Starting…', 'muted', starting],
     [
       'idle, startedWithPrompt and not started',
