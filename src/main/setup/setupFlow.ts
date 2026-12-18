@@ -111,12 +111,13 @@ export class SetupFlow {
    * all along: Apple's installer returns before it is done, and winget once it is.
    */
   async installGit(): Promise<void> {
-    if (this.installRunning || this.started || this.git.state === 'found') return;
+    const { install } = this.deps.installer;
+    if (!install || this.installRunning || this.started || this.git.state === 'found') return;
     this.installRunning = true;
     try {
       this.installing = 'running';
       this.republish();
-      const outcome = await this.deps.installer.install();
+      const outcome = await install();
       this.installing = outcome ?? 'running';
       if (outcome === null) await this.lookForGit();
       else this.republish();
@@ -137,8 +138,8 @@ export class SetupFlow {
   /** The welcome counts as seen only here, so quitting before a project is chosen shows it again. */
   chooseProject(choice: AgentChoice, identity?: GitIdentity): Promise<void> {
     return this.once(async () => {
-      const git = this.ready() === null ? null : this.git;
-      if (git?.state !== 'found') return;
+      const { git } = this;
+      if (git.state !== 'found' || this.ready() === null) return;
       const found = this.foundAgents();
       if (choice.ticked.length === 0 || !choice.ticked.every((name) => found.includes(name)) || !choice.ticked.includes(choice.defaultAgent)) {
         throw new Error("That choice of agents can't be used");

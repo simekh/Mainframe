@@ -214,7 +214,12 @@ const pickProjectFolder = (win: BrowserWindow) =>
     properties: ['openDirectory'],
   });
 
-const SET_UP_ANSWERS: SetUpAnswer[] = ['set-up', 'other', 'cancel'];
+/** The set-up box's buttons, in order; the last is its cancel. */
+const SET_UP_BUTTONS: [label: string, answer: SetUpAnswer][] = [
+  ['Set it up', 'set-up'],
+  ['Choose another folder…', 'other'],
+  ['Cancel', 'cancel'],
+];
 
 /**
  * A project folder from the dialog, made a git repository with a first commit when the user says so; undefined when
@@ -226,12 +231,12 @@ const pickProject = (win: BrowserWindow) =>
     ask: async (dir, state) => {
       const { response } = await dialog.showMessageBox(win, {
         type: 'question',
-        buttons: ['Set it up', 'Choose another folder…', 'Cancel'],
+        buttons: SET_UP_BUTTONS.map(([label]) => label),
         defaultId: 0,
-        cancelId: 2,
+        cancelId: SET_UP_BUTTONS.length - 1,
         ...setUpQuestion(dir, state),
       });
-      return SET_UP_ANSWERS[response] ?? 'cancel';
+      return SET_UP_BUTTONS[response]?.[1] ?? 'cancel';
     },
     failed: (dir, err) => dialog.showErrorBox(`Mainframe could not open ${basename(dir)}`, messageOf(err)),
   });

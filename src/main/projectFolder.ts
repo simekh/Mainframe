@@ -76,12 +76,10 @@ export async function ensureRepository(deps: EnsureDeps): Promise<string | undef
       const answer = await deps.ask(dir, state);
       if (answer === 'cancel') return undefined;
       if (answer === 'other') continue;
-      await setUp(dir, state).catch((err: unknown) => {
-        throw gitError(err);
-      });
+      await setUp(dir, state);
       return dir;
     } catch (err) {
-      deps.failed(dir, err);
+      deps.failed(dir, gitError(err));
       return undefined;
     }
   }

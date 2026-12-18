@@ -40,7 +40,7 @@ describe('gitInstaller', () => {
     ],
   ])('runs %s', async (_what, lookup, call) => {
     const exec = fakeExec(ok);
-    expect(await gitInstaller(lookup, exec).install()).toBeNull();
+    expect(await gitInstaller(lookup, exec).install?.()).toBeNull();
     expect(exec.calls).toEqual([call]);
   });
 
@@ -51,7 +51,7 @@ describe('gitInstaller', () => {
     ['an installer that fails without a word', mac(PATH), { code: 3, output: '' }, { failed: 'it ended with code 3' }],
     ['an installer that cannot start', mac(PATH), new Error('spawn EACCES'), { failed: 'spawn EACCES' }],
   ] as const)('tells why the install could not run: %s', async (_what, lookup, result, outcome) => {
-    expect(await gitInstaller(lookup, fakeExec(result as Error)).install()).toEqual(outcome);
+    expect(await gitInstaller(lookup, fakeExec(result as Error)).install?.()).toEqual(outcome);
   });
 });
 

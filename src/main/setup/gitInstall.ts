@@ -20,8 +20,8 @@ export function execInstall(env: Record<string, string>): InstallExec {
 
 export interface GitInstaller {
   offer: GitInstall;
-  /** Null once the installer has done its part: Apple's dialog is open, or winget has finished. */
-  install(): Promise<Exclude<GitInstalling, 'running'>>;
+  /** Only with a `run` offer. Null once the installer has done its part: Apple's dialog is open, or winget has finished. */
+  install?: () => Promise<Exclude<GitInstalling, 'running'>>;
 }
 
 /** Each needs root, so Linux gets the command to run in a terminal; the first package manager found wins. */
@@ -59,10 +59,7 @@ export function gitInstaller(lookup: ExecutableLookup, exec: InstallExec): GitIn
       return { offer: { kind: 'run' }, install: () => run('winget', WINGET_ARGS) };
     default: {
       const found = LINUX_COMMANDS.find(([manager]) => findExecutable(manager, lookup) !== null);
-      return {
-        offer: found ? { kind: 'command', command: found[1] } : { kind: 'link' },
-        install: async () => ({ failed: 'there is no installer to run here' }),
-      };
+      return { offer: found ? { kind: 'command', command: found[1] } : { kind: 'link' } };
     }
   }
 }

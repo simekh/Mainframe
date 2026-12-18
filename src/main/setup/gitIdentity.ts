@@ -26,7 +26,10 @@ export function gitIdentityStore(env: Record<string, string>): IdentityStore {
     }
   };
   return {
-    read: async (git) => ({ name: await get(git, 'user.name'), email: await get(git, 'user.email') }),
+    read: async (git) => {
+      const [name, email] = await Promise.all([get(git, 'user.name'), get(git, 'user.email')]);
+      return { name, email };
+    },
     save: async (git, { name, email }) => {
       await execFileAsync(git, ['config', '--global', 'user.name', name.trim()], opts);
       await execFileAsync(git, ['config', '--global', 'user.email', email.trim()], opts);

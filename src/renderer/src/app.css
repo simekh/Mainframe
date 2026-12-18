@@ -561,19 +561,11 @@ html[data-platform='darwin'] .setup-titlebar {
 .setup-identity {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .setup-identity > .setup-line {
   margin: 0;
-}
-
-.setup-identity > .setup-line[data-tone='strong'] {
-  margin-bottom: 4px;
-}
-
-.setup-identity > .setup-line[data-tone='hint'] {
-  margin-top: 4px;
 }
 
 .setup-field {

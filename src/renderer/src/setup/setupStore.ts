@@ -76,8 +76,8 @@ export const useAgent = (name: AgentName) => run(`use ${name}`, () => window.mai
 export const chooseProject = () => {
   const now = choice();
   if (now === null || !identityReady()) return Promise.resolve();
-  const id = view()?.identity ? identity() : undefined;
-  return run('start the project', () => window.mainframe.setupChooseProject(now, id));
+  // Main saves it only while it asks for it.
+  return run('start the project', () => window.mainframe.setupChooseProject(now, identity()));
 };
 
 export const installGit = () => run('install git', () => window.mainframe.setupInstallGit());
