@@ -3946,6 +3946,13 @@ kbd {
 .nt textarea,
 .ticket-field textarea {
   resize: vertical;
+}
+
+.nt textarea {
+  min-height: 132px;
+}
+
+.ticket-field textarea {
   min-height: 88px;
 }
 
@@ -3955,10 +3962,6 @@ kbd {
   outline: none;
   border-color: var(--border-focus);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 12%, transparent);
-}
-
-.nt textarea {
-  min-height: 132px;
 }
 
 .nt ::placeholder {
