@@ -1,5 +1,6 @@
 // Renders the logo's PNGs (1024 px for the Mac's Dock, 256 px for Linux's windows) and Windows ICO from its SVGs, with the Electron Mainframe already has (Electron reads no
-// SVG). Run it after changing resources/icon.svg or icon-small.svg, and commit what it writes:
+// SVG), and writes the layers of icon.icon, the Mac app's icon. Run it after changing resources/icon.svg or
+// icon-small.svg, and commit what it writes:
 //   npx electron scripts/render-icon.mjs
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -9,6 +10,9 @@ const dir = join(import.meta.dirname, '..', 'resources');
 // The small drawing up to 32 px, the full one above.
 const ICO_SIZES = [16, 20, 24, 32, 40, 48, 64, 256];
 const SMALL_UP_TO = 32;
+// icon.icon's layers: icon.svg's groups but the tile, which macOS draws itself, cropped to the tile.
+const LAYERS = ['cabinets', 'light', 'm'];
+const TILE = '100 100 824 824';
 
 app.dock?.hide();
 
@@ -61,7 +65,13 @@ app.whenReady().then(async () => {
     const pngs = [];
     for (const size of ICO_SIZES) pngs.push({ size, data: await render(size <= SMALL_UP_TO ? 'icon-small.svg' : 'icon.svg', size) });
     writeFileSync(join(dir, 'icon.ico'), ico(pngs));
-    console.log(`Wrote icon.png, icon-256.png and icon.ico (${ICO_SIZES.join(', ')}) in ${dir}`);
+    const logo = readFileSync(join(dir, 'icon.svg'), 'utf8');
+    for (const id of LAYERS) {
+      const group = new RegExp(`<g id="${id}">([\\s\\S]*?)</g>`).exec(logo)?.[1];
+      if (!group) throw new Error(`icon.svg has no <g id="${id}">, a layer of icon.icon`);
+      writeFileSync(join(dir, 'icon.icon', 'Assets', `${id}.svg`), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${TILE}">${group}</svg>\n`);
+    }
+    console.log(`Wrote icon.png, icon-256.png, icon.ico (${ICO_SIZES.join(', ')}) and icon.icon's layers in ${dir}`);
     app.exit(0);
   } catch (err) {
     console.error(err);

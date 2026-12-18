@@ -1,6 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="100 100 824 824">
-  <polygon points="322,366 404,478 404,712 322,748" fill="#17323c"/>
-  <polygon points="702,366 620,478 620,712 702,748" fill="#17323c"/>
-  <polygon points="418,497 466,562 466,686 418,706" fill="#122630"/>
-  <polygon points="606,497 558,562 558,686 606,706" fill="#122630"/>
-</svg>
+    <!-- The cabinets further down the aisle, darker the further in. -->
+    <polygon points="322,366 404,478 404,712 322,748" fill="#17323c"/>
+    <polygon points="702,366 620,478 620,712 702,748" fill="#17323c"/>
+    <polygon points="418,497 466,562 466,686 418,706" fill="#122630"/>
+    <polygon points="606,497 558,562 558,686 606,706" fill="#122630"/>
+  </svg>

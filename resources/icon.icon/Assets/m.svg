@@ -1,6 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="100 100 824 824">
-  <polygon points="204,214 308,350 308,762 204,812" fill="#67d9ed"/>
-  <polygon points="820,214 716,350 716,762 820,812" fill="#67d9ed"/>
-  <polygon points="204,214 512,622 512,530 276,214" fill="#67d9ed"/>
-  <polygon points="820,214 512,622 512,530 748,214" fill="#67d9ed"/>
-</svg>
+    <!-- The near cabinets and the two light strips overhead: the M. -->
+    <polygon points="204,214 308,350 308,762 204,812" fill="#67d9ed"/>
+    <polygon points="820,214 716,350 716,762 820,812" fill="#67d9ed"/>
+    <polygon points="204,214 512,622 512,530 276,214" fill="#67d9ed"/>
+    <polygon points="820,214 512,622 512,530 748,214" fill="#67d9ed"/>
+  </svg>
