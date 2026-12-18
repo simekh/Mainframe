@@ -92,7 +92,7 @@ export function codexPlaces(lookup: ExecutableLookup): string[] {
   } else if (env.HOME) {
     places.push(posix.join(env.HOME, '.local', 'bin', 'codex'));
   }
-  places.push(...homebrewPlaces('codex', lookup.platform));
+  places.push(...homebrewPlaces('codex', lookup));
   return [...new Set(places.filter((place) => place !== null))];
 }
 

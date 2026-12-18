@@ -100,7 +100,7 @@ export function opencodePlaces(lookup: ExecutableLookup): string[] {
   } else if (env.HOME) {
     places.push(posix.join(env.HOME, '.opencode', 'bin', 'opencode'));
   }
-  places.push(...homebrewPlaces('opencode', lookup.platform));
+  places.push(...homebrewPlaces('opencode', lookup));
   return [...new Set(places.filter((place) => place !== null))];
 }
 

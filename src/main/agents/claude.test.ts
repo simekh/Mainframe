@@ -286,6 +286,10 @@ describe('claudePlaces', () => {
     expect(claudePlaces(mac({ PATH: '/usr/bin' }))).toEqual(BREW);
   });
 
+  it("e2e's stand-in computer lists no Homebrew place, so a developer's real claude stays hidden", () => {
+    expect(claudePlaces(mac({ ...mapPath, MAINFRAME_E2E: '1' }))).toEqual([NATIVE]);
+  });
+
   it('darwin: never lists the Windows places', () => {
     expect(claudePlaces(mac({ ...mapPath, APPDATA: '/appdata', USERPROFILE: '/profile' }))).toEqual([NATIVE, ...BREW]);
   });

@@ -34,7 +34,7 @@ export function claudePlaces(lookup: ExecutableLookup): string[] {
   } else if (env.HOME) {
     places.push(posix.join(env.HOME, '.local', 'bin', 'claude'));
   }
-  places.push(...homebrewPlaces('claude', lookup.platform));
+  places.push(...homebrewPlaces('claude', lookup));
   return [...new Set(places.filter((place) => place !== null))];
 }
 

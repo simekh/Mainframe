@@ -46,7 +46,7 @@ import { localFiles, SessionHost } from './pty/sessionHost';
 import { AgentsInUse } from './setup/agentsInUse';
 import { gitIdentityStore } from './setup/gitIdentity';
 import { execInstall, gitInstaller } from './setup/gitInstall';
-import { runVersion } from './setup/programChecks';
+import { nodePath, runVersion } from './setup/programChecks';
 import { readSettings, type AppSettings } from './setup/settings';
 import { SetupFlow } from './setup/setupFlow';
 import { FINISH_CHECK_MS, TaskService } from './tasks/taskService';
@@ -262,12 +262,12 @@ const lookupIn = (env: Record<string, string>): ExecutableLookup => ({
 });
 
 /**
- * The environment every session and sync run gets, and where node is in it (null when it isn't), looked up once at
- * start. The agents are the setup's to find; the projects start with what it settles on.
+ * The environment every session and sync run gets, and where node is (`nodePath`: null when it isn't), looked up once
+ * at start. The agents are the setup's to find; the projects start with what it settles on.
  */
 function findPrograms(): { env: Record<string, string>; nodeBin: string | null } {
   const env = buildSpawnEnv(process.env, process.platform);
-  return { env, nodeBin: findExecutable('node', lookupIn(env)) };
+  return { env, nodeBin: nodePath(lookupIn(env)) };
 }
 
 /** A file the installer put beside the app, or undefined when there is none. */
