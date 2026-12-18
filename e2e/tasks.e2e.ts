@@ -49,7 +49,7 @@ test('New task launches claude -w in the main checkout with a fresh session id, 
   expect(prompt).not.toContain('No questions on this task');
 
   await page.getByTestId('new-task').click();
-  await page.getByTestId('new-task-title').fill('Tidy up');
+  await page.getByTestId('new-task-text').fill('Tidy up');
   await page.getByTestId('new-task-no-questions').check();
   await page.getByTestId('new-task-start').click();
   // On the content: fake-claude creates its file before it writes the arguments.
@@ -60,13 +60,11 @@ test('New task launches claude -w in the main checkout with a fresh session id, 
   await app.close();
 });
 
-test("the New task box's hint names the system's key, and that key with Enter starts the task from the description", async () => {
+test("the New task box's hint names the system's key, and that key with Enter starts the task, titled by its first line", async () => {
   const { app, page, dataDir } = await launchApp({}, repo());
   await page.getByTestId('new-task').click();
   await expect(page.getByTestId('new-task-shortcut')).toHaveText(`${process.platform === 'darwin' ? 'Cmd' : 'Ctrl'}+Enter starts it`);
-  await page.getByTestId('new-task-title').fill('Fix login');
-  // Filled last, so the cursor is in the description.
-  await page.getByTestId('new-task-description').fill('Keep the old form');
+  await page.getByTestId('new-task-text').fill('Fix login\nKeep the old form');
   await page.keyboard.press('ControlOrMeta+Enter');
 
   // On the content: fake-claude creates its file before it writes the arguments.
@@ -75,14 +73,14 @@ test("the New task box's hint names the system's key, and that key with Enter st
   // No model or effort was picked, so Default passes neither.
   expect(launches(dataDir)[0].args).not.toContain('--model');
   expect(launches(dataDir)[0].args).not.toContain('--effort');
-  await expect(page.getByTestId('new-task-title')).toHaveCount(0);
+  await expect(page.getByTestId('new-task-text')).toHaveCount(0);
   await app.close();
 });
 
 test('a task starts on the model and effort picked in New Task', async () => {
   const { app, page, dataDir } = await launchApp({}, repo());
   await page.getByTestId('new-task').click();
-  await page.getByTestId('new-task-title').fill('Fix login');
+  await page.getByTestId('new-task-text').fill('Fix login');
   await page.getByTestId('new-task-model').selectOption('opus');
   await page.getByTestId('new-task-effort').selectOption('high');
   await page.getByTestId('new-task-start').click();
@@ -108,12 +106,11 @@ test('files picked, copied or pasted in New Task reach the task, less one remove
   const original = await app.evaluate(({ clipboard }) => clipboard.readText());
   try {
     await page.getByTestId('new-task').click();
-    await page.getByTestId('new-task-title').fill('Fix login');
     await page.getByTestId('new-task-attach-input').setInputFiles([shot, notes]);
     await page.getByRole('button', { name: 'Remove notes.txt' }).click();
     const paste = async (items: Record<string, string>) => {
       await copy(items);
-      await page.getByTestId('new-task-description').press('ControlOrMeta+V');
+      await page.getByTestId('new-task-text').press('ControlOrMeta+V');
     };
     // Two files copied in the Finder or Explorer.
     await paste({ 'text/uri-list': [log, crash].map((f) => pathToFileURL(f).toString()).join('\r\n') });
@@ -121,7 +118,8 @@ test('files picked, copied or pasted in New Task reach the task, less one remove
     // Cells from a spreadsheet come with a picture of them.
     await paste({ 'image/png': onePixel, 'text/plain': 'A1 B1' });
     await expect(page.getByTestId('new-task-attachment')).toHaveText(['shot.png', 'app.log', 'crash.txt', 'Pasted image 1.png']);
-    await expect(page.getByTestId('new-task-description')).toHaveValue('A1 B1');
+    await expect(page.getByTestId('new-task-text')).toHaveValue('A1 B1');
+    await page.getByTestId('new-task-text').fill('Fix login');
   } finally {
     await app.evaluate(({ clipboard }, text) => clipboard.writeText(text), original).catch(() => {});
   }
@@ -263,7 +261,7 @@ test('tasks reopened at startup start at the size their terminal shows', async (
 test("a task whose claude can't start lands in Paused and stays paused after a restart", async () => {
   const first = await launchWithClaudeGone();
   await first.page.getByTestId('new-task').click();
-  await first.page.getByTestId('new-task-title').fill('Fix login');
+  await first.page.getByTestId('new-task-text').fill('Fix login');
   await first.page.getByTestId('new-task-start').click();
   await expect(first.page.getByTestId('task-card')).toHaveCount(1);
   const [id] = await ids(first.page);
@@ -288,7 +286,7 @@ test('Reopen of a task whose claude never started begins its conversation, and t
   const main = repo();
   const first = await launchWithClaudeGone(main);
   await first.page.getByTestId('new-task').click();
-  await first.page.getByTestId('new-task-title').fill('Fix login');
+  await first.page.getByTestId('new-task-text').fill('Fix login');
   await first.page.getByTestId('new-task-no-questions').check();
   await first.page.getByTestId('new-task-start').click();
   await expect(first.page.getByTestId('task-card')).toHaveCount(1);
@@ -325,7 +323,7 @@ test('a start that fails shows why and keeps the dialog open', async () => {
   writeFileSync(join(dataDir, 'tasks'), '');
   const { app, page } = await launchApp({ MAINFRAME_DATA_DIR: dataDir });
   await page.getByTestId('new-task').click();
-  await page.getByTestId('new-task-title').fill('Fix login');
+  await page.getByTestId('new-task-text').fill('Fix login');
   await page.getByTestId('new-task-start').click();
   await expect(page.getByRole('alert')).toHaveText(/^ENOTDIR: not a directory, mkdir /);
   await expect(page.getByRole('dialog')).toBeVisible();

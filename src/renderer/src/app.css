@@ -3930,12 +3930,6 @@ kbd {
   color: var(--fg-muted);
 }
 
-.field .opt {
-  font-weight: 400;
-  color: var(--fg-subtle);
-}
-
-.nt input[type='text'],
 .nt textarea,
 .ticket-field input,
 .ticket-field textarea {
@@ -3955,13 +3949,16 @@ kbd {
   min-height: 88px;
 }
 
-.nt input[type='text']:focus,
 .nt textarea:focus,
 .ticket-field input:focus,
 .ticket-field textarea:focus {
   outline: none;
   border-color: var(--border-focus);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.nt textarea {
+  min-height: 132px;
 }
 
 .nt ::placeholder {

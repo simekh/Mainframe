@@ -120,7 +120,7 @@ test('behind the open New task dialog, Ctrl+Tab changes nothing and the dialog k
   await expect(card(page, b)).toHaveAttribute('data-selected', 'true');
 
   await page.getByTestId('new-task').click();
-  await expect(page.getByTestId('new-task-title')).toBeFocused();
+  await expect(page.getByTestId('new-task-text')).toBeFocused();
   await page.keyboard.press('Control+Tab');
   await expect(card(page, b)).toHaveAttribute('data-selected', 'true');
   await expect(card(page, a)).toHaveAttribute('data-selected', 'false');

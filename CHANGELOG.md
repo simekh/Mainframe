@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+New: The New task box has one text box instead of a title and a description; its first line names the task.
 New: Mainframe comes as an app to install on macOS, Windows and Linux, and updates itself.
 Fixed: On a Mac, Mainframe's notification banners show its own icon instead of Electron's, and a deleted copy of Mainframe no longer makes macOS refuse them.
 New: Choose a colour theme in Settings: Ember, the new default, or Midnight, the previous look.
