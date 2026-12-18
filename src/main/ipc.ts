@@ -237,19 +237,20 @@ export function registerIpc(
   ipcMain.handle(IPC.listTasks, (_e, dir: string) => tasksOf(dir).list());
   ipcMain.handle(IPC.startCheck, (_e, dir: string) => tasksOf(dir).startCheck());
   ipcMain.handle(IPC.codexClaudeMdNote, (_e, dir: string) => tasksOf(dir).codexClaudeMdNote());
-  // Only these seven: a card reaches `start` through the Todo service alone, which checks it against the synced list.
+  // Only these eight: a card reaches `start` through the Todo service alone, which checks it against the synced list.
   ipcMain.handle(
     IPC.startTask,
     (
       _e,
       dir: string,
-      { title, description, noQuestions, agent, model, effort, attachments }:
-        { title: string; description: string; noQuestions: boolean; agent?: unknown; model?: unknown; effort?: unknown; attachments?: unknown },
+      { title, description, noQuestions, nameIt, agent, model, effort, attachments }:
+        { title: string; description: string; noQuestions: boolean; nameIt?: unknown; agent?: unknown; model?: unknown; effort?: unknown; attachments?: unknown },
     ) =>
       tasksOf(dir).start({
         title,
         description,
         noQuestions,
+        nameIt: nameIt === true,
         ...(isAgentName(agent) && { agent }),
         ...(typeof model === 'string' && { model }),
         ...(typeof effort === 'string' && { effort }),

@@ -6,8 +6,8 @@ import { isDeepStrictEqual } from 'node:util';
 import { test, expect } from '@playwright/test';
 import { cleanUp, fakeClaude, launchApp, removeAfterTest } from './launch';
 import {
-  card, cardIn, closeTask, firstSpawn, fitSize, git, ids, launches, report, repo, run, screen, sendAfterResize, sendLine,
-  sessionIdOf, startTask, termSize, UUID,
+  card, cardIn, closeTask, firstSpawn, fitSize, git, ids, launches, namingLaunches, namingReply, report, repo, run, screen,
+  sendAfterResize, sendLine, sessionIdOf, startTask, termSize, UUID,
 } from './tasks';
 
 test.afterEach(cleanUp);
@@ -76,6 +76,19 @@ test("the New task box's hint names the system's key, and that key with Enter st
   expect(launches(dataDir)[0].args).not.toContain('--model');
   expect(launches(dataDir)[0].args).not.toContain('--effort');
   await expect(page.locator('dialog[open]')).toHaveCount(0);
+  await app.close();
+});
+
+test("a task started from New Task's box takes the name its naming run answers, and keeps its branch", async () => {
+  const { app, page, dataDir } = await launchApp({}, repo());
+  namingReply(dataDir, 'Keep the old login form');
+  const id = await startTask(page, 'Fix login', 'Keep the old form');
+
+  await expect(card(page, id)).toContainText('Keep the old login form');
+  expect(launches(dataDir)[0].args.slice(0, 2)).toEqual(['-w', 'fix-login']);
+  const [naming, ...more] = namingLaunches(dataDir);
+  expect(more).toEqual([]);
+  expect(naming.stdin).toContain('Fix login\n\nKeep the old form');
   await app.close();
 });
 

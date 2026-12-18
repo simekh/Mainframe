@@ -59,7 +59,8 @@ if (versionCheck && isOpencode) {
   process.stdout.write('bridge-ok\x1b]7501;state=working\x1b\\');
   setTimeout(() => {}, 300);
 } else if (args[0] === '-p' || (isOpencode && args[0] === 'run') || (isCodex && args[0] === 'exec')) {
-  sync();
+  // Mainframe runs a task's naming in a folder of its own named `naming`.
+  sync(basename(process.cwd()) === 'naming' ? 'naming-reply' : 'sync-reply.json');
 } else if (isOpencode && args[0] === '--standalone' && args[1] === 'api') {
   api(args[2]);
 } else if (isOpencode && args[0] === '--standalone' && args[1] === 'session') {
@@ -221,14 +222,14 @@ function api(op) {
 
 /**
  * A sync is a `claude -p`, `opencode run` or `codex exec` run: it records the prompt it reads on stdin, and prints what the
- * test put in sync-reply.json as its answer, JSON events for OpenCode and Codex (nothing without one, which Mainframe reads as a failed run). While
+ * test put in `replyName` (sync-reply.json, or naming-reply for a task's naming run) as its answer, JSON events for OpenCode and Codex (nothing without one, which Mainframe reads as a failed run). While
  * sync-hold is in the folder, it waits instead of replying, and records that it waits in <pid>.holding.
  * Mainframe stops a run with SIGTERM: it is recorded in <pid>.sigterm, after the run has printed its
  * reply as it went, like a run that answers just as it is stopped. It ends by an empty event loop, never
  * process.exit(), so what it printed reaches the pipe in full.
  */
-function sync() {
-  const replyFile = join(logDir, 'sync-reply.json');
+function sync(replyName) {
+  const replyFile = join(logDir, replyName);
   const holdFile = join(logDir, 'sync-hold');
   const reply = () => {
     if (existsSync(replyFile)) process.stdout.write(readFileSync(replyFile));

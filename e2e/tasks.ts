@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
-import { delimiter, dirname, join } from 'node:path';
+import { basename, delimiter, dirname, join } from 'node:path';
 import { expect, type ElectronApplication, type Locator, type Page } from '@playwright/test';
 import { findExecutable, pathKey } from '../src/main/pty/findExecutable';
 import { localFiles } from '../src/main/pty/sessionHost';
@@ -319,7 +319,7 @@ function allLaunches(dataDir: string): Array<{ file: string; cwd: string; args: 
     });
 }
 
-type Launch = { file: string; args: string[] };
+type Launch = { file: string; cwd: string; args: string[] };
 
 /**
  * The environment the stand-in recorded for an OpenCode or Codex launch, beside its arguments: every OPENCODE_ variable
@@ -329,7 +329,9 @@ export const envOf = (launch: { file: string }): Record<string, string> =>
   JSON.parse(readFileSync(launch.file.replace(/\.argv$/, '.env'), 'utf8'));
 
 /** A sync is a `claude -p`, an `opencode run` or a `codex exec` run; sessions are interactive. */
-const isSync = (launch: Launch) => ['-p', 'run', 'exec'].includes(launch.args[0]);
+/** A task's naming run: a sync-like run in the task's own `naming` folder. */
+const isNaming = (launch: Launch) => basename(launch.cwd) === 'naming';
+const isSync = (launch: Launch) => ['-p', 'run', 'exec'].includes(launch.args[0]) && !isNaming(launch);
 /** OpenCode's commands that run to an end, after the `--standalone` every OpenCode launch passes: `api …` and `session …`. */
 const isHelper = (launch: Launch) => launch.args[0] === '--standalone' && ['api', 'session'].includes(launch.args[1]);
 /**
@@ -342,7 +344,7 @@ const isManager = (launch: Launch) =>
   (existsSync(launch.file.replace(/\.argv$/, '.env')) && (envOf(launch).OPENCODE_CONFIG_CONTENT ?? '').includes('"mcp"'));
 
 /** The sessions' launches in this data folder, the manager's and the tasks', oldest first. */
-export const sessionLaunches = (dataDir: string) => allLaunches(dataDir).filter((launch) => !isSync(launch) && !isHelper(launch));
+export const sessionLaunches = (dataDir: string) => allLaunches(dataDir).filter((launch) => !isSync(launch) && !isNaming(launch) && !isHelper(launch));
 
 /** OpenCode's `api …` and `session …` calls in this data folder, oldest first. */
 export const helperCalls = (dataDir: string) => allLaunches(dataDir).filter(isHelper);
@@ -358,6 +360,18 @@ export const syncLaunches = (dataDir: string) =>
   allLaunches(dataDir)
     .filter(isSync)
     .map((launch) => ({ ...launch, stdin: readFileSync(launch.file.replace(/\.argv$/, '.stdin'), 'utf8') }));
+
+/** The tasks' naming runs in this data folder, oldest first, each with the prompt it read on stdin. */
+export const namingLaunches = (dataDir: string) =>
+  allLaunches(dataDir)
+    .filter(isNaming)
+    .map((launch) => ({ ...launch, stdin: readFileSync(launch.file.replace(/\.argv$/, '.stdin'), 'utf8') }));
+
+/** What the next naming runs print: `name` as Claude Code's answer. */
+export function namingReply(dataDir: string, name: string): void {
+  const printed = { type: 'result', subtype: 'success', is_error: false, result: name };
+  writeFileSync(join(fakeLogDir(dataDir), 'naming-reply'), JSON.stringify(printed));
+}
 
 /** What the next sync runs print: `answer` as their structured output, as `claude -p` prints it. */
 export function syncReply(dataDir: string, answer: unknown): void {

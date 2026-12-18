@@ -6,13 +6,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FolderLeftError, gitQueries, type GitQueries } from '../git';
 import { makeRepo } from '../testing/makeRepo';
 import type { AgentName, ChangedFile, FileDiff, ModelChoices, ProgramState, ProgramStatus, TaskCardRef, TaskGitState, TaskView } from '../../shared/types';
-import type { TaskMcp } from '../agents/agent';
+import type { AgentSetting, TaskMcp } from '../agents/agent';
 import { NODE } from '../testing/lookups';
 import { hookSettings, reopenArgv, SESSION_START_FILE, startArgv, TURN_FILE } from '../agents/claude';
 import { isOpencodeSessionId, OPENCODE_ENV } from '../agents/opencode';
 import { ADAPTERS } from '../agents/adapters';
 import { ASK_AGAIN_PROMPT, continuePrompt, putBackPrompt, RESUME_PROMPT } from './carryOn';
 import { cardBrief, openingPrompt } from './openingPrompt';
+import { namingPrompt } from './taskNaming';
 import { TaskRecords, type TaskRecord } from './taskStore';
 import { EMPTY_DISCARD_MS, TaskService } from './taskService';
 
@@ -43,6 +44,11 @@ function fakeAgents() {
     },
     async codexClaudeMdNote(_projectDir: string): Promise<string | null> {
       return null;
+    },
+    /** Each agent's saved setting; none unless a test says. */
+    settings: {} as Partial<Record<AgentName, AgentSetting>>,
+    setting(name: AgentName): AgentSetting {
+      return this.settings[name] ?? {};
     },
     /** What each agent lists for a new task; an Error is a list that fails. */
     models: {
@@ -88,6 +94,16 @@ function setup(gitOverrides: Partial<GitQueries> = {}, platform: NodeJS.Platform
   /** The tasks said to have moved to Discarded. */
   const discarded: TaskView[] = [];
   const warnings: string[] = [];
+  /** The naming runs started, each settled by the test: `answer` with what it printed, `fail` with an Error. */
+  const namingRuns: Array<{ argv: string[]; cwd: string; input: string; cancelled: boolean; answer(stdout: string): void; fail(err: Error): void }> = [];
+  const runSync = (o: { argv: string[]; cwd: string; input: string }) => {
+    let answer!: (stdout: string) => void;
+    let fail!: (err: Error) => void;
+    const done = new Promise<string>((resolve, reject) => [answer, fail] = [resolve, reject]);
+    const run = { argv: o.argv, cwd: o.cwd, input: o.input, cancelled: false, answer, fail };
+    namingRuns.push(run);
+    return { done, cancel: () => { run.cancelled = true; fail(new Error('The sync was stopped')); } };
+  };
   let counter = 0;
   const newId = () => `00000000-0000-4000-8000-${String(++counter).padStart(12, '0')}`;
 
@@ -117,6 +133,7 @@ function setup(gitOverrides: Partial<GitQueries> = {}, platform: NodeJS.Platform
       newId,
       now: () => clock.now,
       warn: (msg) => warnings.push(msg),
+      runSync,
     });
 
   const readState = (): TaskRecord[] => JSON.parse(readFileSync(stateFile, 'utf8')).tasks;
@@ -126,7 +143,7 @@ function setup(gitOverrides: Partial<GitQueries> = {}, platform: NodeJS.Platform
     writeFileSync(join(taskDir(taskId), SESSION_START_FILE), JSON.stringify({ session_id: claudeSessionId, source: 'startup' }));
 
   return {
-    root, projectDir, dataDir, stateFile, make, service: make(), env, clock, cardTools, agents, killed, statuses, changes, discarded, warnings, readState, taskDir, sessionStarted,
+    root, projectDir, dataDir, stateFile, make, service: make(), env, clock, cardTools, agents, killed, statuses, changes, discarded, warnings, namingRuns, readState, taskDir, sessionStarted,
   };
 }
 
@@ -3488,5 +3505,83 @@ describe("a task's images", () => {
 
     await t.service.discard(view.id);
     expect(existsSync(join(dir, 'images.json'))).toBe(true);
+  });
+});
+
+describe('naming a New Task task', () => {
+  /** What Claude Code's naming run prints for `name`. */
+  const named = (name: string) => JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: name });
+  const BOX_TASK = { ...NEW_TASK, nameIt: true };
+  /** Lets the service act on a run's answer. */
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  it("runs once in the task's folder on its text, and the answer becomes the task's title, saved and sent; the branch stays", async () => {
+    const t = setup();
+    const view = await t.service.start(BOX_TASK);
+    await settle();
+
+    expect(t.namingRuns).toHaveLength(1);
+    expect(t.namingRuns[0]).toMatchObject({ cwd: join(t.taskDir(view.id), 'naming'), input: namingPrompt('Fix login\n\nUsers get logged out') });
+    t.namingRuns[0].answer(named('"Keep users logged in."'));
+    await settle();
+
+    expect(t.service.list()[0]).toMatchObject({ title: 'Keep users logged in', branch: 'worktree-fix-login' });
+    expect(t.readState()[0].title).toBe('Keep users logged in');
+    expect(t.changes.at(-1)).toEqual(t.service.list());
+    expect(t.warnings).toEqual([]);
+  });
+
+  it('runs for no other start, nor for OpenCode with no sync model', async () => {
+    const t = setup();
+    await t.service.start(NEW_TASK);
+    await t.service.start({ ...BOX_TASK, title: 'Other', agent: 'opencode' });
+    await settle();
+
+    expect(t.namingRuns).toEqual([]);
+    expect(t.warnings).toEqual([]);
+  });
+
+  it.each([
+    ['fails', (run: { fail(err: Error): void }) => run.fail(new Error('claude exited with code 1'))],
+    ['answers nothing', (run: { answer(stdout: string): void }) => run.answer(named('  '))],
+  ])('a run that %s leaves the title, with one warning', async (_what, settleRun) => {
+    const t = setup();
+    await t.service.start(BOX_TASK);
+    await settle();
+    settleRun(t.namingRuns[0]);
+    await settle();
+
+    expect(t.service.list()[0].title).toBe('Fix login');
+    expect(t.warnings).toEqual([expect.stringContaining('Could not name the task Fix login')]);
+  });
+
+  it('names no task discarded before the answer came', async () => {
+    const t = roundSetup();
+    const view = await t.service.start(BOX_TASK);
+    t.sessionStarted(view.id, t.readState()[0].claudeSessionId);
+    t.service.close(view.id);
+    t.service.onSessionExit(view.session!.id);
+    await t.service.checkRound();
+    await t.service.discard(view.id);
+    const changes = t.changes.length;
+
+    t.namingRuns[0].answer(named('Keep users logged in'));
+    await settle();
+
+    expect(t.service.list()[0]).toMatchObject({ title: 'Fix login', place: 'discarded' });
+    expect(t.changes).toHaveLength(changes);
+  });
+
+  it('Quit stops the run, and an answer after it names nothing', async () => {
+    const t = setup();
+    await t.service.start(BOX_TASK);
+    await settle();
+
+    t.service.beginQuit();
+    expect(t.namingRuns[0].cancelled).toBe(true);
+    t.namingRuns[0].answer(named('Keep users logged in'));
+    await settle();
+
+    expect(t.readState()[0].title).toBe('Fix login');
   });
 });

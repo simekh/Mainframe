@@ -90,10 +90,15 @@ export class AgentsInUse {
     return check.state === 'found' ? check.path : null;
   }
 
+  /** An agent's saved setting; empty when none is saved. */
+  setting(name: AgentName): AgentSetting {
+    return this.deps.settings.agents?.[name] ?? {};
+  }
+
   /** The default agent with its adapter, path and setting. */
   inUse(): AgentInUse {
     const agent = this.defaultAgent();
-    return { adapter: ADAPTERS[agent], bin: this.bin(agent)!, setting: this.deps.settings.agents?.[agent] ?? {} };
+    return { adapter: ADAPTERS[agent], bin: this.bin(agent)!, setting: this.setting(agent) };
   }
 
   /** The saved text settings, or the defaults when nothing is saved or a saved value is outside its limits. */

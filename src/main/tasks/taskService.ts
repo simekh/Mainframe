@@ -12,7 +12,9 @@ import type { AgentsInUse } from '../setup/agentsInUse';
 import { fitsWindowsCommandLine } from '../pty/windowsCommandLine';
 import { continuePrompt, inTurn, putBackPrompt, resumePromptFor, TurnTracker } from './carryOn';
 import { MANAGER_SLUG, sessionName, slugify, uniqueSlug, WINDOWS_RESERVED_NAMES } from './naming';
+import { runSync } from '../todo/syncRun';
 import { cardBrief, openingPrompt } from './openingPrompt';
+import { cleanName, NAMING_TIMEOUT_MS, namingPrompt } from './taskNaming';
 import type { TaskRecord, TaskRecords } from './taskStore';
 
 /** How a card's problem line starts when git left a worktree's folder half removed. */
@@ -42,7 +44,7 @@ export interface TaskServiceDeps {
   /** Every project's tasks, shared with the other open projects' services. */
   records: TaskRecords;
   /** The agents found at start, shared with the other open projects' services: asked at each start and reopen. */
-  agents: Pick<AgentsInUse, 'bin' | 'defaultAgent' | 'ticked' | 'codexClaudeMdNote' | 'taskModelChoices'>;
+  agents: Pick<AgentsInUse, 'bin' | 'defaultAgent' | 'ticked' | 'codexClaudeMdNote' | 'taskModelChoices' | 'setting'>;
   /** What Claude Code's SessionStart hook runs: a real program path; null when no node was found. */
   nodeBin: string | null;
   /** The environment sessions start in, which a launch's own is laid over. */
@@ -64,6 +66,8 @@ export interface TaskServiceDeps {
   newId?: () => string;
   now?: () => number;
   warn?: (msg: string) => void;
+  /** Runs a naming run; tests hand a fake. */
+  runSync?: typeof runSync;
 }
 
 /** A task as the manager sees it: the raw OSC 7501 state of its session, not the board's lane. */
@@ -132,6 +136,8 @@ type StartRequest = {
   model?: string;
   effort?: string;
   attachments?: TaskAttachment[];
+  /** Started from New Task's one box: a naming run gives it a short title. */
+  nameIt?: boolean;
 };
 
 export class TaskService {
@@ -145,6 +151,8 @@ export class TaskService {
   private readonly launching = new Set<string>();
   /** Tasks start has recorded but not yet given a session: off the board and the manager's list until then. */
   private readonly starting = new Set<string>();
+  /** The stop of each naming run under way, by task. */
+  private readonly naming = new Map<string, () => void>();
   /** Running tasks the last round found had nothing to lose, each with TaskView's `asks`. */
   private readonly merged = new Map<string, boolean | null>();
   /** Why Put back, or a removal of the worktree, failed for a task, until a reopen or a move clears it. */
@@ -299,7 +307,38 @@ export class TaskService {
       }
     }
     this.commit();
+    if (req.nameIt && !this.quitting) void this.nameTask(task);
     return this.view(task);
+  }
+
+  /**
+   * Names a task started from New Task with a short headless run of its agent, in the background. The answer becomes
+   * its title, unless it was discarded or Mainframe began to quit meanwhile; a run that fails leaves the title.
+   */
+  private async nameTask(task: TaskRecord): Promise<void> {
+    const agent = agentOf(task);
+    const { naming } = ADAPTERS[agent];
+    const bin = this.binOf(agent);
+    const dir = join(this.taskDir(task.id), 'naming');
+    const { env } = this.deps;
+    try {
+      mkdirSync(dir, { recursive: true });
+      const spec = await naming.prepare({ bin, dir, env, setting: this.deps.agents.setting(agent) });
+      if (!spec || this.quitting) return;
+      const input = namingPrompt(`${task.title}\n\n${task.description}`.trim());
+      const run = (this.deps.runSync ?? runSync)({ ...spec, input, timeoutMs: NAMING_TIMEOUT_MS, platform: this.deps.platform });
+      this.naming.set(task.id, run.cancel);
+      const stdout = await run.done.finally(() => this.naming.delete(task.id));
+      naming.afterRun?.({ bin, dir, env, stdout });
+      if (this.quitting || task.place === 'discarded' || !this.mine().includes(task)) return;
+      const name = cleanName(naming.readAnswer(stdout));
+      if (name === null) throw new Error('it answered no name');
+      task.title = name;
+      this.commit();
+    } catch (err) {
+      // Quit stopped it.
+      if (!this.quitting) this.warn(`Could not name the task ${task.title} (${message(err)})`);
+    }
   }
 
   /** A card has one task for good, a discarded one aside: a closed one is reopened, never started again. */
@@ -952,6 +991,7 @@ export class TaskService {
 
   beginQuit(): void {
     this.quitting = true;
+    for (const stop of this.naming.values()) stop();
     // Now rather than at each exit: the app may be gone before they arrive.
     for (const session of this.sessions.values()) this.markEnding(session);
     // Saved, not sent: nothing the window shows has changed.
