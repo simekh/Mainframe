@@ -1,14 +1,14 @@
-import { createEffect, For, Index, Show } from 'solid-js';
+import { For, Index, Show } from 'solid-js';
 import { ALTGR_NOTE, shortcutRows, systemOf } from '../../../shared/shortcuts';
-import { closeShortcuts, shortcutsOpen } from './shortcutsStore';
+import { onOpenShortcuts } from './shortcutsStore';
 
 /** Every key for the system Mainframe runs on, from the table the key handlers read: mounted once, for the whole window. */
 export default function ShortcutsDialog() {
   let dialog!: HTMLDialogElement;
   const system = systemOf(window.mainframe.platform);
   const groups = shortcutRows(system);
-  createEffect(() => {
-    if (shortcutsOpen() && !dialog.open) dialog.showModal();
+  onOpenShortcuts(() => {
+    if (!dialog.open) dialog.showModal();
   });
 
   return (
@@ -17,7 +17,6 @@ export default function ShortcutsDialog() {
       class="nt-dialog settings-dialog shortcuts-dialog"
       data-testid="shortcuts-dialog"
       aria-labelledby="shortcuts-heading"
-      onClose={closeShortcuts}
     >
       <div class="settings-head">
         <h2 id="shortcuts-heading">Keyboard Shortcuts</h2>
