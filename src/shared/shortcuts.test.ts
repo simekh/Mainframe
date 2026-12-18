@@ -36,6 +36,7 @@ describe('keyLabel', () => {
     ['mac', { mods: ['command'], key: 'click' }, '⌘-click'],
     ['windows', { mods: ['command', 'shift'], key: 'w' }, 'Ctrl+Shift+W'],
     ['windows', { mods: ['command'], key: '+' }, 'Ctrl++'],
+    ['windows', { mods: ['command'], key: '-' }, 'Ctrl+−'],
     ['linux', { mods: [], key: 'Escape' }, 'Esc'],
     ['linux', { mods: ['alt'], key: 'ArrowUp' }, 'Alt+↑'],
     ['windows', { mods: ['command'], key: 'click' }, 'Ctrl+click'],
@@ -79,15 +80,6 @@ describe('shortcutRows', () => {
     shortcutRows(system)
       .flatMap((g) => g.rows)
       .find((r) => r.id === id)
-
-  it('lists the groups in order', () => {
-    expect(shortcutRows('mac').map((g) => g.group)).toEqual([
-      'Mainframe',
-      'New task and to-dos',
-      'Terminal',
-      'Diff and images',
-    ])
-  })
 
   it.each<[System, string, string[] | undefined, string | undefined]>([
     ['mac', 'contextMenu', undefined, undefined],

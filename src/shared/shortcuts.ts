@@ -191,15 +191,16 @@ const KEY_NAME: Record<string, string> = {
   Escape: 'Esc',
   PageUp: 'PgUp',
   PageDown: 'PgDn',
+  '-': '−',
 }
-const MAC_KEY_NAME: Record<string, string> = { Enter: '↩', Backspace: '⌫', '-': '−' }
+const MAC_KEY_NAME: Record<string, string> = { Enter: '↩', Backspace: '⌫' }
 
 export function keyLabel(chord: Chord, system: System): string {
   const mac = system === 'mac'
   const key = chord.key
   const name = mac ? (MAC_KEY_NAME[key] ?? KEY_NAME[key]) : KEY_NAME[key]
   const base =
-    name ?? (key === 'click' ? 'click' : key === 'right-click' ? 'Right-click' : key.length === 1 ? key.toUpperCase() : key)
+    name ?? (key === 'right-click' ? 'Right-click' : key.length === 1 ? key.toUpperCase() : key)
   if (mac) {
     const symbols = MAC_ORDER.filter((m) => chord.mods.includes(m)).map((m) => MAC_SYMBOL[m]).join('')
     return symbols + (key === 'click' ? '-click' : base)
