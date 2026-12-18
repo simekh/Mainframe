@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+New: Mainframe comes as an app to install on macOS, Windows and Linux, and updates itself.
 Fixed: On a Mac, Mainframe's notification banners show its own icon instead of Electron's, and a deleted copy of Mainframe no longer makes macOS refuse them.
 New: Choose a colour theme in Settings: Ember, the new default, or Midnight, the previous look.
 New: Choose the terminals' font in Settings: JetBrains Mono, Intel One Mono or Atkinson Hyperlegible Mono.

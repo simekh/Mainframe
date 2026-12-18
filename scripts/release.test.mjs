@@ -4,7 +4,19 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { cutRelease, githubRepo, nextVersion, unreleasedNotes } from './release.mjs';
+import {
+  cutRelease,
+  feedFilesMissing,
+  finishRemote,
+  githubRepo,
+  macBuildEnv,
+  missingAssets,
+  nextVersion,
+  parseArgs,
+  publishProblem,
+  signingReady,
+  unreleasedNotes,
+} from './release.mjs';
 
 const script = join(dirname(fileURLToPath(import.meta.url)), 'release.mjs');
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8', stdio: 'pipe' }).trim();
@@ -63,6 +75,136 @@ describe('githubRepo', () => {
     expect(githubRepo('https://gitlab.com/acme/tool.git')).toBeNull();
     expect(githubRepo('git@notgithub.com:acme/tool.git')).toBeNull();
     expect(githubRepo('https://github.com/acme')).toBeNull();
+  });
+});
+
+describe('parseArgs', () => {
+  const none = { yes: false, unsigned: false, finish: null, explicit: undefined };
+  it.each([
+    ['no options', [], none],
+    ['--yes', ['--yes'], { ...none, yes: true }],
+    ['--unsigned', ['--unsigned'], { ...none, unsigned: true }],
+    ['--finish with its version', ['--finish', '1.2.3'], { ...none, finish: '1.2.3' }],
+    ['a version', ['2.0.0'], { ...none, explicit: '2.0.0' }],
+    ['--finish and --unsigned', ['--unsigned', '--finish', '1.2.3'], { ...none, unsigned: true, finish: '1.2.3' }],
+  ])('%s', (_, argv, expected) => {
+    expect(parseArgs(argv)).toEqual(expected);
+  });
+
+  it.each([
+    ['an unknown option, listing all three', ['--dry-run'], /Unknown option --dry-run\. The options are --yes, --unsigned and --finish <version>\./],
+    ['--finish without a version', ['--finish'], /--finish needs a version like 1\.2\.3/],
+    ['--finish followed by an option', ['--finish', '--yes'], /--finish needs a version like 1\.2\.3/],
+  ])('refuses %s', (_, argv, message) => {
+    expect(() => parseArgs(argv)).toThrow(message);
+  });
+});
+
+describe('signingReady', () => {
+  const identity = '  1) ABCDEF "Developer ID Application: Someone (TEAM123456)"\n     1 valid identities found';
+  const apiKey = { APPLE_API_KEY: '/k.p8', APPLE_API_KEY_ID: 'K', APPLE_API_ISSUER: 'I' };
+  it.each([
+    ['an identity and a keychain profile', { APPLE_KEYCHAIN_PROFILE: 'p' }, identity, null],
+    ['an identity and an API key', apiKey, identity, null],
+    ['no identity', { APPLE_KEYCHAIN_PROFILE: 'p' }, '     0 valid identities found', /No "Developer ID Application" signing identity/],
+    ['only an Apple Development identity', { APPLE_KEYCHAIN_PROFILE: 'p' }, '  1) ABC "Apple Development: x"', /No "Developer ID Application" signing identity/],
+    ['no notarizing credentials', {}, identity, /APPLE_KEYCHAIN_PROFILE.*APPLE_API_KEY/],
+    ['a partial API key, naming what is missing', { APPLE_API_KEY: '/k.p8', APPLE_API_KEY_ID: 'K' }, identity, /is missing APPLE_API_ISSUER\./],
+  ])('%s', (_, env, identities, expected) => {
+    const result = signingReady(env, identities);
+    if (expected === null) expect(result).toBeNull();
+    else expect(result).toMatch(expected);
+  });
+});
+
+describe('missingAssets', () => {
+  const full = [
+    'latest-mac.yml',
+    'latest.yml',
+    'latest-linux.yml',
+    'Mainframe-1.2.3-arm64.dmg',
+    'Mainframe-1.2.3-arm64.dmg.blockmap',
+    'Mainframe-1.2.3-x64.dmg',
+    'Mainframe-1.2.3-arm64.zip',
+    'Mainframe-1.2.3-x64.zip',
+    'Mainframe-Setup-1.2.3.exe',
+    'mainframe_1.2.3_amd64.deb',
+    'Mainframe-1.2.3.AppImage',
+  ];
+  it('is empty for the full set', () => {
+    expect(missingAssets('1.2.3', full)).toEqual([]);
+  });
+  it.each([
+    ['latest-mac.yml', 'latest-mac.yml'],
+    ['latest.yml', 'latest.yml'],
+    ['latest-linux.yml', 'latest-linux.yml'],
+    ['Mainframe-1.2.3-arm64.dmg', 'an arm64 .dmg'],
+    ['Mainframe-1.2.3-x64.dmg', 'an x64 .dmg'],
+    ['Mainframe-1.2.3-arm64.zip', 'an arm64 .zip'],
+    ['Mainframe-1.2.3-x64.zip', 'an x64 .zip'],
+    ['Mainframe-Setup-1.2.3.exe', 'a Setup .exe'],
+    ['mainframe_1.2.3_amd64.deb', 'a .deb'],
+    ['Mainframe-1.2.3.AppImage', 'an .AppImage'],
+  ])('names %s when it is missing', (file, label) => {
+    expect(missingAssets('1.2.3', full.filter((name) => name !== file))).toEqual([label]);
+  });
+  it("doesn't count another version's files, or a blockmap for its file", () => {
+    const names = full.map((name) => name.replace('1.2.3', '1.2.2')).concat('Mainframe-1.2.3-x64.dmg.blockmap', 'Mainframe-11.2.3-x64.zip');
+    expect(missingAssets('1.2.3', names)).toHaveLength(7);
+  });
+});
+
+describe('feedFilesMissing', () => {
+  const feed =
+    'version: 1.2.3\nfiles:\n  - url: Mainframe-1.2.3-arm64.zip\n    sha512: x\n  - url: Mainframe-1.2.3-x64.zip\n    sha512: y\npath: Mainframe-1.2.3-arm64.zip\n';
+  it.each([
+    ['nothing when every file is there', ['Mainframe-1.2.3-arm64.zip', 'Mainframe-1.2.3-x64.zip'], []],
+    ['each file the feed names that is not there', ['Mainframe-1.2.3-arm64.zip'], ['Mainframe-1.2.3-x64.zip']],
+  ])('%s', (_, names, expected) => {
+    expect(feedFilesMissing(feed, names)).toEqual(expected);
+  });
+
+  it('refuses a feed that names no file', () => {
+    expect(() => feedFilesMissing('version: 1.2.3\n', ['Mainframe-1.2.3-arm64.zip'])).toThrow('The update feed names no files.');
+  });
+});
+
+describe('macBuildEnv', () => {
+  it.each([
+    ['names the repository published to', { PATH: '/bin' }, { PATH: '/bin', GITHUB_REPOSITORY: 'acme/tool' }],
+    // A feed or repository left in the shell would ship signed apps that take their updates elsewhere.
+    ['in place of a feed or repository left in the shell', { MAINFRAME_UPDATE_FEED: 'http://localhost:8080/', GITHUB_REPOSITORY: 'other/fork' }, { GITHUB_REPOSITORY: 'acme/tool' }],
+  ])('%s', (_, env, expected) => {
+    expect(macBuildEnv(env, 'github.com/acme/tool')).toEqual(expected);
+  });
+});
+
+describe('finishRemote', () => {
+  it.each([
+    ["the branch's remote, as a release pushes to", 'upstream', ['origin'], 'upstream'],
+    ['the one remote with the tag, on a checked-out tag', '', ['upstream'], 'upstream'],
+  ])('is %s', (_, branchRemote, withTag, expected) => {
+    expect(finishRemote(branchRemote, () => withTag, 'v1.2.3')).toBe(expected);
+  });
+
+  it.each([
+    ['no remote has the tag', [], /No remote has the tag v1\.2\.3/],
+    ['several remotes have it', ['origin', 'upstream'], /origin and upstream both have the tag v1\.2\.3/],
+  ])('refuses when HEAD is not on a branch and %s', (_, withTag, message) => {
+    expect(() => finishRemote('', () => withTag, 'v1.2.3')).toThrow(message);
+  });
+});
+
+describe('publishProblem', () => {
+  it.each([
+    ['nothing on a signed-in Mac that can sign', { platform: 'darwin', signedIn: true, signing: () => null }, null],
+    ['that the Mac build needs a Mac, unsigned or not', { platform: 'linux', signedIn: true, signing: () => null }, /needs a Mac/],
+    ['that gh is not signed in', { platform: 'darwin', signedIn: false, signing: () => null }, /gh auth login/],
+    ["why the Mac app can't be signed", { platform: 'darwin', signedIn: true, signing: () => 'No identity.' }, /can't be signed: No identity\./],
+  ])('says %s', (_, machine, expected) => {
+    const problem = publishProblem(machine);
+    if (expected === null) expect(problem).toBeNull();
+    else expect(problem).toMatch(expected);
   });
 });
 
@@ -160,6 +302,21 @@ describe('release.mjs', () => {
     expect(r.stderr).toMatch(/Unknown option --dry-run/);
     expect(git('-C', dev, 'tag')).toBe('');
     expect(git('-C', dev, 'log', '--format=%s')).toBe('first');
+  });
+
+  it('refuses --finish when HEAD is not at that tag, before doing anything', () => {
+    const r = run(dev, '--finish', '9.9.9');
+    expect(r.status).not.toBe(0);
+    expect(r.stderr.trim()).toBe('HEAD is not at v9.9.9. Check out that tag first: git checkout v9.9.9');
+    expect(git('-C', dev, 'tag')).toBe('');
+  });
+
+  it('refuses --finish with uncommitted changes, which would go into the build', () => {
+    git('-C', dev, 'tag', 'v9.9.9');
+    writeFileSync(join(dev, 'CHANGELOG.md'), '# Changelog\n\n## Unreleased\n\nNew: edited.\n');
+    const r = run(dev, '--finish', '9.9.9');
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toMatch(/uncommitted changes/);
   });
 
   it('refuses plainly when the upstream branch is not on the remote', () => {

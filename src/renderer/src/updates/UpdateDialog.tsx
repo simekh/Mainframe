@@ -1,6 +1,7 @@
 import { createEffect, createSignal, Match, Show, Switch, type JSX } from 'solid-js';
-import type { ByHandWhy, UpdateAvailable } from '../../../shared/types';
+import type { ByHandWhy, UpdateAvailable, UpdateHow } from '../../../shared/types';
 import { errorMessage } from '../bridgeError';
+import { openLinkLogged } from '../openLink';
 import Markdown from '../todo/MarkdownView';
 import { closeUpdateDialog, updateFace, updateView, versionOf } from './updateStore';
 
@@ -30,10 +31,24 @@ function Commands(props: { commands: string[] }) {
 }
 
 /** A release the app doesn't run yet: what it brings, then the Update button or the commands to run by hand. */
-function Release(props: { available: UpdateAvailable; current: string | null; installing: boolean; onInstall: () => void; onLater: () => void }) {
-  const byHand = () => {
-    const how = props.available.how;
-    return how.kind === 'by-hand' ? how : undefined;
+function Release(props: {
+  available: UpdateAvailable;
+  current: string | null;
+  installing: boolean;
+  /** Whole percent while an installed app downloads, else null. */
+  downloading: number | null;
+  /** The download is done and the app is quitting to install it. */
+  restarting: boolean;
+  onInstall: () => void;
+  onLater: () => void;
+}) {
+  const how = <K extends UpdateHow['kind']>(kind: K) => {
+    const h = props.available.how;
+    return h.kind === kind ? (h as Extract<UpdateHow, { kind: K }>) : undefined;
+  };
+  const updateLabel = () => {
+    if (!props.installing) return 'Update';
+    return props.downloading !== null && !props.restarting ? `Downloading… ${props.downloading}%` : 'Restarting…';
   };
   const later = () => (
     <button class="btn" type="button" disabled={props.installing} onClick={() => props.onLater()}>
@@ -46,30 +61,47 @@ function Release(props: { available: UpdateAvailable; current: string | null; in
       <div class="update-notes" data-testid="update-notes">
         <Markdown text={props.available.notes} />
       </div>
-      <Show
-        when={byHand()}
+      <Switch
         fallback={
           <>
-            <p class="nt-hint">Updating restarts Mainframe. Your sessions stop and come back, as after Quit.</p>
+            <p class="nt-hint">
+              Updating restarts Mainframe. Your sessions stop and come back, as after Quit.
+              {how('one-click')?.asksPassword ? ' Your system asks for your password to install it.' : ''}
+            </p>
             <div class="nt-actions">
               {later()}
               <button class="btn primary" type="button" disabled={props.installing} onClick={() => props.onInstall()}>
-                {props.installing ? 'Restarting…' : 'Update'}
+                {updateLabel()}
               </button>
             </div>
           </>
         }
       >
-        {(h) => (
-          <>
-            <div class="update-by-hand">
-              <p>{WHY[h().why]()}</p>
-              <Commands commands={h().commands} />
-            </div>
-            <div class="nt-actions">{later()}</div>
-          </>
-        )}
-      </Show>
+        <Match when={how('by-hand')}>
+          {(h) => (
+            <>
+              <div class="update-by-hand">
+                <p>{WHY[h().why]()}</p>
+                <Commands commands={h().commands} />
+              </div>
+              <div class="nt-actions">{later()}</div>
+            </>
+          )}
+        </Match>
+        <Match when={how('download')}>
+          {(d) => (
+            <>
+              <p class="nt-hint">Mainframe couldn't update itself. Download the new version and install it over this one.</p>
+              <div class="nt-actions">
+                {later()}
+                <button class="btn primary" type="button" onClick={() => openLinkLogged(d().url, 'updates')}>
+                  Open the download page
+                </button>
+              </div>
+            </>
+          )}
+        </Match>
+      </Switch>
     </>
   );
 }
@@ -82,6 +114,7 @@ function Release(props: { available: UpdateAvailable; current: string | null; in
 export default function UpdateDialog() {
   let dialog!: HTMLDialogElement;
   const [installing, setInstalling] = createSignal(false);
+  const [restarting, setRestarting] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
   createEffect(() => {
     if (updateFace() && !dialog.open) {
@@ -93,8 +126,9 @@ export default function UpdateDialog() {
   // On success the app quits. A refusal comes with the update state's commands, which then show in place of the button.
   const install = () => {
     setInstalling(true);
+    setRestarting(false);
     setError(null);
-    window.mainframe.installUpdate().catch((err: unknown) => {
+    window.mainframe.installUpdate().then(() => setRestarting(true), (err: unknown) => {
       setError(errorMessage(err));
       setInstalling(false);
     });
@@ -156,24 +190,30 @@ export default function UpdateDialog() {
               <>
                 <h2 id="update-heading">Mainframe {release().latest} is available</h2>
                 {failureLine()}
-                <Show when={error()}>
+                {/* The failure line above already says why a download failed: no second message for the same refusal. */}
+                <Show when={error() !== failure() ? error() : null}>
                   {(message) => (
                     <p class="nt-error" role="alert">
                       {message()}
                     </p>
                   )}
                 </Show>
-                <Release available={release()} current={updateView()?.current ?? null} installing={installing()} onInstall={install} onLater={close} />
+                <Release available={release()} current={updateView()?.current ?? null} installing={installing()} downloading={updateView()?.downloading ?? null} restarting={restarting()} onInstall={install} onLater={close} />
               </>
             )}
           </Match>
-          {/* An update that didn't finish, with no newer release found: the clone is on it, so its install is what's left. */}
+          {/*
+            An update that didn't finish, with no newer release found. A clone is on it, so its install is what's left;
+            an installed app has nothing to run by hand: its next check offers the release again.
+          */}
           <Match when={updateFace()}>
             <h2 id="update-heading">The update didn't finish</h2>
             {failureLine()}
-            <div class="update-by-hand">
-              <Commands commands={['npm install', 'npm start']} />
-            </div>
+            <Show when={!updateView()?.installed}>
+              <div class="update-by-hand">
+                <Commands commands={['npm install', 'npm start']} />
+              </div>
+            </Show>
             {closeButton()}
           </Match>
         </Switch>

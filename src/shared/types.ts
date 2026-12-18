@@ -171,8 +171,14 @@ export interface TaskGitState {
 
 export type ByHandWhy = 'not-launcher' | 'one-click-failed' | 'uncommitted' | 'own-commits';
 
-/** How an update gets applied: by one click, or by commands the user runs themselves. */
-export type UpdateHow = { kind: 'one-click' } | { kind: 'by-hand'; why: ByHandWhy; commands: string[] };
+/**
+ * How an update gets applied: by one click (which asks for the system password when it installs a .deb), by commands
+ * the user runs themselves, or by downloading it from the release page by hand.
+ */
+export type UpdateHow =
+  | { kind: 'one-click'; asksPassword?: true }
+  | { kind: 'by-hand'; why: ByHandWhy; commands: string[] }
+  | { kind: 'download'; url: string };
 
 /** A newer release than the one running: its version ('0.5.0'), the notes for every release missed, and how to take it. */
 export interface UpdateAvailable {
@@ -183,12 +189,16 @@ export interface UpdateAvailable {
 
 /**
  * The app's update state. `current` is the running release, null when the clone has none (shown as unreleased);
- * `failure` is why the last one-click update did not happen, as start.mjs said.
+ * `failure` is why the last one-click update did not happen; `downloading` is how far the installed app's download
+ * has got, in whole percent, and null when none is under way (always null for a clone).
  */
 export interface UpdateView {
   current: string | null;
   available: UpdateAvailable | null;
   failure: string | null;
+  downloading: number | null;
+  /** An installed app, which takes its updates from its release feed; false for a clone, which runs commands from git. */
+  installed: boolean;
 }
 
 /** What a Check for Updates… found. */

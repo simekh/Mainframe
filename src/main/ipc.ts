@@ -20,7 +20,7 @@ import type { TodoService } from './todo/todoService';
 import type { TrelloApi } from './todo/trello/trelloApi';
 import type { TrelloAuth } from './todo/trello/trelloAuth';
 import { boardChoices, listBoards } from './todo/trello/trelloSource';
-import type { UpdateService } from './updates/updateService';
+import type { Updates } from './updates/updates';
 
 /** The page's choice of agents, with only names in AGENT_ORDER; anything else is refused. */
 function agentChoice(raw: unknown): AgentChoice {
@@ -187,7 +187,7 @@ export function registerNotifyIpc(notifier: Notifier, showCount: (count: number,
 }
 
 /** The update calls take nothing from the page. */
-export function registerUpdateIpc(updates: UpdateService): void {
+export function registerUpdateIpc(updates: Updates): void {
   ipcMain.handle(IPC.getUpdate, () => updates.view());
   ipcMain.handle(IPC.checkForUpdates, () => updates.check());
   ipcMain.handle(IPC.installUpdate, () => updates.install());

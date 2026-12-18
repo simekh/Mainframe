@@ -19,14 +19,16 @@ const BY_HAND: UpdateHow = { kind: 'by-hand', why: 'uncommitted', commands: ['gi
 function make(over: { launcherFile?: string; failure?: string } = {}) {
   const onChange = vi.fn();
   const requestQuit = vi.fn();
+  const exit = vi.fn();
   const service = new UpdateService({
     dir: '/clone',
     launcherFile: over.launcherFile,
     failure: over.failure,
     onChange,
     requestQuit,
+    exit,
   });
-  return { service, onChange, requestQuit };
+  return { service, onChange, requestQuit, exit };
 }
 
 beforeEach(() => {
@@ -162,6 +164,12 @@ describe('UpdateService.install', () => {
     expect(existsSync(launcherFile)).toBe(false);
     expect(requestQuit).not.toHaveBeenCalled();
     expect((await service.view()).available?.how).toEqual(BY_HAND);
+  });
+
+  it('ends a quit for an update with the code start.mjs takes it by', () => {
+    const { service, exit } = make({ launcherFile: '/tmp/update' });
+    service.finishQuit();
+    expect(exit).toHaveBeenCalledWith(75);
   });
 
   it('refuses when no release is known', async () => {

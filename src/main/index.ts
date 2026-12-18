@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import { basename, join } from 'node:path';
@@ -16,11 +16,14 @@ import {
   type MenuItemConstructorOptions,
   type OpenDialogOptions,
 } from 'electron';
+import { autoUpdater } from 'electron-updater';
 import { IPC } from '../shared/ipc';
 import { THEME_DEFAULT, WINDOW_BACKGROUND, type ThemeName } from '../shared/theme';
-import { AGENT_NAMES, TRELLO_PORTS, type AgentName, type ImageEntry, type ProgramCheck } from '../shared/types';
+import { AGENT_NAMES, TRELLO_PORTS, type AgentName, type ImageEntry, type ProgramCheck, type UpdateView } from '../shared/types';
 import { clearPasteFolder } from './clipboard';
 import { loadConfig, type AppConfig } from './config';
+import { linuxRestriction, sandboxOff } from './linuxSandbox';
+import { loginShell, loginShellPath, runShell } from './loginShellPath';
 import { copyMenuItems, editMenuItems } from './contextMenu';
 import { DiffWindow } from './diff/diffWindow';
 import { gitQueries } from './git';
@@ -50,7 +53,9 @@ import { TrelloApi } from './todo/trello/trelloApi';
 import { TrelloAuth, type TokenCrypt } from './todo/trello/trelloAuth';
 import { cardToList, cardToProgress, createCard, editCard, readCard } from './todo/trello/trelloCards';
 import { readList } from './todo/trello/trelloSource';
-import { UPDATE_EXIT_CODE, UpdateService } from './updates/updateService';
+import { InstalledUpdates } from './updates/installedUpdates';
+import { UpdateService } from './updates/updateService';
+import type { Updates } from './updates/updates';
 import { isDevToolsKey, isSettingsKey, zoomKey } from './windowKeys';
 import { ICON_PNG, WINDOW_ICON, webPreferences } from './windowOptions';
 import { nextZoomLevel, readZoomLevel, writeZoomLevel, zoomFactorOf, type ZoomStep } from './zoom';
@@ -59,8 +64,18 @@ const onMac = process.platform === 'darwin';
 /** How long a quit waits for the sessions it has hung up on to end. */
 const QUIT_WAIT_MS = 2000;
 
+// Windows ties notifications and the taskbar to the Start Menu shortcut with this id, which only the installer makes: a clone keeps Electron's default.
+// The same id as MAC_BUNDLE_ID in scripts/macElectron.mjs, the app id the installers are built with.
+if (process.platform === 'win32' && app.isPackaged) app.setAppUserModelId('dev.mainframe.app');
+
 // Every on-screen terminal holds a WebGL context; Chromium's default limit (16) is too low.
 app.commandLine.appendSwitch('max-active-webgl-contexts', '64');
+
+// An AppImage on an Ubuntu that blocks the sandbox's user namespaces starts without it (the .deb has an AppArmor profile).
+if (sandboxOff({ platform: process.platform, packaged: app.isPackaged, appImage: process.env.APPIMAGE, restriction: linuxRestriction })) {
+  app.commandLine.appendSwitch('no-sandbox');
+  console.log("Mainframe starts without Chromium's sandbox, because this Linux blocks it. The README says how to keep it.");
+}
 
 /**
  * Read before `ready`: the data folder becomes `userData`, so Chromium's storage lives there too.
@@ -68,7 +83,10 @@ app.commandLine.appendSwitch('max-active-webgl-contexts', '64');
  */
 function readConfig(): AppConfig | Error {
   try {
-    const config = loadConfig(process.env, app.getPath('userData'));
+    // Not userData: that is named after the app, and the installed app's name (Mainframe) would be another folder on Linux.
+    const config = loadConfig(process.env, join(app.getPath('appData'), 'mainframe'));
+    // Read once: an installer this app starts, and the release it then starts, must not inherit an old failure.
+    delete process.env.MAINFRAME_UPDATE_FAILED;
     // setPath refuses a folder that doesn't exist.
     mkdirSync(config.dataDir, { recursive: true });
     app.setPath('userData', config.dataDir);
@@ -222,6 +240,32 @@ function findPrograms(): { env: Record<string, string>; nodeBin: string | null }
   return { env, nodeBin: findExecutable('node', lookupIn(env)) };
 }
 
+/** A file the installer put beside the app, or undefined when there is none. */
+function resourceFile(name: string): string | undefined {
+  try {
+    return readFileSync(join(process.resourcesPath, name), 'utf8');
+  } catch {
+    return undefined;
+  }
+}
+
+/** The release page of the installed app's update feed, from the app-update.yml its build wrote; null unless the feed is GitHub's. */
+function releasePage(yml = ''): string | null {
+  const field = (key: string) => new RegExp(`^${key}:\\s*['"]?([^'"\\s]+)`, 'm').exec(yml)?.[1];
+  const [provider, owner, repo] = [field('provider'), field('owner'), field('repo')];
+  return provider === 'github' && owner && repo ? `https://github.com/${owner}/${repo}/releases/latest` : null;
+}
+
+/** An unsigned Mac build, as scripts/dist.mjs stamps it in package.json: Squirrel.Mac refuses to install its updates. */
+function unsignedMac(): boolean {
+  if (process.platform !== 'darwin') return false;
+  try {
+    return JSON.parse(readFileSync(join(app.getAppPath(), 'package.json'), 'utf8')).unsigned === true;
+  } catch {
+    return false;
+  }
+}
+
 /** Linux without a password store, where an encrypted text would be stored readable. Asks no Keychain. */
 const plainTextOnly = (): boolean => process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text';
 
@@ -305,18 +349,43 @@ async function start(
     },
   });
 
-  // One for the app, not per project: updates are about Mainframe itself. An e2e run checks only a clone it names.
+  // One for the app, not per project: updates are about Mainframe itself. The installed app takes them from its release
+  // feed, a clone from git. An e2e run checks only a clone it names.
   let updating = false;
-  const updates = new UpdateService({
-    dir: config.updateDir ?? app.getAppPath(),
-    launcherFile: config.launcherFile,
-    failure: config.updateFailure,
-    onChange: (view) => toWindow(IPC.updateChanged, view),
-    requestQuit: () => {
-      updating = true;
-      app.quit();
-    },
-  });
+  const onChange = (view: UpdateView) => toWindow(IPC.updateChanged, view);
+  const requestQuit = () => {
+    updating = true;
+    app.quit();
+  };
+  const feed = resourceFile('app-update.yml');
+  const updates: Updates =
+    app.isPackaged && !config.e2e
+      ? new InstalledUpdates({
+          updater: autoUpdater,
+          version: app.getVersion(),
+          releasePage: releasePage(feed),
+          asksPassword: resourceFile('package-type')?.trim() === 'deb',
+          failure: config.updateFailure ?? null,
+          canInstall: !unsignedMac(),
+          hasFeed: feed !== undefined,
+          onChange,
+          requestQuit,
+          // The relaunched app inherits this process's environment, so it reads why as a clone does from start.mjs.
+          relaunch: (why) => {
+            process.env.MAINFRAME_UPDATE_FAILED = why;
+            // Under an AppImage the running binary sits in a temporary mount that is gone after exit: start the image itself.
+            app.relaunch(process.env.APPIMAGE ? { execPath: process.env.APPIMAGE } : undefined);
+            app.exit(0);
+          },
+        })
+      : new UpdateService({
+          dir: config.updateDir ?? app.getAppPath(),
+          launcherFile: config.launcherFile,
+          failure: config.updateFailure,
+          onChange,
+          requestQuit,
+          exit: (code) => app.exit(code),
+        });
   void updates.view().then((view) => app.setAboutPanelOptions({ applicationVersion: view.current ?? 'unreleased' }));
 
   // beginQuit can't be undone, so it runs here only, once quitting is under way, and at most once:
@@ -343,14 +412,14 @@ async function start(
     if (waited) return;
     event.preventDefault();
     // Quit again once Electron is done with this will-quit: an app.quit() made while it runs does nothing,
-    // and with no session running the wait is over at once. An update ends with the code that has
-    // start.mjs take it, after the same wait, so its sessions are recorded and ended as on Quit.
+    // and with no session running the wait is over at once. An update ends the way that takes it (start.mjs's exit
+    // code, or the installer), after the same wait, so its sessions are recorded and ended as on Quit.
     const written = Promise.all(projects.list().map(({ dir }) => projects.get(dir)?.todo.settled()));
     const overdue = new Promise((resolve) => setTimeout(resolve, QUIT_WAIT_MS));
     void Promise.all([host.whenAllEnded(QUIT_WAIT_MS), Promise.race([written, overdue])]).then(() =>
       setImmediate(() => {
         waited = true;
-        if (updating) app.exit(UPDATE_EXIT_CODE);
+        if (updating) updates.finishQuit();
         else app.quit();
       }),
     );
@@ -569,6 +638,12 @@ async function launch(config: AppConfig): Promise<void> {
     app.dock?.setIcon(ICON_PNG);
   } catch (err) {
     console.error('[icon] could not set the Dock icon', err);
+  }
+  // An installed app started from the Dock or a launcher has a minimal PATH: take the one the user's terminal has,
+  // before anything reads it. The clone is started from a terminal already; Windows has no such shell.
+  if (app.isPackaged && process.platform !== 'win32') {
+    const path = await loginShellPath(loginShell(os.userInfo, process.env), runShell);
+    if (path) process.env.PATH = path;
   }
   const programs = findPrograms();
   // Set before the window, which would get Electron's default menu: its Ctrl+W (Cmd+W on the Mac) would
