@@ -757,6 +757,7 @@ async function launch(config: AppConfig): Promise<void> {
     failStart,
     // Looked up at each call, so an e2e run can stand in for the browser.
     (url) => shell.openExternal(url),
+    (text) => clipboard.writeText(text),
   );
   await begun;
 }

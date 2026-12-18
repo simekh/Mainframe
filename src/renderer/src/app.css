@@ -545,6 +545,60 @@ html[data-platform='darwin'] .setup-titlebar {
   color: var(--fg-subtle);
 }
 
+/* A command to type in a terminal, as a terminal shows one: the prompt in the accent, the command bright, selectable. */
+.setup-command {
+  color: var(--fg);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.setup-prompt {
+  color: var(--accent);
+  user-select: none;
+}
+
+/* Git's name and email: each field on a check line's grid, its name where a check's name sits. */
+.setup-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.setup-identity > .setup-line {
+  margin: 0;
+}
+
+.setup-identity > .setup-line[data-tone='strong'] {
+  margin-bottom: 4px;
+}
+
+.setup-identity > .setup-line[data-tone='hint'] {
+  margin-top: 4px;
+}
+
+.setup-field {
+  display: grid;
+  grid-template-columns: 11ch minmax(0, 36ch);
+  align-items: center;
+}
+
+.setup-input {
+  min-width: 0;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  color: var(--fg);
+  font: inherit;
+  caret-color: var(--accent);
+  transition: border-color var(--motion-fast) var(--ease-out);
+}
+
+.setup-input:focus {
+  outline: none;
+  border-color: var(--border-focus);
+}
+
 .setup-buttons {
   display: flex;
   flex-wrap: wrap;

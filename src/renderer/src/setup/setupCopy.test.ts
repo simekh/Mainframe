@@ -135,37 +135,22 @@ describe('explanations', () => {
   });
 
   describe('git', () => {
-    it('is missing: asks to install it', () => {
-      expect(blocks({ git: missing })).toEqual([
-        {
-          check: 'git',
-          lines: [
-            "I couldn't find git on your PATH. Every task runs in its own git worktree, so I need it. Install git, then I'll look again.",
-          ],
-          buttons: ['install-git', 'look-again'],
-        },
-      ]);
+    const broken: ProgramCheck = { state: 'broken', path: '/usr/bin/git' };
+    it.each<[string, Over, NodeJS.Platform, SetupButton[]]>([
+      ['an installer to run', { git: missing }, 'darwin', ['install-git', 'git-download', 'look-again']],
+      ["a Mac's git without Apple's tools", { git: broken }, 'darwin', ['install-git', 'git-download', 'look-again']],
+      ["Apple's installer open, which may have been closed", { git: missing, gitInstalling: 'running' }, 'darwin', ['install-git', 'git-download', 'look-again']],
+      ['winget running', { git: missing, gitInstalling: 'running' }, 'win32', ['git-download', 'look-again']],
+      ['no winget', { git: missing, gitInstalling: 'no-winget' }, 'win32', ['git-download', 'look-again']],
+      ['an install that failed', { git: missing, gitInstalling: { failed: 'No package found' } }, 'win32', ['install-git', 'git-download', 'look-again']],
+      ["a package manager's command", { git: missing, gitInstall: { kind: 'command', command: 'sudo dnf install git' } }, 'linux', ['copy-git-command', 'git-download', 'look-again']],
+      ['only the download page', { git: missing, gitInstall: { kind: 'link' } }, 'linux', ['git-download', 'look-again']],
+    ])('offers its buttons for %s', (_what, over, platform, buttons) => {
+      expect(blocks(over, platform).map((b) => b.buttons)).toEqual([buttons]);
     });
 
-    it("didn't run: on a Mac, points at the command line tools", () => {
-      expect(blocks({ git: { state: 'broken', path: '/usr/bin/git' } }, 'darwin')).toEqual([
-        {
-          check: 'git',
-          lines: [
-            "I found git at /usr/bin/git, but it didn't run.",
-            "On a Mac that usually means Apple's command line tools aren't installed yet: run xcode-select --install in a terminal, then I'll look again.",
-          ],
-          buttons: ['install-git', 'look-again'],
-        },
-      ]);
-    });
-
-    it("didn't run: elsewhere, says only that", () => {
-      for (const platform of ['win32', 'linux'] as const) {
-        expect(blocks({ git: { state: 'broken', path: 'C:\\Git\\git.exe' } }, platform)[0].lines).toEqual([
-          "I found git at C:\\Git\\git.exe, but it didn't run.",
-        ]);
-      }
+    it("gives a package manager's command to copy", () => {
+      expect(blocks({ git: missing, gitInstall: { kind: 'command', command: 'sudo dnf install git' } })[0].command).toBe('sudo dnf install git');
     });
   });
 
@@ -310,8 +295,8 @@ describe('explanations', () => {
       expect(blocks({ lookedAgain: true, git: missing })).toEqual([
         {
           check: 'git',
-          lines: [expect.stringContaining("I couldn't find git"), NEW_TERMINAL],
-          buttons: ['install-git', 'look-again'],
+          lines: [expect.stringContaining("I couldn't find git"), expect.any(String), expect.any(String), NEW_TERMINAL],
+          buttons: ['install-git', 'git-download', 'look-again'],
         },
       ]);
     });
@@ -367,7 +352,7 @@ describe('explanations', () => {
 
   describe('git and the agents both failing', () => {
     it("gives two blocks, git's first, with Look again only in the second", () => {
-      expect(buttonsOf({ git: missing, claude: missing })).toEqual([['install-git'], ALL_BUTTONS]);
+      expect(buttonsOf({ git: missing, claude: missing })).toEqual([['install-git', 'git-download'], ALL_BUTTONS]);
     });
   });
 });
