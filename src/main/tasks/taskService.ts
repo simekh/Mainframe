@@ -325,7 +325,8 @@ export class TaskService {
       mkdirSync(dir, { recursive: true });
       const spec = await naming.prepare({ bin, dir, env, setting: this.deps.agents.setting(agent) });
       if (!spec || this.quitting) return;
-      const input = namingPrompt(`${task.title}\n\n${task.description}`.trim());
+      // The box's whole text is the description.
+      const input = namingPrompt(task.description);
       const run = (this.deps.runSync ?? runSync)({ ...spec, input, timeoutMs: NAMING_TIMEOUT_MS, platform: this.deps.platform });
       this.naming.set(task.id, run.cancel);
       const stdout = await run.done.finally(() => this.naming.delete(task.id));

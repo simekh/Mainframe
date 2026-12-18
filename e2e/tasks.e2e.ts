@@ -69,8 +69,8 @@ test("the New task box's hint names the system's key, and that key with Enter st
 
   // On the content: fake-claude creates its file before it writes the arguments.
   await expect.poll(() => launches(dataDir)[0]?.args.at(-1)).toContain('Keep the old form');
-  // The box's first line is the task's title, and the rest its description.
-  expect(launches(dataDir)[0].args.at(-1)).toContain('Task: Fix login\n\nKeep the old form');
+  // The box's first line is the task's title, and its whole text the brief.
+  expect(launches(dataDir)[0].args.at(-1)).toContain('Task: Fix login\n\nFix login\nKeep the old form');
   expect(launches(dataDir)[0].args.slice(0, 2)).toEqual(['-w', 'fix-login']);
   // No model or effort was picked, so Default passes neither.
   expect(launches(dataDir)[0].args).not.toContain('--model');
@@ -86,9 +86,12 @@ test("a task started from New Task's box takes the name its naming run answers, 
 
   await expect(card(page, id)).toContainText('Keep the old login form');
   expect(launches(dataDir)[0].args.slice(0, 2)).toEqual(['-w', 'fix-login']);
+  // The whole text stays the task's brief: a prompt made again after the name came (a Continue) still has its first line.
+  const [saved] = JSON.parse(readFileSync(join(dataDir, 'state.json'), 'utf8')).tasks;
+  expect(saved.description).toBe('Fix login\nKeep the old form');
   const [naming, ...more] = namingLaunches(dataDir);
   expect(more).toEqual([]);
-  expect(naming.stdin).toContain('Fix login\n\nKeep the old form');
+  expect(naming.stdin).toContain('<task>\nFix login\nKeep the old form\n</task>');
   await app.close();
 });
 

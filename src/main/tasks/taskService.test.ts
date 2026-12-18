@@ -3511,7 +3511,7 @@ describe("a task's images", () => {
 describe('naming a New Task task', () => {
   /** What Claude Code's naming run prints for `name`. */
   const named = (name: string) => JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: name });
-  const BOX_TASK = { ...NEW_TASK, nameIt: true };
+  const BOX_TASK = { title: 'Fix login', description: 'Fix login\nUsers get logged out', noQuestions: false, nameIt: true };
   /** Lets the service act on a run's answer. */
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -3521,7 +3521,7 @@ describe('naming a New Task task', () => {
     await settle();
 
     expect(t.namingRuns).toHaveLength(1);
-    expect(t.namingRuns[0]).toMatchObject({ cwd: join(t.taskDir(view.id), 'naming'), input: namingPrompt('Fix login\n\nUsers get logged out') });
+    expect(t.namingRuns[0]).toMatchObject({ cwd: join(t.taskDir(view.id), 'naming'), input: namingPrompt('Fix login\nUsers get logged out') });
     t.namingRuns[0].answer(named('"Keep users logged in."'));
     await settle();
 

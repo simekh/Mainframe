@@ -8,7 +8,7 @@ import { loadSettings, settingsView } from '../settings/settingsStore';
 import { startTask } from '../tasksStore';
 import { effortsFor, keptEffort, SWITCH_HELP } from './modelPick';
 import { newTaskAgents } from './newTaskAgents';
-import { splitBrief } from './splitBrief';
+import { briefTitle } from './briefTitle';
 import StartCheckWarning, { aheadOf } from './StartCheckWarning';
 
 const CODEX_CLAUDE_MD_LINE = 'project_doc_fallback_filenames = ["CLAUDE.md"]';
@@ -135,7 +135,8 @@ export default function NewTaskDialog(props: { onClose: () => void }) {
     setError(null);
     try {
       await startTask(project.dir, {
-        ...splitBrief(description()),
+        title: briefTitle(description()),
+        description: description().trim(),
         nameIt: true,
         noQuestions: noQuestions(),
         agent: agent(),
