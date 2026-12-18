@@ -121,7 +121,7 @@ The app lists the keys for your system under Settings ▸ Keyboard shortcuts, an
 | Zoom in / out / back to normal (both windows; remembered) | Cmd++ / Cmd+− / Cmd+0 | Ctrl++ / Ctrl+− / Ctrl+0 (in a terminal, undo is Ctrl+Shift+−) |
 | Next / previous session that needs you | Ctrl+Tab / Ctrl+Shift+Tab | Ctrl+Tab / Ctrl+Shift+Tab |
 | Start a task from the New task box | Cmd+Enter | Ctrl+Enter |
-| Move the focused project or to-do up / down | Alt+↑ / Alt+↓ | Alt+↑ / Alt+↓ |
+| Move the focused project or to-do up / down | Option+↑ / Option+↓ | Alt+↑ / Alt+↓ |
 | Save a ticket field | Enter | Enter |
 | Save a ticket field of several lines (Enter is a new line there) | Cmd+Enter or Ctrl+Enter | Ctrl+Enter |
 | Leave a ticket field without saving | Esc | Esc |

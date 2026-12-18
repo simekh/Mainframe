@@ -4798,7 +4798,6 @@ kbd {
 .shortcuts-foot {
   margin: 0;
   padding: 12px 20px 16px;
-  border-top: 1px solid var(--border-subtle);
 }
 
 /* Another agent stands in for the saved default: a quiet note at the window's bottom right, until its ✕. */
