@@ -13,6 +13,7 @@ import { linkClickHeld } from '../keys';
 import { subscribePty } from '../ptyEvents';
 import { settingsView } from '../settings/settingsStore';
 import { setSuggesting } from '../tasksStore';
+import { theme } from '../theme/currentTheme';
 import { cleanCopiedTerminalText } from './copyText';
 import { escapePath } from './escapePath';
 import { imageLinkProvider } from './imageLinks';
@@ -25,7 +26,7 @@ import { KITTY_COPY_KEY, watchProgramCopy } from './programCopy';
 import { redrawAllTerminals, registerTerminal, unregisterTerminal } from './registry';
 import { hasSuggestion } from './suggestion';
 import { createTerminalHttpLinkHandler } from './terminalLinks';
-import { BOLD_AND_LINK_COLORS, platformTerminalOptions, TERMINAL_OPTIONS } from './terminalOptions';
+import { platformTerminalOptions, TERMINAL_OPTIONS, TERMINAL_THEMES, terminalTextOptions } from './terminalOptions';
 import { terminalTextChanged } from './terminalText';
 import { createTermStyler } from './termStyle';
 import { recordSharedWebglContextLoss, WEBGL_REATTACH_DELAY_MS } from './webglLoss';
@@ -80,7 +81,8 @@ export default function TerminalView(props: {
     });
     const term = new Terminal({
       ...TERMINAL_OPTIONS,
-      ...(settingsView()?.terminalText ?? TERMINAL_TEXT_DEFAULT),
+      theme: TERMINAL_THEMES[theme()].theme,
+      ...terminalTextOptions(settingsView()?.terminalText ?? TERMINAL_TEXT_DEFAULT),
       ...platformTerminalOptions(api.platform, props.config.windowsBuild),
       linkHandler: { activate: openLink, allowNonHttpProtocols: false },
     });
@@ -237,7 +239,7 @@ export default function TerminalView(props: {
     let cancelFlush: (() => void) | undefined;
     // One styler per terminal: it follows the output across writes. The flow still counts the
     // PTY's own bytes, the payload it hands over here.
-    const style = createTermStyler(BOLD_AND_LINK_COLORS);
+    const style = createTermStyler(() => TERMINAL_THEMES[theme()]);
     const flow = new OutputFlow({
       write: (data, done) => term.write(style(data), done),
       pause: () => api.pause(id),
@@ -408,7 +410,7 @@ export default function TerminalView(props: {
     const gesture = trackRecentGesture(container);
     const osc52 = handleOsc52Writes(term, { allowed: gesture.isRecent, write: api.copyText });
 
-    // A size or line height chosen in Settings: the terminal fits again to its new cells, which resizes its session.
+    // A size, line height or font chosen in Settings: the terminal fits again to its new cells, which resizes its session.
     // One off screen fits once it is shown again, as its container may be laid out for no pane meanwhile.
     createEffect(
       on(
@@ -417,6 +419,18 @@ export default function TerminalView(props: {
           if (!text || !terminalTextChanged(term, text)) return;
           if (props.selected) fitToContainer();
           else fitted = { width: 0, height: 0, ratio: 0 };
+          redrawAllTerminals();
+        },
+        { defer: true },
+      ),
+    );
+
+    // A theme chosen in Settings: the new colours, on screen or off. The redraw rebuilds the shared glyph atlas.
+    createEffect(
+      on(
+        theme,
+        (name) => {
+          term.options.theme = TERMINAL_THEMES[name].theme;
           redrawAllTerminals();
         },
         { defer: true },

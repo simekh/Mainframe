@@ -1,8 +1,9 @@
 import { BrowserWindow, screen } from 'electron';
 import { IPC } from '../../shared/ipc';
+import { WINDOW_BACKGROUND, type ThemeName } from '../../shared/theme';
 import type { DiffView } from '../../shared/types';
 import type { DiffWindowControl } from '../ipc';
-import { APP_BACKGROUND, WINDOW_ICON, webPreferences } from '../windowOptions';
+import { WINDOW_ICON, webPreferences } from '../windowOptions';
 import { diffWindowTitle, readDiffWindowBounds, restoreBounds, writeDiffWindowBounds } from './diffWindowState';
 
 /**
@@ -22,6 +23,8 @@ export class DiffWindow implements DiffWindowControl {
       dataDir: string;
       /** An e2e run on the Mac: the window never shows, as Mainframe's doesn't. */
       hidden: boolean;
+      /** The theme the windows show now, for the window's colour before its page paints. */
+      theme: () => ThemeName;
       /** Sets up its page as Mainframe's is, and loads it. */
       prepare: (win: BrowserWindow) => void;
       warn: (msg: string) => void;
@@ -62,7 +65,7 @@ export class DiffWindow implements DiffWindowControl {
       show: !hidden,
       // macOS only: the saved size may be larger than an e2e runner's screen.
       enableLargerThanScreen: hidden,
-      backgroundColor: APP_BACKGROUND,
+      backgroundColor: WINDOW_BACKGROUND[this.o.theme()],
       icon: WINDOW_ICON,
       minWidth: 480,
       minHeight: 320,

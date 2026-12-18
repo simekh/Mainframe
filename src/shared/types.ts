@@ -1,3 +1,5 @@
+import type { ThemeName } from './theme';
+
 // OSC 7501 program status (https://superlogical.com/rex/docs/build/program-status).
 export type ProgramState = 'idle' | 'working' | 'done' | 'blocked' | 'error';
 export type ProgramKind = 'permission' | 'question' | 'auth';
@@ -127,9 +129,13 @@ export interface Ping {
   body: string;
 }
 
-/** The text size and line height of the terminal panes. */
-export interface TerminalText { fontSize: number; lineHeight: number }
-export const TERMINAL_TEXT_DEFAULT: TerminalText = { fontSize: 13, lineHeight: 1 };
+/** The fonts a terminal can show, each bundled with the app. */
+export const TERMINAL_FONTS = ['jetbrains-mono', 'intel-one-mono', 'atkinson-hyperlegible-mono'] as const;
+export type TerminalFont = (typeof TERMINAL_FONTS)[number];
+export const isTerminalFont = (value: unknown): value is TerminalFont => TERMINAL_FONTS.includes(value as TerminalFont);
+/** The text size, line height and font of the terminal panes. */
+export interface TerminalText { fontSize: number; lineHeight: number; font: TerminalFont }
+export const TERMINAL_TEXT_DEFAULT: TerminalText = { fontSize: 13, lineHeight: 1.5, font: 'jetbrains-mono' };
 export const TERMINAL_TEXT_LIMITS = { fontSize: { min: 10, max: 20, step: 1 }, lineHeight: { min: 1, max: 1.6, step: 0.1 } } as const;
 
 /** What the Settings dialog shows, for the whole app. */
@@ -139,6 +145,7 @@ export interface SettingsView {
   /** The default this run uses: another ticked agent when the saved one didn't work at start. */ runDefault: AgentName;
   /** Always filled: the defaults when nothing is saved. */ terminalText: TerminalText;
   /** Whether a card that needs the user pings them. */ notify: boolean;
+  /** Ember while none is saved. */ theme: ThemeName;
 }
 
 /** OpenCode's lists for Settings: only each agent's id, the first primary one marked as OpenCode's default. */

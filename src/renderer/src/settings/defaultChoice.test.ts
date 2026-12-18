@@ -15,6 +15,7 @@ const view = (o: { claude: [ProgramCheck, boolean]; opencode: [ProgramCheck, boo
   runDefault: o.runDefault,
   terminalText: TERMINAL_TEXT_DEFAULT,
   notify: true,
+  theme: 'ember',
 });
 
 describe('defaultChoice', () => {

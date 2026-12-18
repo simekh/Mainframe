@@ -33,7 +33,7 @@ describe('settings.json', () => {
       agents: { claude: { enabled: false }, opencode: { enabled: true, bin: '/o', managerAgent: 'build', syncModel: 'p/m' } },
       defaultAgent: 'opencode' as const,
       welcomeSeen: true,
-      terminalText: { fontSize: 15, lineHeight: 1.3 },
+      terminalText: { fontSize: 15, lineHeight: 1.3, font: 'atkinson-hyperlegible-mono' as const },
     };
     writeSettings(dataDir, settings);
     expect(onDisk()).toEqual({ version: 2, ...settings });
@@ -41,9 +41,20 @@ describe('settings.json', () => {
     expect(warnings).toEqual([]);
   });
 
-  it('terminal text it cannot use drops only itself, and the other settings are kept', () => {
-    writeFileSync(file(), JSON.stringify({ version: 2, defaultAgent: 'opencode', welcomeSeen: true, terminalText: { fontSize: '14', lineHeight: 1.2 } }));
+  it.each([
+    ['terminal text', { terminalText: { fontSize: '14', lineHeight: 1.2 } }],
+    ['a theme', { theme: 'sepia' }],
+  ])('%s it cannot use drops only itself, and the other settings are kept', (_case, unusable) => {
+    writeFileSync(file(), JSON.stringify({ version: 2, defaultAgent: 'opencode', welcomeSeen: true, ...unusable }));
     expect(readSettings(dataDir, warn)).toEqual({ defaultAgent: 'opencode', welcomeSeen: true });
+  });
+
+  it.each([
+    ['no font, saved before there were fonts', {}],
+    ['an unknown font', { font: 'comic-sans' }],
+  ])('terminal text with %s keeps its size and line height, in the default font', (_case, font) => {
+    writeFileSync(file(), JSON.stringify({ version: 2, terminalText: { fontSize: 14, lineHeight: 1.2, ...font } }));
+    expect(readSettings(dataDir, warn).terminalText).toEqual({ fontSize: 14, lineHeight: 1.2, font: 'jetbrains-mono' });
   });
 
   it('holds each entry on its own', () => {

@@ -3,7 +3,8 @@ import { basename, isAbsolute } from 'node:path';
 import { ipcMain, shell } from 'electron';
 import { IPC } from '../shared/ipc';
 import { isImageFile } from '../shared/imageLabels';
-import { isAgentName, type AgentChoice, type AgentName, type DiffView, type ImageEntry, type Ping, type RendererConfig, type TaskAttachment, type TodoItemRef, type TerminalText, type TodoNoteDraft } from '../shared/types';
+import { isThemeName } from '../shared/theme';
+import { isAgentName, type AgentChoice, type AgentName, type DiffView, type ImageEntry, type Ping, type RendererConfig, type TaskAttachment, type TodoItemRef, type TerminalFont, type TerminalText, type TodoNoteDraft } from '../shared/types';
 import { resolveClipboardPaste, type ClipboardReader } from './clipboard';
 import { readImages, recordImages, unchanged } from './images/imageLog';
 import { openLink } from './links';
@@ -150,13 +151,19 @@ export function registerSettingsIpc(agents: AgentsInUse, pickAgent: (name: Agent
     agents.saveAgentSetting(agentOf(name), patch);
   });
   ipcMain.handle(IPC.setTerminalText, (_e, raw: unknown) => {
-    const { fontSize, lineHeight } = (raw ?? {}) as Record<string, unknown>;
+    const { fontSize, lineHeight, font } = (raw ?? {}) as Record<string, unknown>;
     const patch: Partial<TerminalText> = {};
     if (typeof fontSize === 'number') patch.fontSize = fontSize;
     if (typeof lineHeight === 'number') patch.lineHeight = lineHeight;
+    // AgentsInUse refuses a font it doesn't know.
+    if (typeof font === 'string') patch.font = font as TerminalFont;
     agents.setTerminalText(patch);
   });
   ipcMain.handle(IPC.setNotify, (_e, on: unknown) => agents.setNotify(on === true));
+  ipcMain.handle(IPC.setTheme, (_e, name: unknown) => {
+    if (!isThemeName(name)) throw new Error('Unknown theme');
+    agents.setTheme(name);
+  });
   ipcMain.handle(IPC.opencodeChoices, () => agents.opencodeChoices());
   ipcMain.handle(IPC.taskModelChoices, (_e, agent: unknown) => agents.taskModelChoices(agentOf(agent)));
 }

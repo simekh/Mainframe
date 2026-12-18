@@ -16,7 +16,7 @@ const bytes = (text: string) => new TextEncoder().encode(text);
 
 /** What one styler makes of the chunks, in order, as one stream of bytes. */
 function styleChunks(chunks: Array<string | Uint8Array>): Buffer {
-  const style = createTermStyler(COLORS);
+  const style = createTermStyler(() => COLORS);
   return Buffer.concat(chunks.map((chunk) => style(typeof chunk === 'string' ? bytes(chunk) : chunk)));
 }
 const styled = (...chunks: Array<string | Uint8Array>) => styleChunks(chunks).toString('utf8');
@@ -110,9 +110,20 @@ describe('createTermStyler', () => {
   it('passes 50 KB of mixed output with no bold and no links through byte for byte, whole or in pieces', () => {
     const output = mixedOutput(1, 50 * 1024);
     expect(output.length).toBeGreaterThanOrEqual(50 * 1024);
-    expect(createTermStyler(COLORS)(output)).toBe(output);
-    const style = createTermStyler(COLORS);
+    expect(createTermStyler(() => COLORS)(output)).toBe(output);
+    const style = createTermStyler(() => COLORS);
     for (const piece of cut(output, random(2), 300)) expect(style(piece)).toBe(piece);
+  });
+
+  it('colours output after a theme change in the new colours', () => {
+    let colors = COLORS;
+    const style = createTermStyler(() => colors);
+    const text = (chunk: string) => Buffer.from(style(bytes(chunk))).toString('utf8');
+    expect(text('\x1b[1mX\x1b[22m')).toBe(`\x1b[1m${BOLD}X\x1b[22m${DEFAULT_FG}`);
+    colors = { bold: '#f5a03a', link: '#7cb4ff' };
+    expect(text(`\x1b[1mY\x1b[22m${link(WEB)}Z`)).toBe(
+      `\x1b[1m\x1b[38;2;245;160;58mY\x1b[22m${DEFAULT_FG}${link(WEB)}\x1b[38;2;124;180;255mZ`,
+    );
   });
 
   describe('bold', () => {
@@ -242,13 +253,13 @@ describe('createTermStyler', () => {
 
     it('passes a large OSC 52 copy through as the same bytes', () => {
       const chunk = bytes(`\x1b]52;c;${'QUJD'.repeat(256 * 1024)}\x07`);
-      expect(createTermStyler(COLORS)(chunk)).toBe(chunk);
+      expect(createTermStyler(() => COLORS)(chunk)).toBe(chunk);
     });
   });
 
   describe('screens, saves and resets', () => {
     it('passes the alternate screen switch through untouched', () => {
-      const style = createTermStyler(COLORS);
+      const style = createTermStyler(() => COLORS);
       for (const input of ['\x1b[?1049h', 'text', '\x1b[?1049l', '\x1b[?47h\x1b[?47l\x1b[?1047h\x1b[?1047l']) {
         const chunk = bytes(input);
         expect(style(chunk)).toBe(chunk);
@@ -459,7 +470,7 @@ function differences(
 /** The input cut into pieces of up to `longest` bytes, rendered as it is and styled. */
 async function compare(input: Uint8Array, seed: number, { longest = 64, colours = true } = {}) {
   const chunks = cut(input, random(seed), longest);
-  const style = createTermStyler(COLORS);
+  const style = createTermStyler(() => COLORS);
   const original = await render(chunks);
   const styledTerm = await render(chunks.map((chunk) => style(chunk)));
   const linked = colours ? await render(chunks, true) : null;

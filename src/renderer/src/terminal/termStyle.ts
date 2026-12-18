@@ -126,7 +126,7 @@ const DEFAULT_FG = sgrBytes('39');
 const isSpace = (cp: number) => cp === 0x20 || (cp >= NON_ASCII && /\s/.test(String.fromCodePoint(cp)));
 
 /**
- * Bold text and web links in the owner's iTerm2 colours (spec §7.1). xterm.js has no bold colour,
+ * Bold text and web links in the theme's colours (spec §7.1). xterm.js has no bold colour,
  * so the PTY's output passes through one of these, one per terminal, on its way to `term.write`.
  * Where bold text would draw in the default foreground it adds `colors.bold`, and over the text of
  * an OSC 8 link to a web page `colors.link`, as truecolor SGRs; an explicit foreground wins over
@@ -140,10 +140,21 @@ const isSpace = (cp: number) => cp === 0x20 || (cp >= NON_ASCII && /\s/.test(Str
  * reads the bytes as xterm.js 6.1 does (its UTF-8 decoding, its VT500 parser states, its SGR, OSC 8,
  * cursor save and restore per screen, and resets), so it keeps track of the attributes xterm has.
  * A sequence cut at a chunk's end is followed into the next chunk; its bytes are not held back.
+ *
+ * `colors` is read each time a colour may be added, so output after a theme change takes the new
+ * theme's colours; what is already on screen keeps the colours it was written in.
  */
-export function createTermStyler(colors: TermStyleColors): (chunk: Uint8Array) => Uint8Array {
-  const BOLD = sgrBytes(truecolor(colors.bold));
-  const LINK = sgrBytes(truecolor(colors.link));
+export function createTermStyler(colors: () => TermStyleColors): (chunk: Uint8Array) => Uint8Array {
+  // Each colour's SGR, made again only when the colour changes: the styler compares them by identity.
+  let boldHex = '';
+  let linkHex = '';
+  let BOLD = new Uint8Array();
+  let LINK = new Uint8Array();
+  const takeColors = () => {
+    const { bold, link } = colors();
+    if (bold !== boldHex) [boldHex, BOLD] = [bold, sgrBytes(truecolor(bold))];
+    if (link !== linkHex) [linkHex, LINK] = [link, sgrBytes(truecolor(link))];
+  };
 
   // UTF-8 decoding: continuation bytes still to come, the code point so far, its smallest legal value.
   let pending = 0;
@@ -452,7 +463,10 @@ export function createTermStyler(colors: TermStyleColors): (chunk: Uint8Array) =
   };
 
   /** The colour xterm's foreground should hold now; null for the program's own. */
-  const wanted = () => (webLink ? LINK : bold && fg === null ? BOLD : null);
+  const wanted = () => {
+    takeColors();
+    return webLink ? LINK : bold && fg === null ? BOLD : null;
+  };
 
   return (chunk) => {
     let pieces: Uint8Array[] | undefined;
