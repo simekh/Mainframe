@@ -635,7 +635,9 @@ it('a resumed chat clears them too: Claude Code counts from #1 again in each run
 });
 
 it.each([
-  ['ends by itself before it has reported anything, as at a No to the trust question', 'none', { exitCode: 1, signal: null }, true],
+  ['ends by itself before it has reported anything', 'none', { exitCode: 1, signal: null }, true],
+  // Claude Code reports its trust question as `blocked`, kind permission, msg "trust this folder".
+  ['ends by itself while blocked, as at a No to the trust question', 'blocked', { exitCode: 1, signal: null }, true],
   ['ends by itself with code 0 before it has reported anything, as at an Esc there', 'none', { exitCode: 0, signal: null }, true],
   ['ends by itself after a report', 'idle', { exitCode: 1, signal: null }, false],
   ['ends by a signal', 'none', { exitCode: 0, signal: 1 }, false],
@@ -644,7 +646,7 @@ it.each([
 ] as const)('the manager says it stopped before it started when it %s', async (_, before, exit, early) => {
   const t = setup();
   const view = await t.service.start();
-  if (before === 'idle') t.service.noteStatus(view.session!.id, 'idle');
+  if (before === 'idle' || before === 'blocked') t.service.noteStatus(view.session!.id, before);
   if (before === 'quit') t.service.beginQuit();
   t.service.onSessionExit(view.session!.id, exit);
   expect(t.service.view()).toEqual(early ? { session: null, stoppedEarly: true } : { session: null });

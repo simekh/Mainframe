@@ -52,6 +52,11 @@ interface Session {
   resumed: boolean;
   /** It has reported a state: its chat is one the agent still has. */
   reported: boolean;
+  /**
+   * It has reported a state other than blocked: it got past any question asked before its first turn, such as Claude
+   * Code's about trusting the folder, which it reports as blocked.
+   */
+  begun?: boolean;
   /** The chat id last kept from its tool calls, so a call naming the same chat writes nothing. */
   noted?: string;
 }
@@ -66,7 +71,7 @@ export class ManagerService {
   private readonly sessionAgents = new Map<string, AgentName>();
   private starting: Promise<ManagerView> | null = null;
   private quitting = false;
-  /** The last session ended by itself before it reported anything, as at a No to the agent's question about trusting the folder. */
+  /** The last session ended by itself before it began, as at a No to the agent's question about trusting the folder. */
   private stoppedEarly = false;
 
   constructor(private readonly deps: ManagerServiceDeps) {
@@ -169,6 +174,7 @@ export class ManagerService {
     if (this.session?.id !== sessionId) return;
     this.session.turn.note(state);
     if (state !== null) this.session.reported = true;
+    if (state !== null && state !== 'blocked') this.session.begun = true;
   }
 
   /** A tool call of the running manager, as its agent names its chat: kept, so the next start resumes it. Never throws into the call. */
@@ -190,12 +196,11 @@ export class ManagerService {
     this.session = null;
     if (!session.turn.ending) this.markEnding(session);
     writeJsonAtomic(this.recordFile, session.record);
-    // Ended by itself before it reported anything. A quit, a closed pane, a restart (a signal) or a spawn that failed
-    // ends it for other reasons.
-    const early = !session.reported && !this.quitting && exit !== undefined && !exit.signal;
-    this.stoppedEarly = early;
-    // A resumed chat that did so with an error is one the agent no longer has.
-    if (session.resumed && early && exit.exitCode !== 0) {
+    // Ended by itself. A quit, a closed pane, a restart (a signal) or a spawn that failed ends it for other reasons.
+    const byItself = !this.quitting && exit !== undefined && !exit.signal;
+    this.stoppedEarly = byItself && !session.begun;
+    // A resumed chat that ended so with an error before reporting anything is one the agent no longer has.
+    if (session.resumed && byItself && !session.reported && exit.exitCode !== 0) {
       try {
         session.adapter.forgetManagerChat?.(this.dir);
       } catch (err) {

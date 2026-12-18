@@ -33,7 +33,7 @@ type HasSession = Pick<TaskView, 'session'>;
 
 function standingOf(task: HasSession, s: SessionState | undefined): Standing {
   if (!task.session) return 'closed';
-  // What the agent reports after a yes, before the task's own launch, is not the task's.
+  // What the agent reports at its question (Claude Code: blocked, "trust this folder") and after a yes is not the task's.
   if (task.session.asksTrust) return 'trust';
   if (!s?.status) return 'starting';
   // Idle until Claude submits the opening prompt: without this, every new task would flash

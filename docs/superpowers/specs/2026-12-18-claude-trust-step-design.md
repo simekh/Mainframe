@@ -17,6 +17,8 @@ in a terminal outside Mainframe. Installing and using Mainframe should need no s
   folder). It leaves no transcript.
 - The answer is kept per git repository root. A trusted parent folder doesn't count for a repo inside it.
 - Mainframe's early OSC 7501 answers don't disturb the question, and status reports work after a Yes.
+- While the question is up, plain `claude` reports `blocked`, kind `permission`, msg "trust this folder". So the
+  manager's pane already shows Needs input, and a step's card notifies.
 - No flag, setting or command accepts or checks trust (code.claude.com/docs/en/security, /permissions). Only the
   question itself does.
 
@@ -66,7 +68,7 @@ is Claude Code's). Codex and OpenCode launches don't change: Codex asks its own 
   "Asks to trust folder", which also notifies. The side panel shows a one-line note above the terminal: choose "Yes,
   I trust this folder" to start, No pauses the task.
 - **Manager:** it runs plain `claude` in the project folder, so the question already shows in its pane. A manager that
-  ends by itself before it has reported anything now says so: "The manager stopped before it started. If it asked
+  ends by itself before it began (no report other than blocked) now says so: "The manager stopped before it started. If it asked
   whether you trust this folder, Restart and choose yes." That replaces "Restart continues its chat".
 - **Several tasks at once:** each failed launch gets its own step and question. It is rare (a Claude Code manager has
   already been trusted), and answering one Yes and then the others is harmless.

@@ -250,7 +250,7 @@ export interface TaskView {
 export interface ManagerView {
   /** The running agent process, and the agent it runs; null before it starts and after it ends. */
   session: { id: string; startedWithPrompt: boolean; agent: AgentName } | null;
-  /** Its last session ended by itself before it reported anything, as at a No to the agent's question about trusting the folder. */
+  /** Its last session ended by itself before it began, as at a No to the agent's question about trusting the folder. */
   stoppedEarly?: true;
 }
 

@@ -349,7 +349,7 @@ export const claudeAgent: AgentAdapter = {
     answerStatusEarly: true,
   }),
   // "Error creating worktree: Workspace trust not yet accepted. Run `claude` once in this directory and accept the trust dialog…"
-  trust: { refused: (output) => /\btrust\b/i.test(output), step: claudeTrustStep },
+  trust: { refused: (output) => /trust/i.test(output), step: claudeTrustStep },
   taskModels: async () => CLAUDE_MODELS,
   recordedSession: readRecordedSession,
   chatKept,
