@@ -17,9 +17,11 @@ window.mainframe.onSettings(setView);
 export const loadSettings = (): Promise<void> =>
   window.mainframe.getSettings().then((next) => void setView(next), (err: unknown) => console.error(`[settings] could not get the settings: ${errorMessage(err)}`));
 
-/** Not over the setup screen, which has no Settings, nor over another dialog. */
+/** An app-wide dialog opens only off the setup screen, which has none, and over no other dialog. */
+export const canOpenDialog = (): boolean => setupView() === null && !document.querySelector('dialog:modal');
+
 export function openSettings(): void {
-  if (setupView() !== null || document.querySelector('dialog:modal')) return;
+  if (!canOpenDialog()) return;
   setOpen(true);
 }
 

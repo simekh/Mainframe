@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest';
 import {
   SHORTCUTS,
   accelerator,
@@ -8,10 +8,11 @@ import {
   systemOf,
   type Chord,
   type Mods,
+  type Shortcut,
   type System,
-} from './shortcuts'
+} from './shortcuts';
 
-const mods = (m: Partial<Mods>): Mods => ({ metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, ...m })
+const mods = (m: Partial<Mods>): Mods => ({ metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, ...m });
 
 describe('systemOf', () => {
   it.each([
@@ -20,9 +21,9 @@ describe('systemOf', () => {
     ['linux', 'linux'],
     ['freebsd', 'linux'],
   ] as const)('%s is %s', (platform, expected) => {
-    expect(systemOf(platform)).toBe(expected)
-  })
-})
+    expect(systemOf(platform)).toBe(expected);
+  });
+});
 
 describe('keyLabel', () => {
   it.each<[System, Chord, string]>([
@@ -42,9 +43,9 @@ describe('keyLabel', () => {
     ['windows', { mods: ['command'], key: 'click' }, 'Ctrl+click'],
     ['windows', { mods: [], key: 'right-click' }, 'Right-click'],
   ])('%s %j is %s', (system, chord, expected) => {
-    expect(keyLabel(chord, system)).toBe(expected)
-  })
-})
+    expect(keyLabel(chord, system)).toBe(expected);
+  });
+});
 
 describe('accelerator', () => {
   it.each<[Chord, string]>([
@@ -54,12 +55,12 @@ describe('accelerator', () => {
     [{ mods: ['command'], key: '-' }, 'Cmd+-'],
     [{ mods: ['command'], key: '0' }, 'Cmd+0'],
   ])('%j is %s', (chord, expected) => {
-    expect(accelerator(chord)).toBe(expected)
-  })
-})
+    expect(accelerator(chord)).toBe(expected);
+  });
+});
 
 describe('pressed', () => {
-  it.each<[string, (typeof SHORTCUTS)[keyof typeof SHORTCUTS], string, Partial<Mods>, System, boolean, (keyof Mods)[]?]>([
+  it.each<[string, Shortcut, string, Partial<Mods>, System, boolean, (keyof Mods)[]?]>([
     ['Ctrl+Shift+W closes a pane on Windows', SHORTCUTS.closePane, 'w', { ctrlKey: true, shiftKey: true }, 'windows', true],
     ['AltGr (Ctrl+Alt) does not', SHORTCUTS.closePane, 'w', { ctrlKey: true, shiftKey: true, altKey: true }, 'windows', false],
     ['Cmd+W closes a pane on the Mac', SHORTCUTS.closePane, 'w', { metaKey: true }, 'mac', true],
@@ -71,15 +72,15 @@ describe('pressed', () => {
     ['an ignored modifier may be down', SHORTCUTS.zoomIn, '+', { metaKey: true, shiftKey: true }, 'mac', true, ['shiftKey']],
     ['a modifier that is not ignored must match', SHORTCUTS.zoomIn, '+', { metaKey: true, shiftKey: true }, 'mac', false],
   ])('%s', (_name, shortcut, key, m, system, expected, ignore) => {
-    expect(pressed(shortcut, mods(m), key, system, ignore)).toBe(expected)
-  })
-})
+    expect(pressed(shortcut, mods(m), key, system, ignore)).toBe(expected);
+  });
+});
 
 describe('shortcutRows', () => {
   const find = (system: System, id: string) =>
     shortcutRows(system)
       .flatMap((g) => g.rows)
-      .find((r) => r.id === id)
+      .find((r) => r.id === id);
 
   it.each<[System, string, string[] | undefined, string | undefined]>([
     ['mac', 'contextMenu', undefined, undefined],
@@ -88,8 +89,8 @@ describe('shortcutRows', () => {
     ['mac', 'closePane', ['⌘W'], undefined],
     ['windows', 'closePane', ['Ctrl+Shift+W'], 'Plain Ctrl+W deletes a word in the terminal.'],
   ])('%s %s', (system, id, keys, note) => {
-    const row = find(system, id)
-    expect(row?.keys).toEqual(keys)
-    expect(row?.note).toBe(note)
-  })
-})
+    const row = find(system, id);
+    expect(row?.keys).toEqual(keys);
+    expect(row?.note).toBe(note);
+  });
+});

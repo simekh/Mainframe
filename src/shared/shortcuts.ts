@@ -2,43 +2,42 @@
 // the Keyboard Shortcuts dialog and the Mac menu read it, so the list cannot
 // drift from what the keys do. No electron import: main and renderer share this.
 
-export type System = 'mac' | 'windows' | 'linux'
+export type System = 'mac' | 'windows' | 'linux';
 
 export function systemOf(platform: NodeJS.Platform): System {
-  return platform === 'darwin' ? 'mac' : platform === 'win32' ? 'windows' : 'linux'
+  return platform === 'darwin' ? 'mac' : platform === 'win32' ? 'windows' : 'linux';
 }
 
 /** `command` is Cmd on the Mac and Ctrl elsewhere. */
-export type Mod = 'command' | 'ctrl' | 'shift' | 'alt'
+export type Mod = 'command' | 'ctrl' | 'shift' | 'alt';
 
 /**
  * `key` is a KeyboardEvent.key value, a lower-case letter, or one of '1…9',
  * 'click', 'right-click'. `by` marks a chord Mainframe does not match: it is
- * listed as text only.
+ * listed as text only, and says whose key it is.
  */
 export interface Chord {
-  mods: Mod[]
-  key: string
-  by?: 'terminal' | 'system'
+  mods: Mod[];
+  key: string;
+  by?: 'terminal' | 'system';
 }
 
-export type PerSystem<T> = { mac: T; other: T; windows?: T; linux?: T }
+export type PerSystem<T> = { mac: T; other: T; windows?: T; linux?: T };
 
-export type Group = 'Mainframe' | 'New task and to-dos' | 'Terminal' | 'Diff and images'
+const GROUPS = ['Mainframe', 'New task and to-dos', 'Terminal', 'Diff and images'] as const;
+export type Group = (typeof GROUPS)[number];
 
 export interface Shortcut {
-  group: Group
-  does: string
-  keys: PerSystem<Chord[] | null>
-  note?: Partial<PerSystem<string>>
+  group: Group;
+  does: string;
+  keys: PerSystem<Chord[] | null>;
+  note?: Partial<PerSystem<string>>;
 }
 
-const GROUPS: Group[] = ['Mainframe', 'New task and to-dos', 'Terminal', 'Diff and images']
-
-const cmd = (key: string, ...more: Mod[]): Chord => ({ mods: ['command', ...more], key })
-const plain = (key: string, ...mods: Mod[]): Chord => ({ mods, key })
-const text = (c: Chord, by: 'terminal' | 'system'): Chord => ({ ...c, by })
-const same = (keys: Chord[]): PerSystem<Chord[]> => ({ mac: keys, other: keys })
+const cmd = (key: string, ...more: Mod[]): Chord => ({ mods: ['command', ...more], key });
+const plain = (key: string, ...mods: Mod[]): Chord => ({ mods, key });
+const text = (c: Chord, by: 'terminal' | 'system'): Chord => ({ ...c, by });
+const same = (keys: Chord[]): PerSystem<Chord[]> => ({ mac: keys, other: keys });
 
 export const SHORTCUTS = {
   project: { group: 'Mainframe', does: 'Jump to project 1–9', keys: same([cmd('1…9')]) },
@@ -149,40 +148,45 @@ export const SHORTCUTS = {
   closeDiff: { group: 'Diff and images', does: 'Close the diff window', keys: same([plain('Escape'), cmd('w')]) },
   imagePrevious: { group: 'Diff and images', does: 'Previous image', keys: same([plain('ArrowLeft')]) },
   imageNext: { group: 'Diff and images', does: 'Next image', keys: same([plain('ArrowRight')]) },
-} satisfies Record<string, Shortcut>
+} satisfies Record<string, Shortcut>;
 
-export type ShortcutId = keyof typeof SHORTCUTS
+export type ShortcutId = keyof typeof SHORTCUTS;
 
-export type Mods = { metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }
+export type Mods = { metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean };
 
-function perSystem<T>(p: PerSystem<T>, system: System): T {
-  return system === 'mac' ? p.mac : (p[system] ?? p.other)
+/** For handlers that, as before the table, take their key with any modifiers down. */
+export const ANY_MODS: (keyof Mods)[] = ['metaKey', 'ctrlKey', 'shiftKey', 'altKey'];
+
+function perSystem<T>(p: Partial<PerSystem<T>>, system: System): T | undefined {
+  return system === 'mac' ? p.mac : (p[system] ?? p.other);
 }
 
 export function chordsFor(s: Shortcut, system: System): Chord[] {
-  return perSystem(s.keys, system) ?? []
+  return perSystem(s.keys, system) ?? [];
 }
 
 /** Exactly the chord's modifiers are down, apart from those in `ignore`. */
 export function held(chord: Chord, e: Mods, onMac: boolean, ignore: (keyof Mods)[] = []): boolean {
-  const command = chord.mods.includes('command')
+  const command = chord.mods.includes('command');
   const wanted: Mods = {
     metaKey: command && onMac,
     ctrlKey: chord.mods.includes('ctrl') || (command && !onMac),
     shiftKey: chord.mods.includes('shift'),
     altKey: chord.mods.includes('alt'),
-  }
-  return (Object.keys(wanted) as (keyof Mods)[]).every((m) => ignore.includes(m) || !!e[m] === wanted[m])
+  };
+  // `!!`: test doubles leave a modifier that isn't down out.
+  return ANY_MODS.every((m) => ignore.includes(m) || !!e[m] === wanted[m]);
 }
 
 /** `key` is what the caller reads from the event (`e.key`, a letter helper, …). */
 export function pressed(s: Shortcut, e: Mods, key: string, system: System, ignore?: (keyof Mods)[]): boolean {
-  return chordsFor(s, system).some((c) => !c.by && c.key === key && held(c, e, system === 'mac', ignore))
+  return chordsFor(s, system).some((c) => !c.by && c.key === key && held(c, e, system === 'mac', ignore));
 }
 
-const MAC_SYMBOL: Record<Mod, string> = { ctrl: '⌃', alt: '⌥', shift: '⇧', command: '⌘' }
-const WORD_ORDER: Mod[] = ['command', 'ctrl', 'alt', 'shift']
-const MAC_ORDER: Mod[] = ['ctrl', 'alt', 'shift', 'command']
+const MAC_ORDER: Mod[] = ['ctrl', 'alt', 'shift', 'command'];
+const MAC_SYMBOL: Record<Mod, string> = { ctrl: '⌃', alt: '⌥', shift: '⇧', command: '⌘' };
+const WORD_ORDER: Mod[] = ['command', 'ctrl', 'alt', 'shift'];
+const WORD: Record<Mod, string> = { command: 'Ctrl', ctrl: 'Ctrl', alt: 'Alt', shift: 'Shift' };
 const KEY_NAME: Record<string, string> = {
   ArrowUp: '↑',
   ArrowDown: '↓',
@@ -192,63 +196,52 @@ const KEY_NAME: Record<string, string> = {
   PageUp: 'PgUp',
   PageDown: 'PgDn',
   '-': '−',
-}
-const MAC_KEY_NAME: Record<string, string> = { Enter: '↩', Backspace: '⌫' }
+};
+const MAC_KEY_NAME: Record<string, string> = { Enter: '↩', Backspace: '⌫' };
 
 export function keyLabel(chord: Chord, system: System): string {
-  const mac = system === 'mac'
-  const key = chord.key
-  const name = mac ? (MAC_KEY_NAME[key] ?? KEY_NAME[key]) : KEY_NAME[key]
-  const base =
-    name ?? (key === 'right-click' ? 'Right-click' : key.length === 1 ? key.toUpperCase() : key)
+  const mac = system === 'mac';
+  const key = chord.key;
+  const name = mac ? (MAC_KEY_NAME[key] ?? KEY_NAME[key]) : KEY_NAME[key];
+  const base = name ?? (key === 'right-click' ? 'Right-click' : key.length === 1 ? key.toUpperCase() : key);
   if (mac) {
-    const symbols = MAC_ORDER.filter((m) => chord.mods.includes(m)).map((m) => MAC_SYMBOL[m]).join('')
-    return symbols + (key === 'click' ? '-click' : base)
+    const symbols = MAC_ORDER.filter((m) => chord.mods.includes(m)).map((m) => MAC_SYMBOL[m]).join('');
+    return symbols + (key === 'click' ? '-click' : base);
   }
-  const words = WORD_ORDER.filter((m) => chord.mods.includes(m)).map((m) => (m === 'command' || m === 'ctrl' ? 'Ctrl' : m === 'alt' ? 'Alt' : 'Shift'))
-  return [...new Set(words), base].join('+')
+  const words = WORD_ORDER.filter((m) => chord.mods.includes(m)).map((m) => WORD[m]);
+  return [...new Set(words), base].join('+');
 }
 
-const ACCELERATOR_KEY: Record<string, string> = {
-  '+': 'Plus',
-  ArrowUp: 'Up',
-  ArrowDown: 'Down',
-  ArrowLeft: 'Left',
-  ArrowRight: 'Right',
-}
+const ACCELERATOR_MOD: Record<Mod, string> = { command: 'Cmd', ctrl: 'Ctrl', alt: 'Alt', shift: 'Shift' };
 
 /** Electron accelerator, for the Mac menu. */
 export function accelerator(chord: Chord): string {
-  const names: Record<Mod, string> = { command: 'Cmd', ctrl: 'Ctrl', alt: 'Alt', shift: 'Shift' }
-  const mods = (['ctrl', 'alt', 'shift', 'command'] as Mod[]).filter((m) => chord.mods.includes(m)).map((m) => names[m])
-  const key = ACCELERATOR_KEY[chord.key] ?? (chord.key.length === 1 ? chord.key.toUpperCase() : chord.key)
-  return [...mods, key].join('+')
+  const mods = MAC_ORDER.filter((m) => chord.mods.includes(m)).map((m) => ACCELERATOR_MOD[m]);
+  const key = chord.key === '+' ? 'Plus' : chord.key.length === 1 ? chord.key.toUpperCase() : chord.key;
+  return [...mods, key].join('+');
 }
 
 export interface ShortcutRow {
-  id: ShortcutId
-  does: string
-  keys: string[]
-  note?: string
+  id: ShortcutId;
+  does: string;
+  keys: string[];
+  note?: string;
 }
 
 export function shortcutRows(system: System): { group: Group; rows: ShortcutRow[] }[] {
-  const entries = Object.entries(SHORTCUTS) as [ShortcutId, Shortcut][]
+  const entries = Object.entries(SHORTCUTS) as [ShortcutId, Shortcut][];
   return GROUPS.map((group) => ({
     group,
     rows: entries
-      .filter(([, s]) => s.group === group && perSystem(s.keys, system) !== null)
-      .map(([id, s]) => {
-        const note = s.note && (system === 'mac' ? s.note.mac : (s.note[system] ?? s.note.other))
-        return {
-          id,
-          does: s.does,
-          keys: chordsFor(s, system).map((c) => keyLabel(c, system)),
-          ...(note ? { note } : {}),
-        }
-      }),
-  }))
+      .filter(([, s]) => s.group === group && chordsFor(s, system).length > 0)
+      .map(([id, s]) => ({
+        id,
+        does: s.does,
+        keys: chordsFor(s, system).map((c) => keyLabel(c, system)),
+        note: s.note && perSystem(s.note, system),
+      })),
+  }));
 }
 
 export const ALTGR_NOTE =
-  'On Windows and Linux no key shortcut takes AltGr, which Windows reports as Ctrl+Alt, so it types @, {, [ and the rest as usual.'
+  'On Windows and Linux no key shortcut takes AltGr, which Windows reports as Ctrl+Alt, so it types @, {, [ and the rest as usual.';

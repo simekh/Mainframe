@@ -1,6 +1,6 @@
 import { createEffect, createSignal, createUniqueId, For, type JSX, Match, onCleanup, onMount, Show, Switch } from 'solid-js';
 import { httpUrl } from '../../../shared/httpUrl';
-import { pressed, SHORTCUTS, systemOf } from '../../../shared/shortcuts';
+import { ANY_MODS, pressed, SHORTCUTS, systemOf } from '../../../shared/shortcuts';
 import type { NewCard, StartCheck, TodoCard } from '../../../shared/types';
 import { now } from '../board/ageClock';
 import StartCheckWarning from '../board/StartCheckWarning';
@@ -146,7 +146,7 @@ export default function TicketPanel(props: {
   // Esc closes the ticket of the project the owner works in, unless a modal dialog or a menu is open: that takes the
   // Esc. A terminal keeps its own Esc, which never reaches the document.
   const onKeyDown = (e: KeyboardEvent) => {
-    const esc = pressed(SHORTCUTS.closeTicket, e, e.key, systemOf(window.mainframe.platform), ['metaKey', 'ctrlKey', 'shiftKey', 'altKey']);
+    const esc = pressed(SHORTCUTS.closeTicket, e, e.key, systemOf(window.mainframe.platform), ANY_MODS);
     if (esc && isFocused(project.dir) && !document.querySelector('dialog:modal, :popover-open')) props.onClose();
   };
   document.addEventListener('keydown', onKeyDown);
