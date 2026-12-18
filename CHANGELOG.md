@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Fixed: Setup finds Claude Code, Codex and OpenCode installed with Homebrew, and Claude Code installed with WinGet, instead of asking you to pick them by hand.
+
 ## 0.4.0 · 18 Dec 2026
 
 New: The New task box has one text box instead of a title and a description; Mainframe gives the task a short name from it.

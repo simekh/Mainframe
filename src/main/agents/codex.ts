@@ -3,7 +3,7 @@ import { join, posix, win32 } from 'node:path';
 import * as z from 'zod/v4';
 import { MIN_CODEX_VERSION, type ModelChoices, type ProgramCheck } from '../../shared/types';
 import { findExecutable, type ExecutableFiles, type ExecutableLookup } from '../pty/findExecutable';
-import { checkProgram, findProgram, type FindOptions, type VersionRunner } from '../setup/programChecks';
+import { checkProgram, findProgram, homebrewPlaces, type FindOptions, type VersionRunner } from '../setup/programChecks';
 import { writeJsonAtomic } from '../tasks/taskStore';
 import { MANAGER_TOOL_TIMEOUT_MS } from '../todo/syncRun';
 import { MANAGER_CARD_READS, MANAGER_CARD_WRITES, TASK_CARD_TOOLS } from '../mcp/cardToolNames';
@@ -83,7 +83,7 @@ export function parseCodexVersion(stdout: string): string | null {
 const checkCodex = (path: string, run: VersionRunner, files: ExecutableFiles) =>
   checkProgram(path, parseCodexVersion, MIN_CODEX_VERSION, run, files);
 
-/** Where codex may be: PATH, then its installer's folder, which the installer may not have put on PATH. */
+/** Where codex may be: PATH, its installer's folder (which the installer may not have put on PATH), then Homebrew's. */
 export function codexPlaces(lookup: ExecutableLookup): string[] {
   const { env } = lookup;
   const places = [findExecutable('codex', lookup)];
@@ -92,6 +92,7 @@ export function codexPlaces(lookup: ExecutableLookup): string[] {
   } else if (env.HOME) {
     places.push(posix.join(env.HOME, '.local', 'bin', 'codex'));
   }
+  places.push(...homebrewPlaces('codex', lookup.platform));
   return [...new Set(places.filter((place) => place !== null))];
 }
 

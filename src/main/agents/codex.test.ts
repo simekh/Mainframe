@@ -25,11 +25,13 @@ describe('codexPlaces', () => {
   const CODEX = '/home/u/.local/bin/codex';
   const WIN_CODEX = 'C:\\Users\\u\\AppData\\Local\\Programs\\OpenAI\\Codex\\bin\\codex.exe';
 
-  it("posix: PATH's codex, then the installer's file under HOME, once each", () => {
-    expect(codexPlaces(mac({ PATH: '/usr/bin', HOME: '/home/u' }))).toEqual([CODEX]);
-    expect(codexPlaces(mac({ PATH: '/usr/bin', HOME: '/home/u' }, '/usr/bin/codex'))).toEqual(['/usr/bin/codex', CODEX]);
-    expect(codexPlaces(mac({ PATH: '/home/u/.local/bin', HOME: '/home/u' }, CODEX))).toEqual([CODEX]);
-    expect(codexPlaces(mac({ PATH: '/usr/bin' }))).toEqual([]);
+  const BREW = ['/opt/homebrew/bin/codex', '/usr/local/bin/codex'];
+
+  it("posix: PATH's codex, then the installer's file under HOME, then Homebrew's, once each", () => {
+    expect(codexPlaces(mac({ PATH: '/usr/bin', HOME: '/home/u' }))).toEqual([CODEX, ...BREW]);
+    expect(codexPlaces(mac({ PATH: '/usr/bin', HOME: '/home/u' }, '/usr/bin/codex'))).toEqual(['/usr/bin/codex', CODEX, ...BREW]);
+    expect(codexPlaces(mac({ PATH: '/home/u/.local/bin', HOME: '/home/u' }, CODEX))).toEqual([CODEX, ...BREW]);
+    expect(codexPlaces(mac({ PATH: '/usr/bin' }))).toEqual(BREW);
   });
 
   it("win32: the installer's codex.exe under LOCALAPPDATA", () => {

@@ -45,6 +45,15 @@ export async function checkProgram(
   return { state: isAtLeast(version, min) ? 'found' : 'too-old', path, version };
 }
 
+/**
+ * `name` in Homebrew's bin folder at each of its default prefixes for the platform, where its casks and formulae link
+ * their commands. An app started from the Dock or a launcher may not have that folder on PATH.
+ */
+export function homebrewPlaces(name: string, platform: NodeJS.Platform): string[] {
+  const prefixes = platform === 'darwin' ? ['/opt/homebrew', '/usr/local'] : platform === 'linux' ? ['/home/linuxbrew/.linuxbrew'] : [];
+  return prefixes.map((prefix) => posix.join(prefix, 'bin', name));
+}
+
 export type FindOptions = { fromEnv?: string; saved?: string[]; lookup: ExecutableLookup; run: VersionRunner };
 
 /**
