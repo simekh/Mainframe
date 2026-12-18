@@ -93,6 +93,18 @@ export type ProgramCheck = {
   version?: string;
 } & ({ state: 'found'; path: string } | { state: Exclude<CheckState, 'found'> });
 
+/** What this computer offers to install git: a button that runs its installer, a command to run in a terminal, or only the download page. */
+export type GitInstall = { kind: 'run' } | { kind: 'command'; command: string } | { kind: 'link' };
+
+/** The installer was started and git doesn't work yet; or why it couldn't run. */
+export type GitInstalling = 'running' | 'no-winget' | { failed: string } | null;
+
+/** The name and email git puts on commits. */
+export interface GitIdentity {
+  name: string;
+  email: string;
+}
+
 /** Which agents Mainframe uses, and the one the manager, the Todo sync and new tasks run on. */
 export interface AgentChoice {
   ticked: AgentName[];
