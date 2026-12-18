@@ -3555,6 +3555,20 @@ describe('naming a New Task task', () => {
     expect(t.warnings).toEqual([expect.stringContaining('Could not name the task Fix login')]);
   });
 
+  it("a run stopped part way still has its agent tidy up after it, from what it printed (OpenCode's saved session)", async () => {
+    const t = setup();
+    t.agents.settings.opencode = { syncModel: 'prov/mini' };
+    const afterRun = vi.spyOn(ADAPTERS.opencode.naming, 'afterRun').mockImplementation(() => {});
+    await t.service.start({ ...BOX_TASK, agent: 'opencode' });
+    await settle();
+
+    t.namingRuns[0].fail(Object.assign(new Error('The sync took longer than 1 minutes and was stopped'), { stdout: '{"sessionID":"ses_1"}' }));
+    await settle();
+
+    expect(afterRun).toHaveBeenCalledWith(expect.objectContaining({ stdout: '{"sessionID":"ses_1"}' }));
+    afterRun.mockRestore();
+  });
+
   it('names no task discarded before the answer came', async () => {
     const t = roundSetup();
     const view = await t.service.start(BOX_TASK);

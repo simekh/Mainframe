@@ -329,7 +329,17 @@ export class TaskService {
       const input = namingPrompt(task.description);
       const run = (this.deps.runSync ?? runSync)({ ...spec, input, timeoutMs: NAMING_TIMEOUT_MS, platform: this.deps.platform });
       this.naming.set(task.id, run.cancel);
-      const stdout = await run.done.finally(() => this.naming.delete(task.id));
+      let stdout: string;
+      try {
+        stdout = await run.done;
+      } catch (err) {
+        // A stopped run may have saved something already (OpenCode's session), which what it printed names.
+        const printed = (err as { stdout?: unknown }).stdout;
+        if (typeof printed === 'string') naming.afterRun?.({ bin, dir, env, stdout: printed });
+        throw err;
+      } finally {
+        this.naming.delete(task.id);
+      }
       naming.afterRun?.({ bin, dir, env, stdout });
       if (this.quitting || task.place === 'discarded') return;
       const name = cleanName(naming.readAnswer(stdout));
