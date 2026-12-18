@@ -45,6 +45,27 @@ export async function checkProgram(
   return { state: isAtLeast(version, min) ? 'found' : 'too-old', path, version };
 }
 
+// Homebrew's default prefixes (on a Mac, Apple silicon's, then Intel's).
+const HOMEBREW_PREFIXES: Partial<Record<NodeJS.Platform, string[]>> = {
+  darwin: ['/opt/homebrew', '/usr/local'],
+  linux: ['/home/linuxbrew/.linuxbrew'],
+};
+
+/**
+ * `name` in the bin folder of each of Homebrew's default prefixes, where its casks and formulae link their commands. An
+ * app started from the Dock or a launcher may not have that folder on PATH. None in e2e, whose stand-in computer has
+ * only its own folders: a developer's real agents must stay hidden from it.
+ */
+export function homebrewPlaces(name: string, lookup: ExecutableLookup): string[] {
+  if (lookup.env.MAINFRAME_E2E === '1') return [];
+  return (HOMEBREW_PREFIXES[lookup.platform] ?? []).map((prefix) => posix.join(prefix, 'bin', name));
+}
+
+/** Node on PATH, else in Homebrew's folders; null when there is none. Claude Code tasks' hooks run it. */
+export function nodePath(lookup: ExecutableLookup): string | null {
+  return findExecutable('node', lookup) ?? homebrewPlaces('node', lookup).find((place) => lookup.files.isExecutableFile(place)) ?? null;
+}
+
 export type FindOptions = { fromEnv?: string; saved?: string[]; lookup: ExecutableLookup; run: VersionRunner };
 
 /**

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { MIN_CLAUDE_VERSION } from '../../shared/types';
 import { fakeRun } from '../testing/fakeRun';
-import { files, mac, NODE, win } from '../testing/lookups';
+import { files, linux, mac, NODE, win } from '../testing/lookups';
 import {
   checkClaude,
   claudeAgent,
@@ -130,7 +130,7 @@ it.each(['taskStart', 'taskReopen'] as const)(
   (launch) => {
     const dir = mkdtempSync(join(tmpdir(), 'mainframe-task-mcp-'));
     const mcp = { url: 'http://127.0.0.1:5000/mcp', token: 'task-token' };
-    const { argv } = claudeAgent[launch]({ bin: 'claude', nodeBin: NODE, taskDir: dir, slug: 's', name: 'p-s', sessionId: U, prompt: 'P', addDir: '/b', mcp });
+    const { argv } = claudeAgent[launch]({ bin: 'claude', nodeBin: NODE, taskDir: dir, projectDir: dir, slug: 's', name: 'p-s', sessionId: U, prompt: 'P', addDir: '/b', mcp });
     const file = join(dir, 'mcp.json');
     expect(argv.slice(argv.indexOf('--mcp-config'), argv.indexOf('--settings'))).toEqual(['--mcp-config', file]);
     expect(readFileSync(file, 'utf8')).toBe(mcpConfigJson(mcp.url, mcp.token));
@@ -141,7 +141,7 @@ it.each(['taskStart', 'taskReopen'] as const)(
     );
     expect(Object.keys(settings.hooks)).toEqual(['SessionStart', 'UserPromptSubmit', 'Stop']);
 
-    const plain = claudeAgent[launch]({ bin: 'claude', nodeBin: NODE, taskDir: dir, slug: 's', name: 'p-s', sessionId: U, prompt: 'P' });
+    const plain = claudeAgent[launch]({ bin: 'claude', nodeBin: NODE, taskDir: dir, projectDir: dir, slug: 's', name: 'p-s', sessionId: U, prompt: 'P' });
     expect(plain.argv).not.toContain('--mcp-config');
     expect(JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8')).permissions).toBeUndefined();
   },
@@ -227,7 +227,7 @@ it('the recorded session is the id SessionStart gave, whether or not Claude Code
 it('Claude Code needs Node', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'mainframe-no-node-'));
   const claude = ADAPTERS.claude;
-  expect(() => claude.taskStart({ bin: 'claude', nodeBin: null, taskDir: dir, slug: 's', name: 'p-s', sessionId: U, prompt: 'P' })).toThrow(
+  expect(() => claude.taskStart({ bin: 'claude', nodeBin: null, taskDir: dir, projectDir: dir, slug: 's', name: 'p-s', sessionId: U, prompt: 'P' })).toThrow(
     NODE_NEEDED,
   );
   await expect(
@@ -244,9 +244,11 @@ it('Claude Code needs Node', async () => {
 const claudeOutput = (version: string) => `${version} (Claude Code)\n`;
 const NATIVE = '/Users/x/.local/bin/claude';
 const mapPath = { PATH: '/usr/bin', HOME: '/Users/x' };
+const BREW = ['/opt/homebrew/bin/claude', '/usr/local/bin/claude'];
 
 const WIN_NATIVE = 'C:\\Users\\x\\.local\\bin\\claude.exe';
 const WIN_NPM = 'C:\\Users\\x\\AppData\\Roaming\\npm\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe';
+const WIN_WINGET = 'C:\\Users\\x\\AppData\\Local\\Microsoft\\WinGet\\Links\\claude.exe';
 const winEnv = { Path: 'C:\\bin', USERPROFILE: 'C:\\Users\\x', APPDATA: 'C:\\Users\\x\\AppData\\Roaming' };
 // A custom npm prefix (nvm-windows, fnm, Volta): claude.cmd on PATH there, the package beside it.
 const PREFIX = 'D:\\nvm\\v26';
@@ -268,24 +270,28 @@ describe('parseClaudeVersion', () => {
 });
 
 describe('claudePlaces', () => {
-  it('darwin: the native installer folder, when PATH has no claude', () => {
-    expect(claudePlaces(mac(mapPath))).toEqual([NATIVE]);
+  it("darwin: the native installer folder, then Homebrew's, when PATH has no claude", () => {
+    expect(claudePlaces(mac(mapPath))).toEqual([NATIVE, ...BREW]);
   });
 
   it("darwin: PATH's claude comes first", () => {
-    expect(claudePlaces(mac(mapPath, '/usr/bin/claude'))).toEqual(['/usr/bin/claude', NATIVE]);
+    expect(claudePlaces(mac(mapPath, '/usr/bin/claude'))).toEqual(['/usr/bin/claude', NATIVE, ...BREW]);
   });
 
   it('darwin: a claude found on PATH that is the native one is listed once', () => {
-    expect(claudePlaces(mac({ PATH: '/Users/x/.local/bin', HOME: '/Users/x' }, NATIVE))).toEqual([NATIVE]);
+    expect(claudePlaces(mac({ PATH: '/Users/x/.local/bin', HOME: '/Users/x' }, NATIVE))).toEqual([NATIVE, ...BREW]);
   });
 
   it('darwin: with no HOME there is no native place', () => {
-    expect(claudePlaces(mac({ PATH: '/usr/bin' }))).toEqual([]);
+    expect(claudePlaces(mac({ PATH: '/usr/bin' }))).toEqual(BREW);
+  });
+
+  it("e2e's stand-in computer lists no Homebrew place, so a developer's real claude stays hidden", () => {
+    expect(claudePlaces(mac({ ...mapPath, MAINFRAME_E2E: '1' }))).toEqual([NATIVE]);
   });
 
   it('darwin: never lists the Windows places', () => {
-    expect(claudePlaces(mac({ ...mapPath, APPDATA: '/appdata', USERPROFILE: '/profile' }))).toEqual([NATIVE]);
+    expect(claudePlaces(mac({ ...mapPath, APPDATA: '/appdata', USERPROFILE: '/profile' }))).toEqual([NATIVE, ...BREW]);
   });
 
   it("win32: PATH's claude.exe, the native installer's file, then npm's real executable", () => {
@@ -438,6 +444,17 @@ describe('findClaude', () => {
     const lookup = mac(mapPath, NATIVE);
     const run = fakeRun({ [NATIVE]: current });
     expect(await findClaude({ saved: ['/gone/claude'], lookup, run })).toEqual({ state: 'found', path: NATIVE, version: '2.1.319' });
+  });
+
+  // Common install folders that an app started from the Dock or a launcher may not have on PATH.
+  it.each([
+    ['Homebrew on Apple silicon', mac, mapPath, '/opt/homebrew/bin/claude'],
+    ['Homebrew on an Intel Mac', mac, mapPath, '/usr/local/bin/claude'],
+    ['Homebrew on Linux', linux, { PATH: '/usr/bin', HOME: '/home/x' }, '/home/linuxbrew/.linuxbrew/bin/claude'],
+    ['WinGet', win, { Path: 'C:\\bin', LOCALAPPDATA: 'C:\\Users\\x\\AppData\\Local' }, WIN_WINGET],
+  ])('finds the claude %s installs, though PATH does not name its folder', async (_, lookupOn, env, path) => {
+    const run = fakeRun({ [path]: current });
+    expect(await findClaude({ lookup: lookupOn(env, path), run })).toEqual({ state: 'found', path, version: '2.1.319' });
   });
 
   it("an old claude on PATH does not hide a current one in the native folder", async () => {

@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, posix, win32 } from 'node:path';
 import { MIN_OPENCODE_VERSION, type OpencodeChoices, type ProgramCheck } from '../../shared/types';
 import { findExecutable, type ExecutableFiles, type ExecutableLookup } from '../pty/findExecutable';
-import { checkProgram, findProgram, type FindOptions, type VersionRunner } from '../setup/programChecks';
+import { checkProgram, findProgram, homebrewPlaces, type FindOptions, type VersionRunner } from '../setup/programChecks';
 import { MANAGER_CARD_READS, MANAGER_CARD_WRITES, TASK_CARD_TOOLS } from '../mcp/cardToolNames';
 import type { AgentAdapter, Instructions, LaunchArgs, LaunchBase, ManagerLaunch, ModelPick, TaskMcp } from './agent';
 import { apiList, listModels, listTaskModels, makeOpencodeNaming, makeOpencodeSync } from './opencodeSync';
@@ -91,7 +91,7 @@ export function parseOpencodeVersion(stdout: string): string | null {
 const checkOpencode = (path: string, run: VersionRunner, files: ExecutableFiles) =>
   checkProgram(path, parseOpencodeVersion, MIN_OPENCODE_VERSION, run, files);
 
-/** Where opencode may be: PATH, then its installer's folder (`~/.opencode/bin`, which the installer may not have put on PATH). */
+/** Where opencode may be: PATH, its installer's folder (`~/.opencode/bin`, which the installer may not have put on PATH), then Homebrew's. */
 export function opencodePlaces(lookup: ExecutableLookup): string[] {
   const { env } = lookup;
   const places = [findExecutable('opencode', lookup)];
@@ -100,6 +100,7 @@ export function opencodePlaces(lookup: ExecutableLookup): string[] {
   } else if (env.HOME) {
     places.push(posix.join(env.HOME, '.opencode', 'bin', 'opencode'));
   }
+  places.push(...homebrewPlaces('opencode', lookup));
   return [...new Set(places.filter((place) => place !== null))];
 }
 

@@ -16,7 +16,7 @@ describe('the agent adapters', () => {
   let o: TaskStart;
   beforeAll(() => {
     dir = mkdtempSync(join(tmpdir(), 'mainframe-adapters-'));
-    o = { bin: 'claude', nodeBin: 'node', taskDir: dir, slug: 's', name: 'p-s', sessionId: UUID_1, prompt: 'P' };
+    o = { bin: 'claude', nodeBin: 'node', taskDir: dir, projectDir: dir, slug: 's', name: 'p-s', sessionId: UUID_1, prompt: 'P' };
   });
 
   it('each adapter is filed under its own name', () => {

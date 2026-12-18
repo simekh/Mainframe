@@ -9,6 +9,7 @@ import type { AgentInUse, LaunchArgs } from '../agents/agent';
 import { ADAPTERS } from '../agents/adapters';
 import { hookSettings, managerArgv, mcpConfigJson, SESSION_START_FILE } from '../agents/claude';
 import { isOpencodeSessionId, makeOpencodeAgent } from '../agents/opencode';
+import { ownStatusLineEnv } from '../testing/claudeConfig';
 import { NODE } from '../testing/lookups';
 import { ManagerService } from './managerService';
 import { rolePrompt } from './rolePrompt';
@@ -51,7 +52,7 @@ function setup() {
       projectDir,
       dataDir,
       nodeBin: NODE,
-      env: {},
+      env: ownStatusLineEnv(),
       mcp,
       agent: () => inUse,
       onChange: (view) => changes.push(view),

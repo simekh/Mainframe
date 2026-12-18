@@ -3,6 +3,8 @@
 ## Unreleased
 
 New: Keyboard Shortcuts lists every key for your system; open it from Settings, or the Mac's app menu.
+Fixed: Setup finds Claude Code, Codex and OpenCode installed with Homebrew, and Claude Code installed with WinGet, instead of asking you to pick them by hand.
+New: Claude Code sessions show a status line with context used, model, effort, branch or worktree, cache time left and usage limits, unless you have a status line of your own.
 Fixed: On macOS 26, Mainframe's icon no longer sits on a grey square.
 
 ## 0.4.0 · 18 Dec 2026

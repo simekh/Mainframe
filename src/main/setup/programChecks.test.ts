@@ -5,7 +5,7 @@ import { MIN_CLAUDE_VERSION } from '../../shared/types';
 import { buildSpawnEnv } from '../pty/spawnEnv';
 import { fakeRun } from '../testing/fakeRun';
 import { mac, win } from '../testing/lookups';
-import { checkGit, isAtLeast, runVersion, type VersionRunner } from './programChecks';
+import { checkGit, isAtLeast, nodePath, runVersion, type VersionRunner } from './programChecks';
 
 const mapPath = { PATH: '/usr/bin', HOME: '/Users/x' };
 const winEnv = { Path: 'C:\\bin', USERPROFILE: 'C:\\Users\\x', APPDATA: 'C:\\Users\\x\\AppData\\Roaming' };
@@ -67,6 +67,17 @@ describe('checkGit', () => {
     const lookup = mac(mapPath, '/usr/bin/git', `${TOOLS}/usr/bin/git`);
     expect(await checkGit(lookup, runner({ ...toolsInstalled, '/usr/bin/git --version': null }))).toEqual({ state: 'broken', path: '/usr/bin/git' });
     expect(await checkGit(lookup, runner({ ...toolsInstalled, '/usr/bin/git --version': 'hello\n' }))).toEqual({ state: 'broken', path: '/usr/bin/git' });
+  });
+});
+
+// Claude Code tasks need node for their hooks: a node only Homebrew has must be found as claude is.
+describe('nodePath', () => {
+  it.each([
+    ["PATH's node first", mac(mapPath, '/usr/bin/node', '/opt/homebrew/bin/node'), '/usr/bin/node'],
+    ["Homebrew's node when PATH has none", mac(mapPath, '/opt/homebrew/bin/node'), '/opt/homebrew/bin/node'],
+    ['none anywhere', mac(mapPath), null],
+  ])('%s', (_, lookup, expected) => {
+    expect(nodePath(lookup)).toBe(expected);
   });
 });
 

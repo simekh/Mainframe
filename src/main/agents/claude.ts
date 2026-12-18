@@ -2,10 +2,11 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, posix, win32 } from 'node:path';
 import { MIN_CLAUDE_VERSION, type ModelChoices, type ProgramCheck } from '../../shared/types';
 import { findExecutable, searchDirs, type ExecutableFiles, type ExecutableLookup } from '../pty/findExecutable';
-import { checkProgram, findProgram, type FindOptions, type VersionRunner } from '../setup/programChecks';
+import { checkProgram, findProgram, homebrewPlaces, type FindOptions, type VersionRunner } from '../setup/programChecks';
 import { MANAGER_TOOL_TIMEOUT_MS, syncPrompt } from '../todo/syncRun';
 import { MANAGER_CARD_READS, TASK_CARD_TOOLS } from '../mcp/cardToolNames';
-import type { AgentAdapter, Instructions, LaunchArgs, ManagerLaunch, ModelPick, SyncWords, TaskMcp, TrustStep, TrustStepOptions } from './agent';
+import type { AgentAdapter, Instructions, LaunchArgs, ManagerLaunch, ModelPick, SyncWords, TaskMcp, TaskReopen, TaskStart, TrustStep, TrustStepOptions } from './agent';
+import { defaultStatusLine, type StatusLine } from './claudeStatusLine';
 import { chatKept, readResumableSession } from './claudeChat';
 import { claudeNaming, isMcpToolName, prepareClaudeSync, readSyncAnswer } from './claudeSync';
 
@@ -15,17 +16,18 @@ export function parseClaudeVersion(stdout: string): string | null {
 }
 
 /**
- * Where claude may be, after a saved path: PATH, the native installer's file, and on Windows npm's
- * real executable (npm's `claude.cmd` is a launcher script Mainframe never runs). That executable
- * is in the package beside `claude.cmd`, in the global folder of whichever npm prefix is on PATH
- * (a version manager's, say), or else of the default one in %APPDATA%. On macOS and Linux npm's
- * `claude` sits beside `node`, which is on PATH, so PATH covers it.
+ * Where claude may be, after a saved path: PATH, the native installer's file, then Homebrew's (macOS
+ * and Linux) or on Windows WinGet's link and npm's real executable (npm's `claude.cmd` is a launcher
+ * script Mainframe never runs). That executable is in the package beside `claude.cmd`, in the global
+ * folder of whichever npm prefix is on PATH (a version manager's, say), or else of the default one in
+ * %APPDATA%. On macOS and Linux npm's `claude` sits beside `node`, on PATH when node is.
  */
 export function claudePlaces(lookup: ExecutableLookup): string[] {
   const { env } = lookup;
   const places = [findExecutable('claude', lookup)];
   if (lookup.platform === 'win32') {
     if (env.USERPROFILE) places.push(win32.join(env.USERPROFILE, '.local', 'bin', 'claude.exe'));
+    if (env.LOCALAPPDATA) places.push(win32.join(env.LOCALAPPDATA, 'Microsoft', 'WinGet', 'Links', 'claude.exe'));
     // On Windows a file is executable when it is there, so this asks whether claude.cmd is.
     const npmFolders = searchDirs(lookup).filter((dir) => lookup.files.isExecutableFile(win32.join(dir, 'claude.cmd')));
     if (env.APPDATA) npmFolders.push(win32.join(env.APPDATA, 'npm'));
@@ -33,6 +35,7 @@ export function claudePlaces(lookup: ExecutableLookup): string[] {
   } else if (env.HOME) {
     places.push(posix.join(env.HOME, '.local', 'bin', 'claude'));
   }
+  places.push(...homebrewPlaces('claude', lookup));
   return [...new Set(places.filter((place) => place !== null))];
 }
 
@@ -136,8 +139,8 @@ const SAVE_STDIN =
   "const fs=process.getBuiltinModule('node:fs'),t=process.argv[1],c=[];" +
   "process.stdin.on('data',(d)=>c.push(d)).on('end',()=>{fs.writeFileSync(t+'.tmp',Buffer.concat(c));fs.renameSync(t+'.tmp',t)})";
 
-/** What a session's settings file holds beyond its hooks: allow rules, a task's readable folder, and whether it has only SessionStart's. */
-type SettingsExtras = { startOnly?: boolean; allow?: string[]; addDir?: string };
+/** What a session's settings file holds beyond its hooks: allow rules, a task's readable folder, Mainframe's status line, and whether it has only SessionStart's. */
+type SettingsExtras = { startOnly?: boolean; allow?: string[]; addDir?: string; statusLine?: StatusLine };
 
 /**
  * The settings file of a session whose folder is `dir`: its SessionStart hook, a task's two for TURN_FILE (none with
@@ -145,7 +148,7 @@ type SettingsExtras = { startOnly?: boolean; allow?: string[]; addDir?: string }
  * asking: here, not as `--add-dir`, which makes Claude Code ask whether to trust the folder at every start and resume. A
  * hook runs `nodeBin` with its arguments, no shell, so nothing is quoted and a path may hold any character.
  */
-export function hookSettings(dir: string, nodeBin: string, { startOnly, allow, addDir }: SettingsExtras = {}): string {
+export function hookSettings(dir: string, nodeBin: string, { startOnly, allow, addDir, statusLine }: SettingsExtras = {}): string {
   const saveTo = (file: string) => {
     const hook = { type: 'command', command: nodeBin, args: ['-e', SAVE_STDIN, join(dir, file)], timeout: 10 };
     return [{ hooks: [hook] }];
@@ -157,6 +160,7 @@ export function hookSettings(dir: string, nodeBin: string, { startOnly, allow, a
       ...(!startOnly && { UserPromptSubmit: saveTo(TURN_FILE), Stop: saveTo(TURN_FILE) }),
     },
     ...(Object.keys(permissions).length > 0 && { permissions }),
+    ...(statusLine && { statusLine }),
   });
 }
 
@@ -244,8 +248,10 @@ function writeMcpConfig(dir: string, mcp: TaskMcp): string {
 }
 
 /** A task's settings.json and, for one given Mainframe's server, its mcp.json, whose card tools it may call without asking. */
-function taskFiles(o: { taskDir: string; nodeBin: string | null; addDir?: string; mcp?: TaskMcp }): { settingsPath: string; mcpConfigPath?: string } {
-  const settingsPath = writeHookSettings(o.taskDir, needNode(o.nodeBin), { allow: o.mcp && mainframeTools(TASK_CARD_TOOLS), addDir: o.addDir });
+function taskFiles(o: TaskStart | TaskReopen): { settingsPath: string; mcpConfigPath?: string } {
+  const nodeBin = needNode(o.nodeBin);
+  const statusLine = defaultStatusLine({ dir: o.taskDir, projectDir: o.projectDir, env: o.env });
+  const settingsPath = writeHookSettings(o.taskDir, nodeBin, { allow: o.mcp && mainframeTools(TASK_CARD_TOOLS), addDir: o.addDir, statusLine });
   return o.mcp ? { settingsPath, mcpConfigPath: writeMcpConfig(o.taskDir, o.mcp) } : { settingsPath };
 }
 
@@ -261,7 +267,9 @@ function claudeTrustStep(o: TrustStepOptions): TrustStep {
 
 /** Writes the manager's settings.json and mcp.json into its folder, on every launch. */
 async function claudeManagerLaunch(o: ManagerLaunch): Promise<LaunchArgs> {
-  const settingsPath = writeHookSettings(o.dir, needNode(o.nodeBin), { startOnly: true, allow: MANAGER_ALLOWED_TOOLS });
+  const nodeBin = needNode(o.nodeBin);
+  const statusLine = defaultStatusLine({ dir: o.dir, projectDir: o.projectDir, env: o.env });
+  const settingsPath = writeHookSettings(o.dir, nodeBin, { startOnly: true, allow: MANAGER_ALLOWED_TOOLS, statusLine });
   const mcpConfigPath = writeMcpConfig(o.dir, o.mcp);
   return {
     argv: managerArgv({

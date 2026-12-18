@@ -52,8 +52,8 @@ it('turns OpenCode tabs off in its environment', () => {
 
 describe('a task on a picked model', () => {
   const id = newOpencodeSessionId();
-  const start = { bin: 'oc', nodeBin: null, taskDir: '/t', slug: 's', name: 'n', sessionId: id, prompt: 'P' };
-  const reopen = { bin: 'oc', nodeBin: null, taskDir: '/t', slug: 's', sessionId: id };
+  const start = { bin: 'oc', nodeBin: null, taskDir: '/t', projectDir: '/p', slug: 's', name: 'n', sessionId: id, prompt: 'P' };
+  const reopen = { bin: 'oc', nodeBin: null, taskDir: '/t', projectDir: '/p', slug: 's', sessionId: id };
   const envFor = (pick: { model?: string; effort?: string; env?: Record<string, string>; warn?: (msg: string) => void; mcp?: { url: string; token: string } }) => [
     opencodeAgent.taskStart({ ...start, ...pick }).env,
     opencodeAgent.taskReopen({ ...reopen, ...pick }).env,
@@ -136,14 +136,16 @@ describe('parseOpencodeVersion', () => {
 });
 
 describe('opencodePlaces', () => {
-  it("darwin: PATH's opencode, then the installer's file, once each", () => {
-    expect(opencodePlaces(mac(mapPath))).toEqual([OC]);
-    expect(opencodePlaces(mac(mapPath, '/usr/bin/opencode'))).toEqual(['/usr/bin/opencode', OC]);
-    expect(opencodePlaces(mac({ PATH: '/Users/x/.opencode/bin', HOME: '/Users/x' }, OC))).toEqual([OC]);
+  const BREW = ['/opt/homebrew/bin/opencode', '/usr/local/bin/opencode'];
+
+  it("darwin: PATH's opencode, then the installer's file, then Homebrew's, once each", () => {
+    expect(opencodePlaces(mac(mapPath))).toEqual([OC, ...BREW]);
+    expect(opencodePlaces(mac(mapPath, '/usr/bin/opencode'))).toEqual(['/usr/bin/opencode', OC, ...BREW]);
+    expect(opencodePlaces(mac({ PATH: '/Users/x/.opencode/bin', HOME: '/Users/x' }, OC))).toEqual([OC, ...BREW]);
   });
 
   it('darwin: with no HOME there is no installer place', () => {
-    expect(opencodePlaces(mac({ PATH: '/usr/bin' }))).toEqual([]);
+    expect(opencodePlaces(mac({ PATH: '/usr/bin' }))).toEqual(BREW);
   });
 
   it("win32: the installer's opencode.exe, under USERPROFILE", () => {

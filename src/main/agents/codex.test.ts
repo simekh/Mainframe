@@ -25,11 +25,13 @@ describe('codexPlaces', () => {
   const CODEX = '/home/u/.local/bin/codex';
   const WIN_CODEX = 'C:\\Users\\u\\AppData\\Local\\Programs\\OpenAI\\Codex\\bin\\codex.exe';
 
-  it("posix: PATH's codex, then the installer's file under HOME, once each", () => {
-    expect(codexPlaces(mac({ PATH: '/usr/bin', HOME: '/home/u' }))).toEqual([CODEX]);
-    expect(codexPlaces(mac({ PATH: '/usr/bin', HOME: '/home/u' }, '/usr/bin/codex'))).toEqual(['/usr/bin/codex', CODEX]);
-    expect(codexPlaces(mac({ PATH: '/home/u/.local/bin', HOME: '/home/u' }, CODEX))).toEqual([CODEX]);
-    expect(codexPlaces(mac({ PATH: '/usr/bin' }))).toEqual([]);
+  const BREW = ['/opt/homebrew/bin/codex', '/usr/local/bin/codex'];
+
+  it("posix: PATH's codex, then the installer's file under HOME, then Homebrew's, once each", () => {
+    expect(codexPlaces(mac({ PATH: '/usr/bin', HOME: '/home/u' }))).toEqual([CODEX, ...BREW]);
+    expect(codexPlaces(mac({ PATH: '/usr/bin', HOME: '/home/u' }, '/usr/bin/codex'))).toEqual(['/usr/bin/codex', CODEX, ...BREW]);
+    expect(codexPlaces(mac({ PATH: '/home/u/.local/bin', HOME: '/home/u' }, CODEX))).toEqual([CODEX, ...BREW]);
+    expect(codexPlaces(mac({ PATH: '/usr/bin' }))).toEqual(BREW);
   });
 
   it("win32: the installer's codex.exe under LOCALAPPDATA", () => {
@@ -55,9 +57,9 @@ it('a picked model and effort go on the start and on `resume --last`', () => {
   expect(codexStartArgv({ codexBin: '/b/codex', ...pick, prompt: 'Do it' })).toEqual(['/b/codex', ...flags, 'Do it']);
   expect(codexReopenArgv({ codexBin: '/b/codex', ...pick, prompt: 'Carry on' })).toEqual(['/b/codex', 'resume', '--last', ...flags, 'Carry on']);
   expect(codexReopenArgv({ codexBin: '/b/codex', model: 'gpt-6-sol' })).toEqual(['/b/codex', 'resume', '--last', '-m', 'gpt-6-sol']);
-  expect(codexAgent.taskStart({ bin: '/b/codex', nodeBin: null, taskDir: '/t', slug: 's', name: 'n', sessionId: 'x', prompt: 'P', ...pick }))
+  expect(codexAgent.taskStart({ bin: '/b/codex', nodeBin: null, taskDir: '/t', projectDir: '/p', slug: 's', name: 'n', sessionId: 'x', prompt: 'P', ...pick }))
     .toEqual({ argv: ['/b/codex', ...flags, 'P'] });
-  expect(codexAgent.taskReopen({ bin: '/b/codex', nodeBin: null, taskDir: '/t', slug: 's', sessionId: 'x', ...pick }))
+  expect(codexAgent.taskReopen({ bin: '/b/codex', nodeBin: null, taskDir: '/t', projectDir: '/p', slug: 's', sessionId: 'x', ...pick }))
     .toEqual({ argv: ['/b/codex', 'resume', '--last', ...flags] });
 });
 
@@ -66,8 +68,8 @@ it('the adapter records no session and needs no node', () => {
   expect(codexAgent.chatKept('/any')).toBe(true);
   expect(codexAgent.began('/any', { began: true })).toBe(true);
   expect(codexAgent.began('/any', {})).toBe(false);
-  expect(codexAgent.taskStart({ bin: '/b/codex', nodeBin: null, taskDir: '/t', slug: 's', name: 'n', sessionId: 'x', prompt: 'P' })).toEqual({ argv: ['/b/codex', 'P'] });
-  expect(codexAgent.taskReopen({ bin: '/b/codex', nodeBin: null, taskDir: '/t', slug: 's', sessionId: 'x' })).toEqual({ argv: ['/b/codex', 'resume', '--last'] });
+  expect(codexAgent.taskStart({ bin: '/b/codex', nodeBin: null, taskDir: '/t', projectDir: '/p', slug: 's', name: 'n', sessionId: 'x', prompt: 'P' })).toEqual({ argv: ['/b/codex', 'P'] });
+  expect(codexAgent.taskReopen({ bin: '/b/codex', nodeBin: null, taskDir: '/t', projectDir: '/p', slug: 's', sessionId: 'x' })).toEqual({ argv: ['/b/codex', 'resume', '--last'] });
 });
 
 it("names the repo's instructions and the worktree as OpenCode does", () => {
@@ -105,7 +107,7 @@ it("a task given Mainframe's server has it, its card tools approved, at start an
       (t) => `mcp_servers.mainframe.tools.${t}.approval_mode="approve"`,
     ),
   ].flatMap((v) => ['-c', v]);
-  const o = { bin: 'codex', nodeBin: null, taskDir: '/t', slug: 's', name: 'n', sessionId: 'x', prompt: 'P', mcp };
+  const o = { bin: 'codex', nodeBin: null, taskDir: '/t', projectDir: '/p', slug: 's', name: 'n', sessionId: 'x', prompt: 'P', mcp };
   expect(codexAgent.taskStart(o)).toEqual({ argv: ['codex', ...server, 'P'], env: { MAINFRAME_MCP_TOKEN: 'task-s3cret' } });
   expect(codexAgent.taskReopen(o)).toEqual({ argv: ['codex', 'resume', '--last', ...server, 'P'], env: { MAINFRAME_MCP_TOKEN: 'task-s3cret' } });
   expect(codexAgent.taskStart({ ...o, mcp: undefined })).toEqual({ argv: ['codex', 'P'] });
