@@ -1108,11 +1108,14 @@ export class TaskService {
   async cardGitStatus(): Promise<Record<string, CardGitStatus>> {
     if (!this.deps.agents.gitSettings().cardStatus) return {};
     const tasks = this.shown().filter((t) => t.place === undefined);
+    if (tasks.length === 0) return {};
+    const from = await this.deps.git.cardBase(this.deps.projectDir).catch(() => null);
+    if (from === null) return {};
     // A few at a time: each read starts several git processes.
     const facts: Awaited<ReturnType<GitQueries['cardGitFacts']>>[] = [];
     for (let i = 0; i < tasks.length; i += CARD_GIT_READS) {
       const batch = tasks.slice(i, i + CARD_GIT_READS);
-      facts.push(...(await Promise.all(batch.map((t) => this.deps.git.cardGitFacts(this.deps.projectDir, t.worktreePath)))));
+      facts.push(...(await Promise.all(batch.map((t) => this.deps.git.cardGitFacts(t.worktreePath, from)))));
     }
     const status: Record<string, CardGitStatus> = {};
     tasks.forEach((task, i) => {
@@ -1130,18 +1133,17 @@ export class TaskService {
 
   async diff(taskId: string, focus: string, req: DiffRequest): Promise<{ taskTitle: string; result: DiffResult; commits: TaskCommit[] }> {
     const task = this.find(taskId);
-    const read = async (): Promise<DiffResult> => {
-      try {
-        const files = await this.deps.git.taskDiff(task.worktreePath, focus, req);
-        return files ? { kind: 'files', files } : { kind: 'noWorktree' };
-      } catch (err) {
-        return { kind: 'failed', message: err instanceof Error ? err.message : String(err) };
-      }
-    };
-    // No git call for the commit picker while it is switched off.
-    const commits = this.deps.agents.gitSettings().commits ? this.deps.git.taskCommits(task.worktreePath) : [];
-    const [result, listed] = await Promise.all([read(), commits]);
-    return { taskTitle: task.title, result, commits: listed };
+    // No commits listed for the picker while it is switched off.
+    const withCommits = this.deps.agents.gitSettings().commits;
+    try {
+      const read = await this.deps.git.taskDiff(task.worktreePath, focus, req, withCommits);
+      const result: DiffResult = read ? { kind: 'files', files: read.files, listed: read.listed } : { kind: 'noWorktree' };
+      return { taskTitle: task.title, result, commits: read?.commits ?? [] };
+    } catch (err) {
+      // The picker still lists the commits, so another can be picked.
+      const commits = withCommits ? await this.deps.git.taskCommits(task.worktreePath) : [];
+      return { taskTitle: task.title, result: { kind: 'failed', message: err instanceof Error ? err.message : String(err) }, commits };
+    }
   }
 
   /** What the side panel's git buttons would act on for the task. */

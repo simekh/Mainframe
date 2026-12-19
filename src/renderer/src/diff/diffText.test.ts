@@ -28,12 +28,12 @@ describe('noteText', () => {
 
 describe('resultMessage', () => {
   it('says why there is nothing to show', () => {
-    expect(resultMessage({ kind: 'files', files: [] })).toBe('No changes');
+    expect(resultMessage({ kind: 'files', files: [], listed: [] })).toBe('No changes');
     expect(resultMessage({ kind: 'failed', message: 'boom' })).toBe("Mainframe couldn't read the changes: boom");
   });
 
   it('gives null when there are files to show', () => {
-    expect(resultMessage({ kind: 'files', files: [file({})] })).toBeNull();
+    expect(resultMessage({ kind: 'files', files: [file({})], listed: [] })).toBeNull();
   });
 });
 

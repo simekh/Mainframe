@@ -366,7 +366,8 @@ export interface FileDiff {
 }
 
 export type DiffResult =
-  | { kind: 'files'; files: FileDiff[] }
+  /** `listed`: the files as the panel's listing has them, which a live refresh compares with. */
+  | { kind: 'files'; files: FileDiff[]; listed: ChangedFile[] }
   | { kind: 'noWorktree' }
   | { kind: 'failed'; message: string };
 

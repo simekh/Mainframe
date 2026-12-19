@@ -84,11 +84,14 @@ async function diffBase(path: string): Promise<string> {
   return (await git(path, ['merge-base', 'HEAD', 'origin/HEAD']).catch(() => 'HEAD')).trim();
 }
 
-/** The branch's commits since the base, newest first; none for a path that is not a work tree's top. */
-export async function taskCommits(worktreePath: string): Promise<TaskCommit[]> {
+/** A `git diff` that leaves the index alone, with renames as a deletion and an addition. */
+const diffOf = (path: string, flags: string[], revs: string[]) =>
+  git(path, [...NO_INDEX_REFRESH, 'diff', '--no-renames', '-z', ...flags, ...revs, '--']);
+
+/** The commits since `base`, newest first; none when git can't list them. */
+async function commitsSince(worktreePath: string, base: string): Promise<TaskCommit[]> {
   try {
-    if (!(await isWorktreeTop(worktreePath))) return [];
-    const out = await git(worktreePath, ['log', '--format=%H%x00%s', `${await diffBase(worktreePath)}..HEAD`]);
+    const out = await git(worktreePath, ['log', '--format=%H%x00%s', `${base}..HEAD`]);
     return out
       .split('\n')
       .filter(Boolean)
@@ -96,6 +99,16 @@ export async function taskCommits(worktreePath: string): Promise<TaskCommit[]> {
         const [sha, subject] = line.split('\0');
         return { sha, subject };
       });
+  } catch {
+    return [];
+  }
+}
+
+/** The branch's commits since the base, newest first; none for a path that is not a work tree's top. */
+export async function taskCommits(worktreePath: string): Promise<TaskCommit[]> {
+  try {
+    if (!(await isWorktreeTop(worktreePath))) return [];
+    return await commitsSince(worktreePath, await diffBase(worktreePath));
   } catch {
     return [];
   }
@@ -110,20 +123,21 @@ interface Range {
 }
 
 /**
- * A commit is taken only as plain hex (SHA-1 or SHA-256) that is one of the branch's own, so nothing else the window
- * sends reaches git's arguments. A merge commit is compared with its first parent.
+ * A commit is taken only as one of the branch's own, as git listed them, so nothing else the window sends reaches
+ * git's arguments. A merge commit is compared with its first parent. `known`: the base and the branch's commits when
+ * the caller has read them already.
  */
-async function rangeOf(worktreePath: string, scope: DiffScope): Promise<Range> {
+async function rangeOf(worktreePath: string, scope: DiffScope, known: { base?: string; commits?: TaskCommit[] } = {}): Promise<Range> {
+  const base = async () => known.base ?? (await diffBase(worktreePath));
   switch (scope.kind) {
     case 'all':
-      return { revs: [await diffBase(worktreePath)], untracked: true, inWorktree: true };
+      return { revs: [await base()], untracked: true, inWorktree: true };
     case 'uncommitted':
       return { revs: ['HEAD'], untracked: true, inWorktree: true };
     case 'commit': {
       const { sha } = scope;
-      if (!/^([0-9a-f]{40}|[0-9a-f]{64})$/.test(sha) || !(await taskCommits(worktreePath)).some((c) => c.sha === sha)) {
-        throw new Error("That commit is not on this task's branch");
-      }
+      const commits = known.commits ?? (await commitsSince(worktreePath, await base()));
+      if (!commits.some((c) => c.sha === sha)) throw new Error("That commit is not on this task's branch");
       return { revs: [`${sha}^`, sha], untracked: false, inWorktree: false };
     }
   }
@@ -144,10 +158,9 @@ async function stampOf(worktreePath: string, path: string): Promise<string | nul
  * Each file has its stamp when the range reaches the worktree (all but a commit's).
  */
 async function listChanges(path: string, range: Range): Promise<ChangedFile[]> {
-  const diff = ['diff', '--no-renames', '-z'];
   const [nameStatus, numstat, untracked] = await Promise.all([
-    git(path, [...NO_INDEX_REFRESH, ...diff, '--name-status', ...range.revs, '--']),
-    git(path, [...NO_INDEX_REFRESH, ...diff, '--numstat', ...range.revs, '--']),
+    diffOf(path, ['--name-status'], range.revs),
+    diffOf(path, ['--numstat'], range.revs),
     range.untracked ? git(path, ['ls-files', '--others', '--exclude-standard', '-z']) : '',
   ]);
 
@@ -160,20 +173,22 @@ async function listChanges(path: string, range: Range): Promise<ChangedFile[]> {
     });
   }
 
-  const files: Omit<ChangedFile, 'stamp'>[] = [];
+  const files: Promise<ChangedFile>[] = [];
+  const add = async (file: string, status: ChangedFile['status'], added: number | null, removed: number | null) => ({
+    path: file,
+    status,
+    added,
+    removed,
+    stamp: range.inWorktree ? await stampOf(path, file) : null,
+  });
   const fields = nameStatus.split('\0').filter(Boolean);
   for (let i = 0; i + 1 < fields.length; i += 2) {
     const file = fields[i + 1];
     const { added, removed } = counts.get(file) ?? { added: null, removed: null };
-    files.push({ path: file, status: fields[i] as ChangedFile['status'], added, removed });
+    files.push(add(file, fields[i] as ChangedFile['status'], added, removed));
   }
-  for (const file of untracked.split('\0').filter(Boolean)) {
-    files.push({ path: file, status: '?', added: null, removed: null });
-  }
-  const stamped = await Promise.all(
-    files.map(async (f) => ({ ...f, stamp: range.inWorktree ? await stampOf(path, f.path) : null })),
-  );
-  return stamped.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  for (const file of untracked.split('\0').filter(Boolean)) files.push(add(file, '?', null, null));
+  return (await Promise.all(files)).sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 }
 
 /**
@@ -254,12 +269,18 @@ function withGitMessage(err: unknown): never {
 const FILE_CONTEXT = 100_000;
 
 /**
- * What the diff window shows: the changed-files listing joined with the patch and the untracked files' contents.
+ * What the diff window shows: the changed-files listing joined with the patch and the untracked files' contents, the
+ * listing itself, and with `withCommits` the branch's commits since the base (otherwise none).
  * Null when the folder is gone, or is a plain one inside another checkout; any other failure throws, so a
  * broken git is not shown as a removed worktree, as does a commit that is not the branch's.
  * The flags make the patch the same under any user's diff settings, which parsePatch relies on.
  */
-export async function taskDiff(worktreePath: string, focus: string, req: DiffRequest): Promise<FileDiff[] | null> {
+export async function taskDiff(
+  worktreePath: string,
+  focus: string,
+  req: DiffRequest,
+  withCommits = false,
+): Promise<{ files: FileDiff[]; listed: ChangedFile[]; commits: TaskCommit[] } | null> {
   try {
     await stat(worktreePath);
   } catch (err) {
@@ -267,7 +288,9 @@ export async function taskDiff(worktreePath: string, focus: string, req: DiffReq
     throw err;
   }
   if (!(await isWorktreeTop(worktreePath).catch(withGitMessage))) return null;
-  const range = await rangeOf(worktreePath, req.scope);
+  const base = await diffBase(worktreePath);
+  const commits = withCommits || req.scope.kind === 'commit' ? await commitsSince(worktreePath, base) : [];
+  const range = await rangeOf(worktreePath, req.scope, { base, commits });
   const [listed, patch] = await Promise.all([
     listChanges(worktreePath, range),
     git(
@@ -295,7 +318,8 @@ export async function taskDiff(worktreePath: string, focus: string, req: DiffReq
     const content = await readUntracked(worktreePath, path, budget);
     if (content) untracked.set(path, content);
   }
-  return assembleDiff(listed, parsePatch(patch, DIFF_LIMITS.fileLines), untracked, focus);
+  const files = assembleDiff(listed, parsePatch(patch, DIFF_LIMITS.fileLines), untracked, focus);
+  return { files, listed, commits: withCommits ? commits : [] };
 }
 
 /** Rejects with git's own words, which a failed Reopen shows: quiet, so they are only why. `create` makes the branch from origin/HEAD, or from HEAD without one; otherwise the branch exists and only its folder is gone. */
@@ -317,30 +341,34 @@ async function base(projectDir: string): Promise<string> {
 }
 
 /**
- * What a board card shows of a task's worktree: commits ahead of and behind the base, whether anything is uncommitted,
- * and the files it changes since it left the base. Null when the path is not a work tree's top, or git can't read it.
+ * The commit the cards' ahead and behind count from: the base as a sha, resolved in the main checkout, where a bare
+ * HEAD is the main checkout's own.
+ */
+export async function cardBase(projectDir: string): Promise<string> {
+  return (await git(projectDir, ['rev-parse', '--verify', `${await base(projectDir)}^{commit}`])).trim();
+}
+
+/**
+ * What a board card shows of a task's worktree: commits ahead of and behind `from` (the project's `cardBase`), whether
+ * anything is uncommitted, and the files it changes since it left the base. Null when the path is not a work tree's
+ * top, or git can't read it.
  */
 export async function cardGitFacts(
-  projectDir: string,
   worktreePath: string,
+  from: string,
 ): Promise<{ ahead: number; behind: number; dirty: boolean; paths: string[] } | null> {
   try {
     if (!(await isWorktreeTop(worktreePath))) return null;
-    // A sha, resolved in the main checkout: a bare HEAD in the worktree would be its own.
-    const [from, since] = await Promise.all([
-      git(projectDir, ['rev-parse', '--verify', `${await base(projectDir)}^{commit}`]).then((out) => out.trim()),
-      diffBase(worktreePath),
-    ]);
     // The All listing's paths by name alone: no counts, which would make git diff every file's contents.
-    const [counts, changed, untracked, uncommitted] = await Promise.all([
+    const [counts, changed, status] = await Promise.all([
       git(worktreePath, ['rev-list', '--left-right', '--count', `${from}...HEAD`]),
-      git(worktreePath, [...NO_INDEX_REFRESH, 'diff', '--no-renames', '--name-only', '-z', since, '--']),
-      git(worktreePath, ['ls-files', '--others', '--exclude-standard', '-z']),
-      uncommittedPaths(worktreePath),
+      diffBase(worktreePath).then((since) => diffOf(worktreePath, ['--name-only'], [since])),
+      statusRecords(worktreePath),
     ]);
     const [behind, ahead] = counts.trim().split(/\s+/).map(Number);
-    const paths = [...changed.split('\0'), ...untracked.split('\0')].filter(Boolean).sort();
-    return { ahead, behind, dirty: uncommitted.length > 0, paths };
+    const untracked = status.filter((r) => r.code === '??').map((r) => r.path);
+    const paths = [...changed.split('\0').filter(Boolean), ...untracked].sort();
+    return { ahead, behind, dirty: status.length > 0, paths };
   } catch {
     return null;
   }
@@ -364,15 +392,20 @@ function askRemote(projectDir: string, args: string[], env: Record<string, strin
   return git(projectDir, ['-c', 'credential.interactive=false', ...args], { env: { ...NO_PROMPTS, ...env }, timeoutMs });
 }
 
+/** The branch origin/HEAD names, read in full (a local branch named origin/<x> would make the short name ambiguous); null without one. */
+async function originHeadBranch(projectDir: string): Promise<string | null> {
+  const prefix = 'refs/remotes/origin/';
+  const head = (await git(projectDir, ['symbolic-ref', '-q', 'refs/remotes/origin/HEAD']).catch(() => '')).trim();
+  return head.startsWith(prefix) ? head.slice(prefix.length) : null;
+}
+
 /** Brings the remote's default branch up to date, so a merge made elsewhere shows. Never rejects: no remote, no network or a slow one is not an error. */
 export async function fetchBase(projectDir: string): Promise<void> {
   try {
-    // In full: a local branch named origin/<x> would make the short name ambiguous.
-    const head = (await git(projectDir, ['symbolic-ref', 'refs/remotes/origin/HEAD'])).trim();
-    const prefix = 'refs/remotes/origin/';
-    if (!head.startsWith(prefix)) return;
+    const branch = await originHeadBranch(projectDir);
+    if (branch === null) return;
     // FETCH_HEAD is the main checkout's: a session's `git pull` there reads it.
-    await askRemote(projectDir, ['fetch', '--quiet', '--no-write-fetch-head', 'origin', head.slice(prefix.length)]);
+    await askRemote(projectDir, ['fetch', '--quiet', '--no-write-fetch-head', 'origin', branch]);
   } catch {
     // Nothing to fetch, or the fetch failed: the check goes on with what is there.
   }
@@ -414,17 +447,23 @@ async function branchState(projectDir: string, branch: string, tip: string | nul
   }
 }
 
-/** Paths git status lists: changed, staged or untracked, not ignored. */
-async function uncommittedPaths(worktreePath: string): Promise<string[]> {
+/** What git status lists, each file with its two-letter code (`??` untracked): changed, staged or untracked, not ignored. */
+async function statusRecords(worktreePath: string): Promise<{ code: string; path: string }[]> {
   const out = await git(worktreePath, [...NO_INDEX_REFRESH, 'status', '--porcelain=v1', '-z', '--untracked-files=all']);
   const records = out.split('\0').filter(Boolean);
-  const paths: string[] = [];
+  const files: { code: string; path: string }[] = [];
   for (let i = 0; i < records.length; i++) {
-    paths.push(records[i].slice(3));
+    const code = records[i].slice(0, 2);
+    files.push({ code, path: records[i].slice(3) });
     // A rename or copy is followed by a record for its source.
-    if (/[RC]/.test(records[i].slice(0, 2))) i++;
+    if (/[RC]/.test(code)) i++;
   }
-  return paths.sort();
+  return files;
+}
+
+/** Paths git status lists: changed, staged or untracked, not ignored. */
+async function uncommittedPaths(worktreePath: string): Promise<string[]> {
+  return (await statusRecords(worktreePath)).map((f) => f.path).sort();
 }
 
 /** The remote-tracking branches that hold any of the commits `tips` have and `from` lacks, as `origin/x`. */
@@ -636,9 +675,8 @@ export async function pushBranch(worktreePath: string, remote: string, branch: s
 
 /** The local branch a task's work goes into: the one origin/HEAD names, else the main checkout's; null when detached. */
 export async function baseBranch(projectDir: string): Promise<string | null> {
-  const prefix = 'refs/remotes/origin/';
-  const head = (await git(projectDir, ['symbolic-ref', '-q', 'refs/remotes/origin/HEAD']).catch(() => '')).trim();
-  if (head.startsWith(prefix)) return head.slice(prefix.length);
+  const head = await originHeadBranch(projectDir);
+  if (head !== null) return head;
   const checkedOut = (await git(projectDir, ['symbolic-ref', '-q', '--short', 'HEAD']).catch(() => '')).trim();
   return checkedOut || null;
 }
@@ -698,6 +736,7 @@ export const gitQueries = {
   taskGitState,
   removeWorktree,
   deleteBranch,
+  cardBase,
   cardGitFacts,
   commitAll,
   pushRemote,

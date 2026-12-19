@@ -21,6 +21,7 @@ import {
   baseBranch,
   behindBase,
   branchExists,
+  cardBase,
   cardGitFacts,
   changedFiles,
   commitAll,
@@ -33,12 +34,16 @@ import {
   removeWorktree,
   startCheck,
   taskCommits,
-  taskDiff,
+  taskDiff as readDiff,
   taskGitState,
   updateFromBase,
   worktreeBranchNames,
 } from './git';
+
 import { cloneRepo, makeRepo } from './testing/makeRepo';
+
+/** The diff window's files, as most tests here look at them. */
+const taskDiff = async (...args: Parameters<typeof readDiff>) => (await readDiff(...args))?.files ?? null;
 
 const cleanup: string[] = [];
 
@@ -688,8 +693,9 @@ it.each([
   writeFileSync(join(wt, 'a.txt'), 'edited\n');
   if (!withOriginHead) git(main, 'remote', 'set-head', 'origin', '--delete');
 
-  expect(await cardGitFacts(main, wt)).toEqual(facts);
-  expect(await cardGitFacts(main, join(dirname(main), 'missing'))).toBeNull();
+  const from = await cardBase(main);
+  expect(await cardGitFacts(wt, from)).toEqual(facts);
+  expect(await cardGitFacts(join(dirname(main), 'missing'), from)).toBeNull();
 });
 
 it('fetchBase brings in a merge pushed from another clone, and resolves without a remote', async () => {
@@ -953,9 +959,11 @@ describe("a task's branch with two commits, a staged file and an untracked one",
   ] as const)('taskDiff and changedFiles show the same files for scope %s', async (_n, scope, paths) => {
     const s: DiffScope = typeof scope === 'string' ? { kind: 'commit', sha: shaOf(scope) } : scope;
     const listed = await changedFiles(worktree, s);
-    const diffed = await taskDiff(worktree, '', { scope: s, context: 3 });
+    const diffed = await readDiff(worktree, '', { scope: s, context: 3 }, true);
     expect(listed!.map((f) => f.path).sort()).toEqual([...paths].sort());
-    expect(diffed!.map((f) => f.path)).toEqual(listed!.map((f) => f.path));
+    expect(diffed!.files.map((f) => f.path)).toEqual(listed!.map((f) => f.path));
+    expect(diffed!.listed).toEqual(listed);
+    expect(diffed!.commits.map((c) => c.subject)).toEqual(['second', 'first']);
   });
 
   it.each([['a commit of the base', () => baseSha], ['an option', () => '--output=x'], ['a revision', () => 'HEAD~1']])(

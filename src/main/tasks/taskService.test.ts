@@ -85,7 +85,8 @@ function setup(gitOverrides: Partial<GitQueries> = {}, platform: NodeJS.Platform
     worktreeBranchNames: async () => [],
     changedFiles: async () => [],
     taskCommits: async () => [],
-    taskDiff: async () => [],
+    taskDiff: async () => ({ files: [], listed: [], commits: [] }),
+    cardBase: async () => 'base-sha',
     addWorktree: async () => {},
     fetchBase: async () => {},
     taskGitState: async () => ({ branch: 'unmerged', tip: 'tip', uncommitted: [], elsewhere: false, unsaved: [] }),
@@ -1325,7 +1326,7 @@ it("changedFiles asks git about the task's worktree", async () => {
 it("cardGitStatus says which other tasks change the same files, and only this project's", async () => {
   const paths: Record<string, string[]> = {};
   const { root, stateFile, make } = setup({
-    cardGitFacts: async (_dir, worktree) => (paths[worktree] ? { ahead: 1, behind: 0, dirty: false, paths: paths[worktree] } : null),
+    cardGitFacts: async (worktree) => (paths[worktree] ? { ahead: 1, behind: 0, dirty: false, paths: paths[worktree] } : null),
   });
   const records = new TaskRecords(stateFile, 1000, () => {});
   const service = make(records);
@@ -1376,27 +1377,36 @@ it("diff asks git for the task's worktree, the clicked file and the branch's com
   const files: FileDiff[] = [
     { path: 'src/a.ts', status: 'M', added: 1, removed: 1, stamp: null, hunks: [], note: 'binary' },
   ];
+  const listed: ChangedFile[] = [{ path: 'src/a.ts', status: 'M', added: 1, removed: 1, stamp: null }];
   const commits = [{ sha: 'a'.repeat(40), subject: 'Fix it' }];
-  const asked: [string, string, DiffRequest][] = [];
+  const asked: [string, string, DiffRequest, boolean | undefined][] = [];
   const { service } = setup({
-    taskDiff: async (dir, focus, req) => (asked.push([dir, focus, req]), files),
-    taskCommits: async (dir) => (dir === view.worktreePath ? commits : []),
+    taskDiff: async (dir, focus, req, withCommits) => (asked.push([dir, focus, req, withCommits]), { files, listed, commits }),
   });
   const view = await service.start(NEW_TASK);
   const req: DiffRequest = { scope: { kind: 'all' }, context: 25 };
 
-  expect(await service.diff(view.id, 'src/a.ts', req)).toEqual({ taskTitle: view.title, result: { kind: 'files', files }, commits });
-  expect(asked).toEqual([[view.worktreePath, 'src/a.ts', { scope: { kind: 'all' }, context: 25 }]]);
+  expect(await service.diff(view.id, 'src/a.ts', req)).toEqual({ taskTitle: view.title, result: { kind: 'files', files, listed }, commits });
+  expect(asked).toEqual([[view.worktreePath, 'src/a.ts', { scope: { kind: 'all' }, context: 25 }, true]]);
 });
 
 it('diff reads no commits while the commit picker is off', async () => {
   const agents = fakeAgents();
   agents.git.commits = false;
+  let withCommits: boolean | undefined;
   let asked = false;
-  const { service } = setup({ taskCommits: async () => ((asked = true), []) }, 'darwin', agents);
+  const { service } = setup(
+    {
+      taskDiff: async (_dir, _focus, _req, w) => ((withCommits = w), null),
+      taskCommits: async () => ((asked = true), []),
+    },
+    'darwin',
+    agents,
+  );
   const view = await service.start(NEW_TASK);
 
   expect((await service.diff(view.id, 'a', ALL)).commits).toEqual([]);
+  expect(withCommits).toBe(false);
   expect(asked).toBe(false);
 });
 
@@ -1406,10 +1416,11 @@ it('diff says the worktree is gone when git finds none', async () => {
   expect((await service.diff(view.id, 'a', ALL)).result).toEqual({ kind: 'noWorktree' });
 });
 
-it("diff passes on git's failure as its message", async () => {
-  const { service } = setup({ taskDiff: async () => Promise.reject(new Error('boom')) });
+it("diff passes on git's failure as its message, with the branch's commits still listed", async () => {
+  const commits = [{ sha: 'a'.repeat(40), subject: 'Fix it' }];
+  const { service } = setup({ taskDiff: async () => Promise.reject(new Error('boom')), taskCommits: async () => commits });
   const view = await service.start(NEW_TASK);
-  expect((await service.diff(view.id, 'a', ALL)).result).toEqual({ kind: 'failed', message: 'boom' });
+  expect(await service.diff(view.id, 'a', ALL)).toMatchObject({ result: { kind: 'failed', message: 'boom' }, commits });
 });
 
 it('diff rejects an unknown task', async () => {
