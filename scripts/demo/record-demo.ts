@@ -4,7 +4,6 @@
 // Mac) on two throwaway projects, with the real Claude Code, so the sessions' output is real, and plays the story
 // below while Playwright records the window. It needs Claude Code installed and logged in, and ffmpeg and ffprobe on
 // PATH. The sessions run with the user's own Claude Code settings, and leave their chats in Claude Code's own folder.
-import { execFileSync } from 'node:child_process';
 import { copyFileSync, cpSync, mkdirSync, realpathSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import { join } from 'node:path';
@@ -12,6 +11,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { cleanUp, launchApp, removeAfterTest, setWindowWidth } from '../../e2e/launch';
 import { card, cardIn, git, ids, managerScreen, projectPane, railRow, rowButton, screen } from '../../e2e/tasks';
 import { cut, type Take } from './cut';
+import { leaksIn, privateWords } from './leaks';
 
 const SIZE = { width: 1440, height: 900 };
 const repoRoot = join(__dirname, '..', '..');
@@ -58,28 +58,6 @@ function demoProject(name: string): string {
   return realpathSync(dir);
 }
 
-/**
- * What must never be on screen: the home folder, this computer's name, the user's name on it, and the name and email
- * git signs commits with.
- */
-function privateWords(): string[] {
-  const gitGlobal = (key: string) => {
-    try {
-      return execFileSync('git', ['config', '--global', key], { encoding: 'utf8' }).trim();
-    } catch {
-      return '';
-    }
-  };
-  const words = [
-    os.homedir(),
-    os.hostname().split('.')[0],
-    os.userInfo().username,
-    gitGlobal('user.email'),
-    ...gitGlobal('user.name').split(/\s+/),
-  ];
-  return [...new Set(words.filter((word) => word.length > 2).map((word) => word.toLowerCase()))];
-}
-
 /** The window's text and every terminal's, the projects' managers' too, with the lines that have scrolled off. */
 async function shownText(page: Page, projects: string[]): Promise<string> {
   const texts = await Promise.all([
@@ -104,6 +82,7 @@ async function trustFolder(page: Page, dir: string): Promise<void> {
       .toContain('Yes, I trust');
     const lines = (await managerScreen(page, dir)).split('\n');
     const row = (mark: string) => lines.findIndex((line) => line.includes(mark));
+    expect(row('❯'), "the trust question's arrow").toBeGreaterThanOrEqual(0);
     const down = row('Yes, I trust') - row('❯');
     await pane.getByTestId('manager-column').click();
     for (let i = 0; i < Math.abs(down); i++) await page.keyboard.press(down > 0 ? 'ArrowDown' : 'ArrowUp');
@@ -161,8 +140,7 @@ test('records the demo', async () => {
   const forbidden = privateWords();
   const leaks = new Set<string>();
   const scan = async () => {
-    const text = (await shownText(page, [trails, recipes])).toLowerCase();
-    for (const word of forbidden) if (text.includes(word)) leaks.add(word);
+    for (const word of leaksIn(await shownText(page, [trails, recipes]), forbidden)) leaks.add(word);
   };
   const watch = setInterval(() => void scan().catch(() => {}), 500);
 
