@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Fixed: On a Mac, banners that still showed Electron's icon show Mainframe's; the Mac app can't update itself to this version, so download it once from its release page and allow its notifications again.
+
 ## 0.5.0 · 18 Dec 2026
 
 New: Keyboard Shortcuts lists every key for your system; open it from Settings, or the Mac's app menu.

@@ -61,6 +61,12 @@ describe('builderConfig', () => {
     expect(config).toMatchObject({ mac: { icon: 'resources/icon.icon' }, linux: { icon: 'resources/icon.png' } });
   });
 
+  it('gives the Mac its own app id, and keeps the one Windows installs upgrade by', () => {
+    const config = builderConfig({ version: '1.2.3', repo: null, unsigned: false });
+    // The Windows installer's GUID comes from appId: a new one would install a second Mainframe beside the first.
+    expect(config).toMatchObject({ appId: 'dev.mainframe.app', mac: { appId: 'dev.mainframe.desktop' } });
+  });
+
   it('names the installers as the release and update feeds expect them', () => {
     const config = builderConfig({ version: '1.2.3', repo: null, unsigned: false });
     expect(config).toMatchObject({

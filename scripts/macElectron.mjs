@@ -1,6 +1,7 @@
 // On macOS, notifications need a signed app with a bundle id of its own: Electron's own copy in node_modules is
 // neither, so macOS refuses every notification from it. `npm start` gives this clone's copy Mainframe's id, name and
-// icon (banners take the icon from the bundle, not from the Dock) and signs it ad hoc (no Apple account needed), once:
+// icon (banners take the icon from the bundle, not from the Dock, and macOS keeps the first icon an id shows on a
+// banner for good, so the icon goes in with the id, never after it) and signs it ad hoc (no Apple account needed), once:
 // an app already set up is left alone, and an app something runs from is never re-signed, so a second start never
 // touches an app a running Mainframe uses. A new Electron from `npm install` comes signed as Electron, and the next
 // start does it again. The check reads the signature, not only the plist, so a setup whose codesign failed is done again.
@@ -12,7 +13,9 @@ import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-export const MAC_BUNDLE_ID = 'dev.mainframe.app';
+// Not `dev.mainframe.app`, the id the Mac app had up to 0.5.0: old setups had given it Electron's icon, which macOS
+// keeps showing on that id's banners.
+export const MAC_BUNDLE_ID = 'dev.mainframe.desktop';
 export const MAC_APP_NAME = 'Mainframe';
 export const MAC_ICON_FILE = 'mainframe.icns';
 export const LSREGISTER =

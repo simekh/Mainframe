@@ -40,7 +40,8 @@ export function builderConfig({ version, repo, feedUrl, unsigned }) {
       : undefined;
   const bothArchs = ['arm64', 'x64'];
   return {
-    appId: MAC_BUNDLE_ID,
+    // Windows and Linux keep the id their installs upgrade by: the Windows installer's GUID comes from it.
+    appId: 'dev.mainframe.app',
     productName: 'Mainframe',
     directories: { output: 'dist' },
     // The Icon Composer file goes into the Mac app's bundle, not the app's files.
@@ -53,6 +54,7 @@ export function builderConfig({ version, repo, feedUrl, unsigned }) {
     extraMetadata: { version, ...(repo && { homepage: `https://github.com/${repo.owner}/${repo.repo}` }), ...(unsigned && { unsigned: true }) },
     ...(publish && { publish }),
     mac: {
+      appId: MAC_BUNDLE_ID,
       // One run builds both, so the update feed (latest-mac.yml) lists both.
       target: [
         { target: 'dmg', arch: bothArchs },
