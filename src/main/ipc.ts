@@ -304,20 +304,29 @@ export function registerIpc(
     tasksOf(dir).changedFiles(taskId, scope === undefined ? undefined : diffScopeOf(scope)),
   );
   ipcMain.handle(IPC.cardGitStatus, (_e, dir: string) => tasksOf(dir).cardGitStatus());
+  /** The task's changes read as `req` asks, as the diff window shows them. */
+  const viewOf = async (dir: string, taskId: string, focus: string, req: DiffRequest, seq: number, rev: number): Promise<DiffView> => ({
+    seq,
+    rev,
+    dir,
+    taskId,
+    projectName: basename(dir),
+    focus,
+    ...req,
+    ...(await tasksOf(dir).diff(taskId, focus, req)),
+  });
   ipcMain.handle(IPC.openDiff, async (_e, dir: string, taskId: string, path: string) => {
     const seq = diff.nextSeq();
     // A click keeps the context the window shows.
     const req: DiffRequest = { scope: { kind: 'all' }, context: diff.current()?.context ?? 3 };
-    const { taskTitle, result, commits } = await tasksOf(dir).diff(taskId, path, req);
-    diff.show({ seq, rev: 0, dir, taskId, projectName: basename(dir), taskTitle, focus: path, ...req, result, commits });
+    diff.show(await viewOf(dir, taskId, path, req, seq, 0));
   });
   ipcMain.handle(IPC.getDiff, () => diff.current());
   ipcMain.handle(IPC.diffRead, async (_e, dir: string, taskId: string, raw: unknown, focus: string, seq: unknown) => {
     const rev = diff.nextRev();
     const req = diffRequestOf(raw);
     if (typeof seq !== 'number') throw new Error("That diff can't be read");
-    const { taskTitle, result, commits } = await tasksOf(dir).diff(taskId, focus, req);
-    const view: DiffView = { seq, rev, dir, taskId, projectName: basename(dir), taskTitle, focus, ...req, result, commits };
+    const view = await viewOf(dir, taskId, focus, req, seq, rev);
     diff.keep(view);
     return view;
   });

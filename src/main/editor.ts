@@ -5,7 +5,7 @@ import { extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { resolveExecutable, type ExecutableLookup } from './pty/findExecutable';
 
 /** A command's words, split on whitespace; `"…"` and `'…'` group words (the quotes go). Backslashes are literal, as Windows paths hold them. */
-export function splitCommand(command: string): string[] {
+function splitCommand(command: string): string[] {
   const words: string[] = [];
   let word = '';
   let inWord = false;

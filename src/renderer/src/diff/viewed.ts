@@ -37,7 +37,8 @@ const KEY = 'mainframe.viewed';
 const KEPT = 100;
 type Stored = Record<string, { at: number; marks: Marks }>;
 
-const taskKey = (dir: string, taskId: string) => JSON.stringify([dir, taskId]);
+/** A task's key among every open project's: its project folder and its id. */
+export const taskKey = (dir: string, taskId: string) => JSON.stringify([dir, taskId]);
 
 function stored(storage: Pick<Storage, 'getItem'>): Stored {
   try {

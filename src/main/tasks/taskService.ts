@@ -817,8 +817,7 @@ export class TaskService {
     if (!this.deps.agents.gitSettings().comments) throw new Error('Line comments are off in Settings');
     const running = this.sessionOf(taskId);
     if (!running) throw new Error(task.place === undefined ? 'Reopen the task first' : 'Continue the task first');
-    if (!running.turn.over(running.startedWithPrompt))
-      throw new Error(`The session is ${this.turnWord(running)}; send again when it stops`);
+    this.refuseWhileWorking(taskId, 'send again');
     this.deps.write(running.id, reviewPaste(text));
     setTimeout(() => {
       // Not into a session closed meanwhile; and off the IPC call's path, a failed write is only logged.

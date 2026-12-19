@@ -214,10 +214,9 @@ function Hunk(props: {
       fallback={
         <For each={props.lines}>
           {(line) => {
-            const side = commentSide(line);
-            const n = numberOn(line, side)!;
+            const target = () => commentTarget(line);
             const lineNumber = (shown: number | null) => (
-              <LineNumber shown={shown} side={side} line={n} review={props.review} open={opener(line)} />
+              <LineNumber shown={shown} at={target()} review={props.review} open={opener(line)} />
             );
             return (
               <>
@@ -225,9 +224,9 @@ function Hunk(props: {
                   {lineNumber(line.oldLine)}
                   {lineNumber(line.newLine)}
                   <span class="mk">{MARKER[line.kind]}</span>
-                  <Code line={line} tokens={tokensOf(line, side)} />
+                  <Code line={line} tokens={tokensOf(line, target().side)} />
                 </div>
-                <Notes review={props.review} at={[[side, n]]} />
+                <Notes review={props.review} at={[[target().side, target().n]]} />
               </>
             );
           }}
@@ -279,13 +278,7 @@ function Half(props: {
     <Show when={props.line} fallback={<div class="diff-line" data-kind="empty" aria-hidden="true" />}>
       {(line) => (
         <div class="diff-line" data-kind={line().kind}>
-          <LineNumber
-            shown={numberOn(line(), props.side)}
-            side={commentSide(line())}
-            line={numberOn(line(), commentSide(line()))!}
-            review={props.review}
-            open={props.open}
-          />
+          <LineNumber shown={numberOn(line(), props.side)} at={commentTarget(line())} review={props.review} open={props.open} />
           <span class="mk">{MARKER[line().kind]}</span>
           <Code line={line()} tokens={props.tokens ?? undefined} />
         </div>
@@ -307,10 +300,13 @@ function Code(props: { line: DiffLine; tokens: Token[] | undefined }) {
 }
 
 /**
- * The side a comment on the line is on, in either layout and whichever number is clicked: old for a removed line, new
- * for any other, so an unchanged line's comment shows in one column and side by side alike.
+ * Where a comment on the line goes, in either layout and whichever number is clicked: its number on the old side for
+ * a removed line, on the new for any other, so an unchanged line's comment shows in one column and side by side alike.
  */
-const commentSide = (line: DiffLine): Side => (line.kind === 'remove' ? 'old' : 'new');
+function commentTarget(line: DiffLine): { side: Side; n: number } {
+  const side = line.kind === 'remove' ? 'old' : 'new';
+  return { side, n: numberOn(line, side)! };
+}
 
 /** Whether a comment, saved or being written, takes in the line. */
 const covers = (c: { side: Side; from: number; to: number }, side: Side, line: number) =>
@@ -318,15 +314,16 @@ const covers = (c: { side: Side; from: number; to: number }, side: Side, line: n
 
 /**
  * A line's number, `shown` (none on the side a line doesn't have); while Line comments is on, a click comments on the
- * line as `side`'s `line`, and it is marked while a comment takes the line in. With `open`, an Alt-click or the
+ * line `at` (its comment target), and it is marked while a comment takes the line in. With `open`, an Alt-click or the
  * right-click menu opens the file there.
  */
-function LineNumber(props: { shown: number | null; side: Side; line: number; review: FileReview | null; open: LineOpen | null }) {
+function LineNumber(props: { shown: number | null; at: { side: Side; n: number }; review: FileReview | null; open: LineOpen | null }) {
   const mark = () => {
     const review = props.review;
     if (!review) return undefined;
-    if (review.box && covers(review.box, props.side, props.line)) return 'writing';
-    return review.drafts.some((d) => covers(d, props.side, props.line)) ? 'saved' : undefined;
+    const { side, n } = props.at;
+    if (review.box && covers(review.box, side, n)) return 'writing';
+    return review.drafts.some((d) => covers(d, side, n)) ? 'saved' : undefined;
   };
   const title = () =>
     [
@@ -336,7 +333,7 @@ function LineNumber(props: { shown: number | null; side: Side; line: number; rev
       .filter(Boolean)
       .join('\n') || undefined;
   const onClick = (e: MouseEvent) => {
-    if (!e.altKey) props.review?.pick(props.side, props.line, e.shiftKey);
+    if (!e.altKey) props.review?.pick(props.at.side, props.at.n, e.shiftKey);
     else props.open?.open();
   };
   return (

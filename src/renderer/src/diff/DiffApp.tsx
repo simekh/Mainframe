@@ -9,7 +9,7 @@ import DiffFile, { type FileReview } from './DiffFile';
 import { gitSettings } from './diffSettings';
 import FileRowContent from './FileRowContent';
 import { linesOn, reviewMessage, type CommentBox, type DraftComment } from './review';
-import { diffHash, markState, readMarks, sameListing, writeMarks, type Marks } from './viewed';
+import { diffHash, markState, readMarks, sameListing, taskKey, writeMarks, type Marks } from './viewed';
 import '@fontsource/inter/400.css';
 import '@fontsource/inter/500.css';
 import '@fontsource/jetbrains-mono/400.css';
@@ -204,7 +204,7 @@ export default function DiffApp() {
   createEffect(() => {
     const shown = view();
     if (!shown || shown.scope.kind !== 'all' || shown.result.kind !== 'files') return;
-    const task = JSON.stringify([shown.dir, shown.taskId]);
+    const task = taskKey(shown.dir, shown.taskId);
     const stored = readMarks(localStorage, shown.dir, shown.taskId);
     const changed = shown.result.files.filter((f) => markState(stored, f) === 'changed').map((f) => f.path);
     for (const path of changed) delete stored[path];
@@ -238,23 +238,23 @@ export default function DiffApp() {
 
   // Line comments: saved ones per task, kept until sent or discarded, and the one being written. Here, not in the
   // files' rows, which a re-read makes again.
-  const taskKey = (shown: DiffView) => JSON.stringify([shown.dir, shown.taskId]);
+  const keyOf = (shown: DiffView) => taskKey(shown.dir, shown.taskId);
   const [drafts, setDrafts] = createSignal<Record<string, DraftComment[]>>({});
   const [box, setBox] = createSignal<(CommentBox & { task: string }) | null>(null);
   const [sendError, setSendError] = createSignal<string | null>(null);
   const [sending, setSending] = createSignal(false);
   const shownDrafts = () => {
     const shown = view();
-    return shown ? (drafts()[taskKey(shown)] ?? []) : [];
+    return shown ? (drafts()[keyOf(shown)] ?? []) : [];
   };
   const setShownDrafts = (next: DraftComment[]) => {
     const shown = view();
-    if (shown) setDrafts((all) => ({ ...all, [taskKey(shown)]: next }));
+    if (shown) setDrafts((all) => ({ ...all, [keyOf(shown)]: next }));
   };
   const shownBox = () => {
     const shown = view();
     const current = box();
-    return shown && current?.task === taskKey(shown) ? current : null;
+    return shown && current?.task === keyOf(shown) ? current : null;
   };
   const writing = () => gitSettings().comments && shownBox() !== null;
   const reviewOf = (file: FileDiff): FileReview | null => {
@@ -274,7 +274,7 @@ export default function DiffApp() {
         if (extend && current && current.path === file.path && current.side === side)
           setBox({ ...current, from: Math.min(current.from, line), to: Math.max(current.to, line) });
         // A box moved to another line keeps what was written in it.
-        else setBox({ task: taskKey(shown), path: file.path, side, from: line, to: line, text: current?.text ?? '' });
+        else setBox({ task: keyOf(shown), path: file.path, side, from: line, to: line, text: current?.text ?? '' });
       },
       setText(text) {
         const current = box();
@@ -307,7 +307,7 @@ export default function DiffApp() {
     try {
       await window.mainframe.sendReview(shown.dir, shown.taskId, reviewMessage(sent));
       // Only those sent: one saved while it went stays.
-      setDrafts((all) => ({ ...all, [taskKey(shown)]: (all[taskKey(shown)] ?? []).filter((d) => !sent.includes(d)) }));
+      setDrafts((all) => ({ ...all, [keyOf(shown)]: (all[keyOf(shown)] ?? []).filter((d) => !sent.includes(d)) }));
     } catch (err) {
       setSendError(errorMessage(err));
     } finally {
@@ -325,7 +325,7 @@ export default function DiffApp() {
   // A refusal is about the task it was sent for.
   const shownTask = createMemo(() => {
     const shown = view();
-    return shown && taskKey(shown);
+    return shown && keyOf(shown);
   });
   createEffect(on(shownTask, () => setSendError(null), { defer: true }));
 

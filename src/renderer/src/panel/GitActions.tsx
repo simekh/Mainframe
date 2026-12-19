@@ -7,6 +7,39 @@ import { sessionOf } from '../tasksStore';
 
 type Kind = 'commit' | 'push' | 'merge' | 'update';
 
+/** Each button's git call, the question its dialog asks, and what it says once done; `a` is what was read before it. */
+const ACTIONS: Record<
+  Kind,
+  {
+    call: (dir: string, taskId: string, message: string) => Promise<void>;
+    ask: (branch: string, a: Actions | null) => { heading: string; action: string };
+    done: (branch: string, a: Actions | null) => string;
+  }
+> = {
+  commit: {
+    call: (dir, taskId, message) => window.mainframe.gitCommit(dir, taskId, message),
+    ask: (branch) => ({ heading: `Commit the changes on ${branch}`, action: 'Commit' }),
+    done: () => 'Committed.',
+  },
+  push: {
+    call: (dir, taskId) => window.mainframe.gitPush(dir, taskId),
+    ask: (branch, a) => ({ heading: `Push ${branch} to ${a?.remote}?`, action: 'Push' }),
+    done: (branch, a) => `Pushed ${branch} to ${a?.remote}.`,
+  },
+  merge: {
+    call: (dir, taskId) => window.mainframe.gitMerge(dir, taskId),
+    ask: (branch, a) => ({ heading: `Fast-forward ${a?.base} to ${branch}?`, action: 'Merge' }),
+    // The board judges merged against the remote's copy of the base.
+    done: (branch, a) =>
+      a?.remote ? `${a.base} is now at ${branch}. The task moves to Done once ${a.base} is pushed.` : `${a?.base} is now at ${branch}.`,
+  },
+  update: {
+    call: (dir, taskId) => window.mainframe.gitUpdate(dir, taskId),
+    ask: (branch, a) => ({ heading: `Merge ${a?.base} into ${branch}?`, action: 'Update' }),
+    done: (branch, a) => `Merged ${a?.base} into ${branch}.`,
+  },
+};
+
 // Buttons don't take focus on click, so typing stays in the terminal.
 const keepFocus = (e: MouseEvent) => e.preventDefault();
 
@@ -58,18 +91,8 @@ export default function GitActions(props: { task: TaskView }) {
     setRunningFor((all) => new Set(all).add(taskId));
     setOutcome(null);
     try {
-      if (kind === 'commit') await window.mainframe.gitCommit(project.dir, taskId, message);
-      if (kind === 'push') await window.mainframe.gitPush(project.dir, taskId);
-      if (kind === 'merge') await window.mainframe.gitMerge(project.dir, taskId);
-      if (kind === 'update') await window.mainframe.gitUpdate(project.dir, taskId);
-      const done: Record<Kind, string> = {
-        commit: 'Committed.',
-        push: `Pushed ${branch} to ${a?.remote}.`,
-        // The board judges merged against the remote's copy of the base.
-        merge: a?.remote ? `${a.base} is now at ${branch}. The task moves to Done once ${a.base} is pushed.` : `${a?.base} is now at ${branch}.`,
-        update: `Merged ${a?.base} into ${branch}.`,
-      };
-      if (readFor === taskId) setOutcome({ ok: true, text: done[kind] });
+      await ACTIONS[kind].call(project.dir, taskId, message);
+      if (readFor === taskId) setOutcome({ ok: true, text: ACTIONS[kind].done(branch, a) });
     } catch (err) {
       console.warn(`[git] ${kind} of task ${taskId} failed: ${errorMessage(err)}`);
       if (readFor === taskId) setOutcome({ ok: false, text: errorMessage(err) });
@@ -82,20 +105,6 @@ export default function GitActions(props: { task: TaskView }) {
       if (readFor === taskId) read(taskId);
     }
   }
-
-  const question = (kind: Kind): { heading: string; action: string } => {
-    const branch = props.task.branch;
-    switch (kind) {
-      case 'commit':
-        return { heading: `Commit the changes on ${branch}`, action: 'Commit' };
-      case 'push':
-        return { heading: `Push ${branch} to ${actions()?.remote}?`, action: 'Push' };
-      case 'merge':
-        return { heading: `Fast-forward ${base()} to ${branch}?`, action: 'Merge' };
-      case 'update':
-        return { heading: `Merge ${base()} into ${branch}?`, action: 'Update' };
-    }
-  };
 
   return (
     <section class="p-gitbar" data-testid="panel-git" aria-label="Git">
@@ -145,7 +154,7 @@ export default function GitActions(props: { task: TaskView }) {
       <Show when={asking()}>
         {(kind) => (
           <GitDialog
-            {...question(kind())}
+            {...ACTIONS[kind()].ask(props.task.branch, actions())}
             withMessage={kind() === 'commit'}
             onConfirm={(message) => void run(kind(), message)}
             onClose={() => setAsking(null)}

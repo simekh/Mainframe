@@ -82,7 +82,7 @@ export function languageOf(path: string): LangId | null {
 }
 
 /** The Shiki theme under each of Mainframe's. */
-export const SHIKI_THEME: Record<ThemeName, string> = { ember: 'vitesse-black', midnight: 'github-dark-default' };
+const SHIKI_THEME: Record<ThemeName, string> = { ember: 'vitesse-black', midnight: 'github-dark-default' };
 
 const THEMES = {
   ember: () => import('@shikijs/themes/vitesse-black'),
