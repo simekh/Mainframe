@@ -106,6 +106,8 @@
 .diff-list {
   padding: 8px 0;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-subtle) transparent;
   background: var(--bg-input);
   border-right: 1px solid var(--border-subtle);
 }

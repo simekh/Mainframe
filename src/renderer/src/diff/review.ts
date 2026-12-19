@@ -40,13 +40,15 @@ export const sameScope = (a: DiffScope, b: DiffScope) =>
   a.kind === b.kind && (a.kind !== 'commit' || (b.kind === 'commit' && a.sha === b.sha));
 
 /**
- * Where a saved comment shows in its file's lines as read now: under its last line when its lines read as they did
- * (`placed`), apart when they changed since (`outdated`) or are not all shown (`hidden`, with less Context, say).
+ * Where a saved comment shows in its file's lines as read now: under its last line when the lines shown in its range
+ * read as they did (`placed`), apart when its whole range shows and has changed since (`outdated`), or otherwise
+ * (`hidden`: less Context, say, or a range written across a gap between hunks that now shows more).
  */
 export function draftPlace(draft: DraftComment, hunks: DiffLine[][]): 'placed' | 'outdated' | 'hidden' {
   const now = linesOn(hunks, draft.side, draft.from, draft.to);
-  if (now.length !== draft.to - draft.from + 1) return 'hidden';
-  return now.every((line, i) => line === draft.quote[i]) ? 'placed' : 'outdated';
+  if (now.length === draft.quote.length && now.every((line, i) => line === draft.quote[i])) return 'placed';
+  const span = draft.to - draft.from + 1;
+  return now.length === span && draft.quote.length === span ? 'outdated' : 'hidden';
 }
 
 const DRAFTS_KEY = 'mainframe.drafts';

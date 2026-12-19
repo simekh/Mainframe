@@ -37,3 +37,8 @@ it.each([
 ])('draftPlace of a comment on lines 1–2, read with %s', (_n, hunks, place) => {
   expect(draftPlace(draft({ from: 1, to: 2, quote: ['a', 'b'] }), hunks)).toBe(place);
 });
+
+it('draftPlace keeps a comment taken across a gap between hunks under its last line', () => {
+  const across = draft({ from: 1, to: 3, quote: ['a', 'c'] });
+  expect(draftPlace(across, [[ctx('a', 1)], [ctx('c', 3)]])).toBe('placed');
+});
