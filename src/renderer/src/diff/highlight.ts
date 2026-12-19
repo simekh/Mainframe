@@ -133,7 +133,7 @@ export async function highlightHunk(hunk: DiffLine[], lang: LangId, theme: Theme
   const oldTokens = tokenize(oldSide);
   const newTokens = tokenize(newSide);
   const result: Token[][] = [];
-  oldSide.forEach((line, n) => (result[line] = oldTokens[n] ?? []));
-  newSide.forEach((line, n) => (result[line] = newTokens[n] ?? []));
+  oldSide.forEach((line, n) => (result[line] = oldTokens[n] ?? [{ text: hunk[line].text }]));
+  newSide.forEach((line, n) => (result[line] = newTokens[n] ?? [{ text: hunk[line].text }]));
   return result;
 }
