@@ -1,4 +1,4 @@
-import { createEffect, on, onCleanup } from 'solid-js';
+import { createEffect, createMemo, on, onCleanup } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
 import type { CardGitStatus } from '../../../shared/types';
 import { pollWhileVisible } from '../polling';
@@ -18,8 +18,10 @@ export const cardGitOf = (dir: string, taskId: string): CardGitStatus | undefine
  * visible, one read at a time. Off, nothing is asked and nothing shows. Called once by the project's board.
  */
 export function pollCardGit(project: ProjectScope): void {
-  // Only the switch is tracked: the reads below, the pane's showing among them, start nothing over.
-  createEffect(on(() => settingsView()?.git.cardStatus, (enabled) => {
+  // Only the switch is tracked, as a memo so a save of other settings starts nothing over; nor do the reads below, the
+  // pane's showing among them.
+  const enabled = createMemo(() => settingsView()?.git.cardStatus);
+  createEffect(on(enabled, (enabled) => {
     if (!enabled) return;
     // Once it is switched off or the board goes, a slow answer shows nothing.
     pollWhileVisible(
