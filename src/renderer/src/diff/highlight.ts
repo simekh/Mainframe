@@ -77,7 +77,8 @@ export function languageOf(path: string): LangId | null {
   const name = path.slice(path.lastIndexOf('/') + 1);
   const dot = name.lastIndexOf('.');
   const extension = dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
-  return Object.hasOwn(BY_EXTENSION, extension) ? BY_EXTENSION[extension] : (BY_NAME[name] ?? null);
+  if (Object.hasOwn(BY_EXTENSION, extension)) return BY_EXTENSION[extension];
+  return Object.hasOwn(BY_NAME, name) ? BY_NAME[name] : null;
 }
 
 /** The Shiki theme under each of Mainframe's. */
@@ -96,14 +97,23 @@ export interface Token {
 let highlighter: Promise<HighlighterCore> | null = null;
 const loaded = new Map<string, Promise<void>>();
 
+// A load that failed is forgotten, so a later hunk tries it again.
 function highlighterFor(lang: LangId, theme: ThemeName): Promise<HighlighterCore> {
-  highlighter ??= Promise.all([import('shiki/core'), import('shiki/engine/javascript')]).then(
-    ([{ createHighlighterCore }, { createJavaScriptRegexEngine }]) =>
-      createHighlighterCore({ themes: [], langs: [], engine: createJavaScriptRegexEngine({ forgiving: true }) }),
-  );
+  if (!highlighter) {
+    const loading = Promise.all([import('shiki/core'), import('shiki/engine/javascript')]).then(
+      ([{ createHighlighterCore }, { createJavaScriptRegexEngine }]) =>
+        createHighlighterCore({ themes: [], langs: [], engine: createJavaScriptRegexEngine({ forgiving: true }) }),
+    );
+    loading.catch(() => highlighter === loading && (highlighter = null));
+    highlighter = loading;
+  }
   const once = (key: string, load: (h: HighlighterCore) => Promise<void>) =>
     highlighter!.then((h) => {
-      if (!loaded.has(key)) loaded.set(key, load(h));
+      if (!loaded.has(key)) {
+        const loading = load(h);
+        loading.catch(() => loaded.get(key) === loading && loaded.delete(key));
+        loaded.set(key, loading);
+      }
       return loaded.get(key)!.then(() => h);
     });
   return Promise.all([

@@ -12,6 +12,7 @@ describe('languageOf', () => {
     ['build/Dockerfile', 'docker'],
     ['notes.unknownext', null],
     ['LICENSE', null],
+    ['lib/constructor', null],
   ])('languageOf(%s) is %s', (path, lang) => expect(languageOf(path)).toBe(lang));
 });
 
