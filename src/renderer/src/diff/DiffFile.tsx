@@ -246,7 +246,7 @@ function Notes(props: { review: FileReview | null; at: [Side, number | null][] }
   );
 }
 
-/** The comment being written: its text, Save and Cancel. Esc cancels it without closing the window; Cmd/Ctrl+Enter saves. */
+/** The comment being written: its text, Save and Cancel. Esc in it cancels it without closing the window; Cmd/Ctrl+Enter saves. */
 function Box(props: { box: CommentBox; review: FileReview }) {
   let area!: HTMLTextAreaElement;
   onMount(() => area.focus());
@@ -262,7 +262,7 @@ function Box(props: { box: CommentBox; review: FileReview }) {
     }
   };
   return (
-    <div class="diff-comment diff-comment-box" data-testid="diff-comment-box">
+    <div class="diff-comment diff-comment-box" data-testid="diff-comment-box" on:keydown={onKey}>
       <div class="diff-comment-head">
         <span>{`Comment on ${placeOf(props.box)} (${props.box.side})`}</span>
         <span class="diff-comment-hint">Shift-click a number to take in more lines</span>
@@ -274,7 +274,6 @@ function Box(props: { box: CommentBox; review: FileReview }) {
         placeholder="What should the agent change here?"
         value={props.box.text}
         onInput={(e) => props.review.setText(e.currentTarget.value)}
-        on:keydown={onKey}
       />
       <div class="diff-comment-actions">
         <button type="button" class="btn" onClick={() => props.review.cancel()}>

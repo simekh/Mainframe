@@ -324,17 +324,28 @@ test('a file ticked viewed folds and counts, and says so when it changes again',
 test('a line comment sent from the diff window reaches the session as one paste and an Enter', async () => {
   const { app, page, rows } = await withTask();
   const [id] = await ids(page);
+  const diff = await openFrom(app, rows.first());
+  const a = diff.locator('[data-testid=diff-file][data-path="a.txt"]');
+  const lineNumber = (i: number) => a.locator('.diff-line').nth(i).locator('.ln').nth(1);
+
+  // Esc in a box closes only the box.
+  await lineNumber(5).click();
+  await a.getByTestId('diff-comment-box').locator('textarea').press('Escape');
+  await expect(a.getByTestId('diff-comment-box')).toHaveCount(0);
+  expect(app.windows()).toHaveLength(2);
+
+  await lineNumber(2).click();
+  await a.getByTestId('diff-comment-box').locator('textarea').fill('Looks wrong');
+  await a.getByTestId('diff-comment-save').click();
+  // Refused before the session's turn is over, the comment kept.
+  await diff.getByTestId('diff-comments-send').click();
+  await expect(diff.getByTestId('diff-comments-error')).toHaveText('The session is still starting; send again when it stops');
+
   // Its turn over, then reading the terminal raw, as Claude Code does, showing an ESC as ^[ and a CR as ^M.
   await sendLine(page, id, `${report('working')}; ${report('done')}`);
   const [node, reader] = [process.execPath, join(__dirname, 'raw-reader.cjs')].map((p) => p.replace(/\\/g, '/'));
   await sendLine(page, id, `'${node}' '${reader}'`);
   await expect.poll(() => screen(page, id)).toMatch(/^raw-reader-ready$/m);
-
-  const diff = await openFrom(app, rows.first());
-  const a = diff.locator('[data-testid=diff-file][data-path="a.txt"]');
-  await a.locator('.diff-line').nth(2).locator('.ln').nth(1).click();
-  await a.getByTestId('diff-comment-box').locator('textarea').fill('Looks wrong');
-  await a.getByTestId('diff-comment-save').click();
   await diff.getByTestId('diff-comments-send').click();
 
   // Rows wrap, and a row's end may lose a space: compared with all whitespace removed on both sides.

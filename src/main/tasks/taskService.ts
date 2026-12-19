@@ -813,7 +813,6 @@ export class TaskService {
   sendReview(taskId: string, text: string): void {
     const task = this.find(taskId);
     if (!this.deps.agents.gitSettings().comments) throw new Error('Line comments are off in Settings');
-    this.refuseWhilePuttingBack(task);
     const running = this.sessionOf(taskId);
     if (!running) throw new Error(task.place === undefined ? 'Reopen the task first' : 'Continue the task first');
     if (!running.turn.over(running.startedWithPrompt)) {
