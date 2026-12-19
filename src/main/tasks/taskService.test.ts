@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FolderLeftError, gitQueries, type GitQueries } from '../git';
 import { ownStatusLineEnv } from '../testing/claudeConfig';
 import { makeRepo } from '../testing/makeRepo';
-import type { AgentName, ChangedFile, DiffRequest, FileDiff, ModelChoices, ProgramState, ProgramStatus, TaskCardRef, TaskGitState, TaskView } from '../../shared/types';
+import { GIT_SETTINGS_DEFAULT, type AgentName, type ChangedFile, type DiffRequest, type FileDiff, type ModelChoices, type ProgramState, type ProgramStatus, type TaskCardRef, type TaskGitState, type TaskView } from '../../shared/types';
 import type { AgentSetting, TaskMcp } from '../agents/agent';
 import { NODE } from '../testing/lookups';
 import { hookSettings, reopenArgv, SESSION_START_FILE, startArgv, TURN_FILE } from '../agents/claude';
@@ -58,6 +58,10 @@ function fakeAgents() {
       opencode: { models: [{ id: 'prov/big', name: 'Big', efforts: ['high'] }], defaultEfforts: ['high'] },
     } as Record<AgentName, ModelChoices | Error>,
     listed: [] as AgentName[],
+    git: { ...GIT_SETTINGS_DEFAULT },
+    gitSettings() {
+      return this.git;
+    },
     async taskModelChoices(name: AgentName): Promise<ModelChoices> {
       this.listed.push(name);
       const choices = this.models[name];
@@ -1319,6 +1323,17 @@ it("diff asks git for the task's worktree, the clicked file and the branch's com
 
   expect(await service.diff(view.id, 'src/a.ts', req)).toEqual({ taskTitle: view.title, result: { kind: 'files', files }, commits });
   expect(asked).toEqual([[view.worktreePath, 'src/a.ts', { scope: { kind: 'all' }, context: 25 }]]);
+});
+
+it('diff reads no commits while the commit picker is off', async () => {
+  const agents = fakeAgents();
+  agents.git.commits = false;
+  let asked = false;
+  const { service } = setup({ taskCommits: async () => ((asked = true), []) }, 'darwin', agents);
+  const view = await service.start(NEW_TASK);
+
+  expect((await service.diff(view.id, 'a', ALL)).commits).toEqual([]);
+  expect(asked).toBe(false);
 });
 
 it('diff says the worktree is gone when git finds none', async () => {

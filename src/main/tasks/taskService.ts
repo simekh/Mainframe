@@ -45,7 +45,7 @@ export interface TaskServiceDeps {
   /** Every project's tasks, shared with the other open projects' services. */
   records: TaskRecords;
   /** The agents found at start, shared with the other open projects' services: asked at each start and reopen. */
-  agents: Pick<AgentsInUse, 'bin' | 'defaultAgent' | 'ticked' | 'codexClaudeMdNote' | 'taskModelChoices' | 'setting'>;
+  agents: Pick<AgentsInUse, 'bin' | 'defaultAgent' | 'ticked' | 'codexClaudeMdNote' | 'taskModelChoices' | 'setting' | 'gitSettings'>;
   /** What Claude Code's SessionStart hook runs: a real program path; null when no node was found. */
   nodeBin: string | null;
   /** The environment sessions start in, which a launch's own is laid over. */
@@ -1074,8 +1074,10 @@ export class TaskService {
         return { kind: 'failed', message: err instanceof Error ? err.message : String(err) };
       }
     };
-    const [result, commits] = await Promise.all([read(), this.deps.git.taskCommits(task.worktreePath)]);
-    return { taskTitle: task.title, result, commits };
+    // No git call for the commit picker while it is switched off.
+    const commits = this.deps.agents.gitSettings().commits ? this.deps.git.taskCommits(task.worktreePath) : [];
+    const [result, listed] = await Promise.all([read(), commits]);
+    return { taskTitle: task.title, result, commits: listed };
   }
 
   private mine(): TaskRecord[] {
