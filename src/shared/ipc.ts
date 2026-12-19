@@ -2,6 +2,7 @@ import type { ThemeName } from './theme';
 import type {
   AgentChoice,
   GitIdentity,
+  GitSettings,
   AgentName,
   CardEdit,
   CardEditResult,
@@ -121,6 +122,7 @@ export const IPC = {
   setTerminalText: 'settings:set-terminal-text',
   setNotify: 'settings:set-notify',
   setTheme: 'settings:set-theme',
+  setGit: 'settings:set-git',
   themeChanged: 'theme:changed',
   opencodeChoices: 'settings:opencode-choices',
   taskModelChoices: 'tasks:model-choices',
@@ -298,6 +300,8 @@ export interface MainframeApi {
   setNotify(on: boolean): Promise<void>;
   /** Saves the colour theme; every window follows it. */
   setTheme(name: ThemeName): Promise<void>;
+  /** Only the values sent are changed; an editor command over more than one line is refused. */
+  setGit(patch: Partial<GitSettings>): Promise<void>;
   /** Each change of theme, sent to every window, the diff window's too. */
   onTheme(cb: (name: ThemeName) => void): () => void;
   opencodeChoices(): Promise<OpencodeChoices>;

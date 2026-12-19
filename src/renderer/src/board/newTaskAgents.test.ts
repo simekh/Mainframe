@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TERMINAL_TEXT_DEFAULT, type AgentView, type SettingsView } from '../../../shared/types';
+import { GIT_SETTINGS_DEFAULT, TERMINAL_TEXT_DEFAULT, type AgentView, type SettingsView } from '../../../shared/types';
 import { newTaskAgents } from './newTaskAgents';
 
 const found: AgentView = { check: { state: 'found', path: '/bin/x', version: '2.1.300' }, fromEnv: false, ticked: true };
@@ -11,6 +11,7 @@ const view = (claude: Partial<AgentView>, opencode: Partial<AgentView>, runDefau
   terminalText: TERMINAL_TEXT_DEFAULT,
   notify: true,
   theme: 'ember',
+  git: GIT_SETTINGS_DEFAULT,
 });
 
 describe('newTaskAgents', () => {

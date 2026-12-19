@@ -91,6 +91,7 @@ const api: MainframeApi = {
   setTerminalText: (patch) => ipcRenderer.invoke(IPC.setTerminalText, patch),
   setNotify: (on) => ipcRenderer.invoke(IPC.setNotify, on),
   setTheme: (name) => ipcRenderer.invoke(IPC.setTheme, name),
+  setGit: (patch) => ipcRenderer.invoke(IPC.setGit, patch),
   onTheme: (cb) => listen(IPC.themeChanged, cb),
   opencodeChoices: () => ipcRenderer.invoke(IPC.opencodeChoices),
   taskModelChoices: (agent) => ipcRenderer.invoke(IPC.taskModelChoices, agent),

@@ -3,6 +3,7 @@ import {
   AGENT_NAMES,
   AGENT_ORDER,
   type AgentName,
+  type GitSettings,
   type SettingsView,
   type SyncModel,
   TERMINAL_FONTS,
@@ -259,6 +260,93 @@ function NotificationsSection(props: { on: boolean }) {
   );
 }
 
+type GitFlag = Exclude<keyof GitSettings, 'editor'>;
+
+const GIT_FLAG_LABELS: [GitFlag, string][] = [
+  ['colours', 'Colours in the diff window'],
+  ['liveDiff', 'Refresh the diff window, and viewed marks'],
+  ['comments', 'Line comments sent to the session'],
+  ['commits', 'Commit picker in the diff window'],
+  ['cardStatus', 'Git status on cards'],
+  ['buttons', 'Commit, push and merge buttons'],
+];
+
+/** Each code-review and git feature's switch, and the command a file opens with. */
+function GitSection(props: { git: GitSettings }) {
+  const [error, setError] = createSignal<string | null>(null);
+  const save = (patch: Partial<GitSettings>) => {
+    setError(null);
+    window.mainframe.setGit(patch).catch((err: unknown) => setError(errorMessage(err)));
+  };
+  return (
+    <section class="settings-section" aria-labelledby="settings-git">
+      <h3 id="settings-git" class="settings-title">
+        Git
+      </h3>
+      <For each={GIT_FLAG_LABELS}>
+        {([field, label]) => (
+          <>
+            <div class="settings-row">
+              <label class="settings-agent-name">
+                <input
+                  type="checkbox"
+                  data-testid={`settings-git-${field}`}
+                  checked={props.git[field]}
+                  onChange={(e) => {
+                    const box = e.currentTarget;
+                    const on = box.checked;
+                    // The view main sends sets the box; until then, and after a refusal, it shows what is saved.
+                    box.checked = props.git[field];
+                    save({ [field]: on });
+                  }}
+                />
+                {label}
+              </label>
+            </div>
+            <Show when={field === 'buttons'}>
+              <p class="settings-hint settings-hint-tick">
+                These run git yourself, outside the agent: hooks the agent's project set up for it (such as a review before a push) don't run.
+              </p>
+            </Show>
+          </>
+        )}
+      </For>
+      <div class="settings-row">
+        <label class="settings-key" for="settings-git-editor">
+          Open files with
+        </label>
+        <input
+          id="settings-git-editor"
+          class="settings-input"
+          type="text"
+          spellcheck={false}
+          autocomplete="off"
+          placeholder="Your system's default app"
+          data-testid="settings-git-editor"
+          value={props.git.editor}
+          onChange={(e) => {
+            const box = e.currentTarget;
+            const editor = box.value;
+            box.value = props.git.editor;
+            save({ editor });
+          }}
+        />
+      </div>
+      <p class="settings-hint">
+        Empty: your system's default app opens the file. Otherwise the command to run, with <code>{'{file}'}</code> and <code>{'{line}'}</code> where they go, e.g.{' '}
+        <code>{'my-editor --line {line} {file}'}</code>
+      </p>
+      <Show when={error()}>
+        {(message) => (
+          <p class="settings-error" role="alert">
+            {message()}
+          </p>
+        )}
+      </Show>
+    </section>
+  );
+}
+
 const THEME_LABELS: Record<ThemeName, string> = { ember: 'Ember', midnight: 'Midnight' };
 
 /** The colour theme, the terminals' font, text size and line height, applied everywhere as each is saved. */
@@ -475,6 +563,7 @@ export default function SettingsDialog() {
             </Show>
             <TrelloSection />
             <NotificationsSection on={view().notify} />
+            <GitSection git={view().git} />
             <TextAndColoursSection text={view().terminalText} theme={view().theme} />
             <MainframeSection />
           </>

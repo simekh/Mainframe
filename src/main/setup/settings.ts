@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { THEMES, type ThemeName } from '../../shared/theme';
-import { AGENT_ORDER, TERMINAL_FONTS, TERMINAL_TEXT_DEFAULT, type AgentName, type TerminalText } from '../../shared/types';
+import { AGENT_ORDER, TERMINAL_FONTS, TERMINAL_TEXT_DEFAULT, type AgentName, type GitSettings, type TerminalText } from '../../shared/types';
 import type { AgentSetting } from '../agents/agent';
 import { writeJsonAtomic } from '../tasks/taskStore';
 
@@ -26,6 +26,8 @@ export interface AppSettings {
   notify?: boolean;
   /** The colour theme; Ember while unset. */
   theme?: ThemeName;
+  /** Settings → Git: only the values changed from the defaults. */
+  git?: Partial<GitSettings>;
 }
 
 const agentName = z.enum(AGENT_ORDER);
@@ -35,6 +37,13 @@ const agentSetting = z.object({
   managerAgent: z.string().optional(),
   syncModel: z.string().optional(),
 });
+const flag = z.boolean().optional().catch(undefined);
+// Each field it can't use drops only itself; the keys left undefined are taken out, so what was saved reads back the same.
+const gitSettings = z
+  .object({ colours: flag, liveDiff: flag, comments: flag, commits: flag, cardStatus: flag, buttons: flag, editor: z.string().optional().catch(undefined) })
+  .transform((git) => Object.fromEntries(Object.entries(git).filter(([, v]) => v !== undefined)) as Partial<GitSettings>)
+  .optional()
+  .catch(undefined);
 const settingsV2 = z.object({
   version: z.literal(2),
   agents: z.partialRecord(agentName, agentSetting).optional(),
@@ -47,6 +56,7 @@ const settingsV2 = z.object({
     .catch(undefined),
   notify: z.boolean().optional().catch(undefined),
   theme: z.enum(THEMES).optional().catch(undefined),
+  git: gitSettings,
 });
 const settingsV1 = z.object({ version: z.literal(1), claudeBin: z.string().optional(), welcomeSeen: z.boolean().optional() });
 

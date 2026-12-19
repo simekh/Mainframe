@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TERMINAL_TEXT_DEFAULT, type ProgramCheck, type SettingsView } from '../../../shared/types';
+import { GIT_SETTINGS_DEFAULT, TERMINAL_TEXT_DEFAULT, type ProgramCheck, type SettingsView } from '../../../shared/types';
 import { defaultChoice } from './defaultChoice';
 
 const found: ProgramCheck = { state: 'found', path: '/bin/x', version: '9.9.9' };
@@ -16,6 +16,7 @@ const view = (o: { claude: [ProgramCheck, boolean]; opencode: [ProgramCheck, boo
   terminalText: TERMINAL_TEXT_DEFAULT,
   notify: true,
   theme: 'ember',
+  git: GIT_SETTINGS_DEFAULT,
 });
 
 describe('defaultChoice', () => {

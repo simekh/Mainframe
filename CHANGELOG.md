@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+New: Settings has a Git section to turn each code-review and git feature on or off, and to choose the editor files open in.
+
 ## 0.5.0 · 18 Dec 2026
 
 New: Keyboard Shortcuts lists every key for your system; open it from Settings, or the Mac's app menu.

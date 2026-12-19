@@ -57,6 +57,15 @@ describe('settings.json', () => {
     expect(readSettings(dataDir, warn).terminalText).toEqual({ fontSize: 14, lineHeight: 1.2, font: 'jetbrains-mono' });
   });
 
+  it.each([
+    ['each field kept', { colours: false, buttons: true, editor: 'ed {file}' }, { colours: false, buttons: true, editor: 'ed {file}' }],
+    ['a bad field dropped alone', { colours: 'no', liveDiff: false }, { liveDiff: false }],
+    ['a bad object dropped alone', 'on', undefined],
+  ])('the git settings: %s, the rest of the file kept', (_name, git, expected) => {
+    writeFileSync(file(), JSON.stringify({ version: 2, notify: false, git }));
+    expect(readSettings(dataDir, warn)).toEqual({ notify: false, ...(expected && { git: expected }) });
+  });
+
   it('holds each entry on its own', () => {
     writeSettings(dataDir, { welcomeSeen: true });
     expect(readSettings(dataDir, warn)).toStrictEqual({ welcomeSeen: true });

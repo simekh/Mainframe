@@ -160,6 +160,21 @@ export const TERMINAL_TEXT_DEFAULT: TerminalText = { fontSize: 13, lineHeight: 1
 export const TERMINAL_TEXT_LIMITS = { fontSize: { min: 10, max: 20, step: 1 }, lineHeight: { min: 1, max: 1.6, step: 0.1 } } as const;
 
 /** What the Settings dialog shows, for the whole app. */
+/** Settings → Git: each code-review and git feature's switch, and the command files open in. */
+export interface GitSettings {
+  colours: boolean;
+  liveDiff: boolean;
+  comments: boolean;
+  commits: boolean;
+  cardStatus: boolean;
+  /** Off by default: these run git outside the agent. */
+  buttons: boolean;
+  /** Empty: the system's default app. Otherwise a command with `{file}` and `{line}` in it. */
+  editor: string;
+}
+
+export const GIT_SETTINGS_DEFAULT: GitSettings = { colours: true, liveDiff: true, comments: true, commits: true, cardStatus: true, buttons: false, editor: '' };
+
 export interface SettingsView {
   agents: Record<AgentName, AgentView>;
   /** The saved default, which the choice shows. */ defaultAgent: AgentName;
@@ -167,6 +182,7 @@ export interface SettingsView {
   /** Always filled: the defaults when nothing is saved. */ terminalText: TerminalText;
   /** Whether a card that needs the user pings them. */ notify: boolean;
   /** Ember while none is saved. */ theme: ThemeName;
+  /** Always filled: the saved values over the defaults. */ git: GitSettings;
 }
 
 /** OpenCode's lists for Settings: only each agent's id, the first primary one marked as OpenCode's default. */

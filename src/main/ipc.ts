@@ -4,7 +4,7 @@ import { ipcMain, shell } from 'electron';
 import { IPC } from '../shared/ipc';
 import { isImageFile } from '../shared/imageLabels';
 import { isThemeName } from '../shared/theme';
-import { isAgentName, type AgentChoice, type AgentName, type DiffView, type GitIdentity, type ImageEntry, type Ping, type RendererConfig, type TaskAttachment, type TodoItemRef, type TerminalFont, type TerminalText, type TodoNoteDraft } from '../shared/types';
+import { isAgentName, type AgentChoice, type AgentName, type DiffView, type GitIdentity, type GitSettings, type ImageEntry, type Ping, type RendererConfig, type TaskAttachment, type TodoItemRef, type TerminalFont, type TerminalText, type TodoNoteDraft } from '../shared/types';
 import { resolveClipboardPaste, type ClipboardReader } from './clipboard';
 import { readImages, recordImages, unchanged } from './images/imageLog';
 import { openLink } from './links';
@@ -21,6 +21,9 @@ import type { TrelloApi } from './todo/trello/trelloApi';
 import type { TrelloAuth } from './todo/trello/trelloAuth';
 import { boardChoices, listBoards } from './todo/trello/trelloSource';
 import type { Updates } from './updates/updates';
+
+/** Settings → Git's switches: the page may send only these, each a boolean. */
+const GIT_FLAGS = ['colours', 'liveDiff', 'comments', 'commits', 'cardStatus', 'buttons'] as const;
 
 /** The page's choice of agents, with only names in AGENT_ORDER; anything else is refused. */
 function agentChoice(raw: unknown): AgentChoice {
@@ -178,6 +181,13 @@ export function registerSettingsIpc(agents: AgentsInUse, pickAgent: (name: Agent
   ipcMain.handle(IPC.setTheme, (_e, name: unknown) => {
     if (!isThemeName(name)) throw new Error('Unknown theme');
     agents.setTheme(name);
+  });
+  ipcMain.handle(IPC.setGit, (_e, raw: unknown) => {
+    const fields = (raw ?? {}) as Record<string, unknown>;
+    const patch: Partial<GitSettings> = {};
+    for (const key of GIT_FLAGS) if (typeof fields[key] === 'boolean') patch[key] = fields[key];
+    if (typeof fields.editor === 'string') patch.editor = fields.editor;
+    agents.setGit(patch);
   });
   ipcMain.handle(IPC.opencodeChoices, () => agents.opencodeChoices());
   ipcMain.handle(IPC.taskModelChoices, (_e, agent: unknown) => agents.taskModelChoices(agentOf(agent)));

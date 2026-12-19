@@ -1,5 +1,5 @@
 import { THEME_DEFAULT, type ThemeName } from '../../shared/theme';
-import { AGENT_NAMES, isTerminalFont, MIN_AGENT_VERSION, TERMINAL_TEXT_DEFAULT, TERMINAL_TEXT_LIMITS, type AgentName, type ModelChoices, type OpencodeChoices, type ProgramCheck, type SettingsView, type TerminalText } from '../../shared/types';
+import { AGENT_NAMES, GIT_SETTINGS_DEFAULT, isTerminalFont, MIN_AGENT_VERSION, TERMINAL_TEXT_DEFAULT, TERMINAL_TEXT_LIMITS, type AgentName, type GitSettings, type ModelChoices, type OpencodeChoices, type ProgramCheck, type SettingsView, type TerminalText } from '../../shared/types';
 import { ADAPTERS } from '../agents/adapters';
 import type { AgentInUse, AgentSetting } from '../agents/agent';
 import { NODE_NEEDED } from '../agents/claude';
@@ -115,7 +115,7 @@ export class AgentsInUse {
       return { ...status[name], ...(managerAgent !== undefined && { managerAgent }), ...(syncModel !== undefined && { syncModel }) };
     };
     const inUse = this.defaultAgent();
-    return { agents: { claude: agentView('claude'), opencode: agentView('opencode'), codex: agentView('codex') }, defaultAgent: settings.defaultAgent ?? inUse, runDefault: inUse, terminalText: this.terminalText(), notify: this.notifyOn(), theme: this.theme() };
+    return { agents: { claude: agentView('claude'), opencode: agentView('opencode'), codex: agentView('codex') }, defaultAgent: settings.defaultAgent ?? inUse, runDefault: inUse, terminalText: this.terminalText(), notify: this.notifyOn(), theme: this.theme(), git: this.gitSettings() };
   }
 
   setTicked(name: AgentName, ticked: boolean): void {
@@ -177,6 +177,19 @@ export class AgentsInUse {
 
   setTheme(name: ThemeName): void {
     this.save({ ...this.deps.settings, theme: name });
+  }
+
+  /** Settings → Git: the saved values over the defaults. */
+  gitSettings(): GitSettings {
+    return { ...GIT_SETTINGS_DEFAULT, ...this.deps.settings.git };
+  }
+
+  /** Merges `patch` onto the saved git settings; an editor command with a control character is refused. */
+  setGit(patch: Partial<GitSettings>): void {
+    const { editor } = patch;
+    if (editor !== undefined && /[\x00-\x1f\x7f]/.test(editor)) throw new Error('The editor command must be one line');
+    const git = { ...this.deps.settings.git, ...patch, ...(editor !== undefined && { editor: editor.trim() }) };
+    this.save({ ...this.deps.settings, git });
   }
 
   /** OpenCode's primary agents and its models, for Settings. */

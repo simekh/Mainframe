@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { TERMINAL_TEXT_DEFAULT, type AgentName, type ProgramCheck, type SettingsView, type TerminalFont, type TerminalText } from '../../shared/types';
+import { GIT_SETTINGS_DEFAULT, TERMINAL_TEXT_DEFAULT, type AgentName, type ProgramCheck, type SettingsView, type TerminalFont, type TerminalText } from '../../shared/types';
 import { ADAPTERS } from '../agents/adapters';
 import { NODE_NEEDED } from '../agents/claude';
 import type { runOpencode } from '../agents/opencode';
@@ -130,6 +130,20 @@ describe('AgentsInUse', () => {
     expect(a.notifyOn()).toBe(on);
   });
 
+  it('Settings shows the git defaults until one is saved, and a saved change is kept and sent', () => {
+    const { a, sent, saved } = onDisk({}, both);
+    expect(a.view().git).toEqual(GIT_SETTINGS_DEFAULT);
+    a.setGit({ buttons: true, editor: 'ed {file}' });
+    expect(saved()?.git).toEqual({ buttons: true, editor: 'ed {file}' });
+    expect(sent.at(-1)!.git).toEqual({ ...GIT_SETTINGS_DEFAULT, buttons: true, editor: 'ed {file}' });
+  });
+
+  it.each([['a line break', 'ed\n{file}'], ['a tab', 'ed\t{file}']])('setGit refuses an editor command with %s', (_n, editor) => {
+    const { a, saved } = onDisk({}, both);
+    expect(() => a.setGit({ editor })).toThrow('The editor command must be one line');
+    expect(saved()).toBeNull();
+  });
+
   it('Settings shows Ember until a theme is saved, and a saved theme is kept and sent', () => {
     const h = onDisk({}, both);
     expect(h.a.view().theme).toBe('ember');
@@ -239,6 +253,7 @@ describe('AgentsInUse', () => {
       terminalText: TERMINAL_TEXT_DEFAULT,
       notify: true,
       theme: 'ember',
+      git: GIT_SETTINGS_DEFAULT,
     });
   });
 
