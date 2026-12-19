@@ -80,8 +80,18 @@ async function isWorktreeTop(path: string): Promise<boolean> {
   return (await realpath(top)) === (await realpath(path));
 }
 
+/**
+ * Where the task's branch left the base: origin/HEAD, or without one the main checkout's HEAD (the first worktree git
+ * lists), as the cards count from; the worktree's own HEAD only when neither can be read.
+ */
 async function diffBase(path: string): Promise<string> {
-  return (await git(path, ['merge-base', 'HEAD', 'origin/HEAD']).catch(() => 'HEAD')).trim();
+  const mergeBase = (other: string) => git(path, ['merge-base', 'HEAD', other]).then((out) => out.trim());
+  try {
+    return await mergeBase('origin/HEAD');
+  } catch {
+    const mainHead = (await git(path, ['worktree', 'list', '--porcelain']).catch(() => '')).match(/^HEAD ([0-9a-f]+)$/m)?.[1];
+    return mainHead ? mergeBase(mainHead).catch(() => 'HEAD') : 'HEAD';
+  }
 }
 
 /** A `git diff` that leaves the index alone, with renames as a deletion and an addition. */
@@ -359,15 +369,16 @@ export async function cardGitFacts(
 ): Promise<{ ahead: number; behind: number; dirty: boolean; paths: string[] } | null> {
   try {
     if (!(await isWorktreeTop(worktreePath))) return null;
-    // The All listing's paths by name alone: no counts, which would make git diff every file's contents.
-    const [counts, changed, status] = await Promise.all([
+    // The All listing's paths by name alone: the committed ones tree to tree, so a file only touched since (its stat
+    // changed, which a diff against the files would list) is not taken for a change; the rest as git status sees them.
+    const [counts, committed, status] = await Promise.all([
       git(worktreePath, ['rev-list', '--left-right', '--count', `${from}...HEAD`]),
-      diffBase(worktreePath).then((since) => diffOf(worktreePath, ['--name-only'], [since])),
+      diffBase(worktreePath).then((since) => diffOf(worktreePath, ['--name-only'], [since, 'HEAD'])),
       statusRecords(worktreePath),
     ]);
     const [behind, ahead] = counts.trim().split(/\s+/).map(Number);
-    const untracked = status.filter((r) => r.code === '??').map((r) => r.path);
-    const paths = [...changed.split('\0').filter(Boolean), ...untracked].sort();
+    const uncommitted = status.flatMap((r) => (r.from === undefined ? [r.path] : [r.path, r.from]));
+    const paths = [...new Set([...committed.split('\0').filter(Boolean), ...uncommitted])].sort();
     return { ahead, behind, dirty: status.length > 0, paths };
   } catch {
     return null;
@@ -447,16 +458,15 @@ async function branchState(projectDir: string, branch: string, tip: string | nul
   }
 }
 
-/** What git status lists, each file with its two-letter code (`??` untracked): changed, staged or untracked, not ignored. */
-async function statusRecords(worktreePath: string): Promise<{ code: string; path: string }[]> {
+/** What git status lists: changed, staged or untracked, not ignored. A rename or copy has its source as `from`. */
+async function statusRecords(worktreePath: string): Promise<{ path: string; from?: string }[]> {
   const out = await git(worktreePath, [...NO_INDEX_REFRESH, 'status', '--porcelain=v1', '-z', '--untracked-files=all']);
   const records = out.split('\0').filter(Boolean);
-  const files: { code: string; path: string }[] = [];
+  const files: { path: string; from?: string }[] = [];
   for (let i = 0; i < records.length; i++) {
-    const code = records[i].slice(0, 2);
-    files.push({ code, path: records[i].slice(3) });
+    const path = records[i].slice(3);
     // A rename or copy is followed by a record for its source.
-    if (/[RC]/.test(code)) i++;
+    files.push(/[RC]/.test(records[i].slice(0, 2)) ? { path, from: records[++i] } : { path });
   }
   return files;
 }

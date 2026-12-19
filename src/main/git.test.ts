@@ -679,8 +679,8 @@ it('taskGitState uses HEAD as the base when there is no origin/HEAD', async () =
 
 it.each([
   ['origin/HEAD', true, { ahead: 2, behind: 1, dirty: true, paths: ['a.txt', 'b.txt'] }],
-  // The main checkout's HEAD, which has not moved; the listing, as the panel's, has only what is uncommitted.
-  ["the main checkout's HEAD without origin/HEAD", false, { ahead: 2, behind: 0, dirty: true, paths: ['a.txt'] }],
+  // The main checkout's HEAD, which has not moved: the branch's commits count, as they do with origin/HEAD.
+  ["the main checkout's HEAD without origin/HEAD", false, { ahead: 2, behind: 0, dirty: true, paths: ['a.txt', 'b.txt'] }],
 ])('cardGitFacts counts commits ahead and behind %s, and whether anything is uncommitted', async (_base, withOriginHead, facts) => {
   const { origin, main } = repo();
   const { wt } = taskBranch(main);
@@ -697,6 +697,30 @@ it.each([
   const from = await cardBase(main);
   expect(await cardGitFacts(wt, from)).toEqual(facts);
   expect(await cardGitFacts(join(dirname(main), 'missing'), from)).toBeNull();
+});
+
+it("without a remote, the branch's committed files show in All, the picker and the card's paths, from the main checkout's HEAD", async () => {
+  const { main } = repo();
+  const { wt } = taskBranch(main);
+  commitFile(wt, 'a.txt', 'a\n');
+  git(main, 'remote', 'remove', 'origin');
+  commitFile(main, 'm.txt', 'm\n');
+
+  expect((await changedFiles(wt))!.map((f) => f.path)).toEqual(['a.txt']);
+  expect((await taskCommits(wt)).map((c) => c.subject)).toEqual(['add a.txt']);
+  expect((await cardGitFacts(wt, await cardBase(main)))!.paths).toEqual(['a.txt']);
+});
+
+it('cardGitFacts lists the files a task changed, not one only touched, and both sides of a staged rename', async () => {
+  const { main } = repo();
+  commitFile(main, 'touched.txt', 't\n');
+  git(main, 'push', 'origin', 'stage');
+  const { wt } = taskBranch(main);
+  commitFile(wt, 'a.txt', 'a\n');
+  const later = new Date(Date.now() + 60_000);
+  utimesSync(join(wt, 'touched.txt'), later, later);
+  git(wt, 'mv', 'README.md', 'moved.md');
+  expect((await cardGitFacts(wt, await cardBase(main)))!.paths).toEqual(['README.md', 'a.txt', 'moved.md']);
 });
 
 it('fetchBase brings in a merge pushed from another clone, and resolves without a remote', async () => {
