@@ -127,6 +127,35 @@
   color: var(--fg);
 }
 
+/* How much of the review is done: the count over a hairline that fills in green, as the Viewed boxes tick. */
+.diff-progress {
+  padding: 0 12px 8px 14px;
+  margin-bottom: 4px;
+  color: var(--fg-subtle);
+  font: 12px/20px var(--font-ui);
+}
+
+.diff-progress-bar {
+  display: block;
+  height: 2px;
+  margin-top: 4px;
+  border-radius: 1px;
+  background: linear-gradient(var(--success), var(--success)) 0 0 / var(--done) 100% no-repeat var(--border-subtle);
+  transition: background-size 160ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .diff-progress-bar {
+    transition: none;
+  }
+}
+
+/* A viewed file's row steps back, so what is left to read stands out. */
+.diff-list button[data-viewed] .path,
+.diff-list button[data-viewed] .diff {
+  opacity: 0.5;
+}
+
 /* LineCounts' look is app.css's, shared with the panel. */
 .diff-page .diff {
   flex: none;
@@ -166,6 +195,60 @@
 
 .diff-file-head .diff {
   margin-left: auto;
+}
+
+/* The Viewed box sits at the heading's end, drawn as the ticket checklist's (app.css): ticked in green. */
+.diff-viewed {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  align-self: center;
+  gap: 6px;
+  color: var(--fg-subtle);
+  font-weight: 400;
+  cursor: pointer;
+  user-select: none;
+}
+
+.diff-viewed:hover {
+  color: var(--fg);
+}
+
+.diff-viewed input {
+  appearance: none;
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.diff-viewed input:checked {
+  border-color: var(--success);
+  background: var(--success)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' fill='none' stroke='%23080c10' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.2 5.3l1.9 1.9 3.8-4.2'/%3E%3C/svg%3E")
+    center / 9px no-repeat;
+}
+
+.diff-viewed input:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 1px;
+}
+
+/* A viewed file is its heading alone, quieter, its path no longer the thing to read. */
+.diff-file[data-mark='viewed'] .diff-file-head .path {
+  color: var(--fg-subtle);
+}
+
+/* Ticked once, changed since: the heading says so in the warning colour until it is ticked again. */
+.diff-changed {
+  flex: none;
+  padding: 0 7px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--warning) 14%, transparent);
+  color: var(--warning);
+  font-weight: 400;
 }
 
 /* Long lines scroll sideways within their file; the rows take the widest line's width, so every tint spans it. */

@@ -282,3 +282,30 @@ test('Side by side shows old lines beside new ones, is remembered, and a narrow 
   await expect(again.locator('[data-testid=diff-file][data-path="a.txt"] .diff-pair').first()).toBeVisible();
   await app.close();
 });
+
+test('a file written while the diff window shows appears in it without a click', async () => {
+  const { app, worktree, rows } = await withTask();
+  const diff = await openFrom(app, rows.first());
+  writeFileSync(join(worktree, 'late.txt'), 'late\n');
+  await expect(diff.locator('[data-testid=diff-file][data-path="late.txt"]')).toHaveCount(1, { timeout: 12_000 });
+  await app.close();
+});
+
+test('a file ticked viewed folds and counts, and says so when it changes again', async () => {
+  const { app, worktree, rows } = await withTask();
+  const diff = await openFrom(app, rows.first());
+  const a = diff.locator('[data-testid=diff-file][data-path="a.txt"]');
+  await expect(a.locator('.diff-line')).toHaveCount(200);
+
+  await a.getByTestId('diff-viewed').check();
+  await expect(a.locator('.diff-line')).toHaveCount(0);
+  await expect(diff.getByTestId('diff-viewed-count')).toHaveText('1 of 2 viewed');
+
+  // A tracked file: git lists no counts for an untracked one, so a poll can't see it change.
+  writeFileSync(join(worktree, 'a.txt'), 'first\nsecond\n');
+  await expect(a).toContainText('Changed since you viewed it', { timeout: 12_000 });
+  await expect(a.getByTestId('diff-viewed')).not.toBeChecked();
+  await expect(a.locator('.diff-line')).toHaveCount(2);
+  await expect(diff.getByTestId('diff-viewed-count')).toHaveText('0 of 2 viewed');
+  await app.close();
+});

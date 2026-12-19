@@ -1,12 +1,13 @@
-import { createEffect, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show } from 'solid-js';
 import { pressed, SHORTCUTS, systemOf } from '../../../shared/shortcuts';
-import type { DiffContext, DiffRequest, DiffScope, DiffView } from '../../../shared/types';
+import type { ChangedFile, DiffContext, DiffRequest, DiffScope, DiffView, FileDiff } from '../../../shared/types';
 import { shortcutLetter } from '../keys';
 import { takesRead } from './applyView';
 import { resultMessage } from './diffText';
 import DiffFile from './DiffFile';
 import { gitSettings } from './diffSettings';
 import FileRowContent from './FileRowContent';
+import { diffHash, markState, readMarks, sameListing, writeMarks, type Marks } from './viewed';
 import '@fontsource/inter/400.css';
 import '@fontsource/inter/500.css';
 import '@fontsource/jetbrains-mono/400.css';
@@ -34,6 +35,17 @@ const LAYOUTS: { value: Layout; label: string }[] = [
 const LAYOUT_KEY = 'mainframe.diffLayout';
 /** Side by side needs this much window; a narrower one shows one column whatever the choice. */
 const SPLIT_WIDTH = '(min-width: 900px)';
+/** How often the window asks git whether the task's files changed, while Live refresh is on. */
+const POLL_MS = 5000;
+
+/**
+ * The shown files as git lists them, an untracked file without counts. Only the first poll after a view compares with
+ * this, so a file written while the view was on its way isn't missed; later polls compare with the poll before.
+ */
+const listingOf = (files: FileDiff[]): ChangedFile[] =>
+  files.map(({ path, status, added, removed }) =>
+    status === '?' ? { path, status, added: null, removed: null } : { path, status, added, removed },
+  );
 
 /**
  * The diff window's page: a bar with the scope picker, the Context choice and the layout over the task's changed files
@@ -102,10 +114,10 @@ export default function DiffApp() {
 
   // Reads the open shown again, as `req` asks. Its answer keeps the selection, and the scroll unless `toTop`, and is
   // dropped when a later click loaded the window or a later re-read landed first.
-  const reread = (req: DiffRequest, toTop = false) => {
+  const reread = async (req: DiffRequest, toTop = false) => {
     const shown = view();
     if (!shown) return;
-    window.mainframe
+    await window.mainframe
       .diffRead(shown.dir, shown.taskId, req, selected() ?? shown.focus, shown.seq)
       .then((next) => {
         if (!takesRead(view(), next)) return;
@@ -131,6 +143,88 @@ export default function DiffApp() {
     setLayout(next);
     localStorage.setItem(LAYOUT_KEY, next);
     scrollBack(place);
+  };
+
+  // Live refresh: every few seconds while the window shows, ask git for the task's changed files, and read the changes
+  // again when the answer differs from the last. Not for a commit, which doesn't change. Each open, and each scope,
+  // starts again from the files it shows.
+  const pollKey = createMemo(() => {
+    const shown = view();
+    return gitSettings().liveDiff && shown && shown.scope.kind !== 'commit'
+      ? JSON.stringify([shown.dir, shown.taskId, shown.seq, shown.scope])
+      : null;
+  });
+  createEffect(
+    on(pollKey, (key) => {
+      const shown = view();
+      if (!key || !shown) return;
+      let last = shown.result.kind === 'files' ? listingOf(shown.result.files) : null;
+      let cancelled = false;
+      let inFlight = false;
+      const poll = async () => {
+        const listing = await window.mainframe.changedFiles(shown.dir, shown.taskId, shown.scope);
+        // Null: no listing this time (the worktree may be gone); the window keeps what it shows.
+        if (cancelled || !listing || (last && sameListing(last, listing))) return;
+        last = listing;
+        const current = view();
+        if (current) await reread({ scope: current.scope, context: current.context });
+      };
+      const pollIfVisible = () => {
+        if (inFlight || document.visibilityState !== 'visible') return;
+        inFlight = true;
+        poll()
+          .catch((err: unknown) => console.warn('[diff] could not list the changes', err))
+          .finally(() => (inFlight = false));
+      };
+      const timer = setInterval(pollIfVisible, POLL_MS);
+      document.addEventListener('visibilitychange', pollIfVisible);
+      pollIfVisible();
+      onCleanup(() => {
+        cancelled = true;
+        clearInterval(timer);
+        document.removeEventListener('visibilitychange', pollIfVisible);
+      });
+    }),
+  );
+
+  // Viewed marks, in All changes only (the branch's whole review). A file whose changes differ from when it was ticked
+  // loses its mark, and says so until it is ticked again.
+  const [marks, setMarks] = createSignal<Marks>({});
+  const [changedSince, setChangedSince] = createSignal<ReadonlySet<string>>(new Set());
+  let marksTask = '';
+  const reviewing = () => view()?.scope.kind === 'all';
+  createEffect(() => {
+    const shown = view();
+    if (!shown || shown.scope.kind !== 'all' || shown.result.kind !== 'files') return;
+    const task = JSON.stringify([shown.dir, shown.taskId]);
+    const stored = readMarks(localStorage, shown.dir, shown.taskId);
+    const changed = shown.result.files.filter((f) => markState(stored, f) === 'changed').map((f) => f.path);
+    for (const path of changed) delete stored[path];
+    if (changed.length > 0) writeMarks(localStorage, shown.dir, shown.taskId, stored, Date.now());
+    const before = task === marksTask ? [...changedSince()] : [];
+    marksTask = task;
+    setChangedSince(new Set([...before, ...changed]));
+    setMarks(stored);
+  });
+  const markOf = (file: FileDiff) => {
+    if (!reviewing()) return null;
+    const state = markState(marks(), file);
+    return state === 'none' && changedSince().has(file.path) ? 'changed' : state;
+  };
+  const viewedCount = () => files().filter((f) => markState(marks(), f) === 'viewed').length;
+  const markViewed = (file: FileDiff, viewed: boolean) => {
+    const shown = view();
+    if (!shown) return;
+    const next = { ...marks() };
+    if (viewed) next[file.path] = diffHash(file);
+    else delete next[file.path];
+    writeMarks(localStorage, shown.dir, shown.taskId, next, Date.now());
+    setMarks(next);
+    if (viewed) setChangedSince((all) => new Set([...all].filter((path) => path !== file.path)));
+    // A file folded from inside it keeps its heading in view.
+    const section = sectionOf(file.path);
+    if (viewed && section && scroller && section.getBoundingClientRect().top < scroller.getBoundingClientRect().top)
+      section.scrollIntoView({ block: 'start' });
   };
 
   // With the picker switched off, the window shows all changes.
@@ -234,6 +328,16 @@ export default function DiffApp() {
           fallback={
             <>
               <ul class="file-list diff-list" aria-label="Changed files">
+                <Show when={reviewing()}>
+                  <li class="diff-progress" data-testid="diff-viewed-count">
+                    {`${viewedCount()} of ${files().length} viewed`}
+                    <span
+                      class="diff-progress-bar"
+                      style={{ '--done': `${(viewedCount() / Math.max(files().length, 1)) * 100}%` }}
+                      aria-hidden="true"
+                    />
+                  </li>
+                </Show>
                 <For each={files()}>
                   {(file) => (
                     <li>
@@ -241,6 +345,7 @@ export default function DiffApp() {
                         class="file-row"
                         data-testid="diff-list-row"
                         data-path={file.path}
+                        data-viewed={markOf(file) === 'viewed' ? '' : undefined}
                         aria-current={selected() === file.path ? 'true' : undefined}
                         onClick={() => select(file.path)}
                       >
@@ -251,7 +356,11 @@ export default function DiffApp() {
                 </For>
               </ul>
               <div class="diff-files" ref={scroller}>
-                <For each={files()}>{(file) => <DiffFile file={file} split={split()} />}</For>
+                <For each={files()}>
+                  {(file) => (
+                    <DiffFile file={file} split={split()} mark={markOf(file)} onViewed={(on) => markViewed(file, on)} />
+                  )}
+                </For>
               </div>
             </>
           }

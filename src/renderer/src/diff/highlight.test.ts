@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DiffLine } from '../../../shared/types';
-import { highlightHunk, languageOf } from './highlight';
+import { cachedHunk, highlightHunk, languageOf } from './highlight';
 
 const ctx = (text: string, oldLine: number, newLine: number): DiffLine => ({ kind: 'context', text, oldLine, newLine });
 const rem = (text: string, oldLine: number): DiffLine => ({ kind: 'remove', text, oldLine, newLine: null });
@@ -36,5 +36,14 @@ describe('highlightHunk', () => {
     const long = 'a'.repeat(5000);
     const { new: [line] } = await highlightHunk([add(long, 1)], 'javascript', 'midnight');
     expect(line.map((t) => t.text).join('')).toBe(long);
+  });
+});
+
+describe('cachedHunk', () => {
+  it("a hunk read again with the same lines has its colours at once; another theme's don't count", async () => {
+    const lines = () => [ctx('const a = 1', 1, 1), add('const b = 2', 2)];
+    const tokens = await highlightHunk(lines(), 'typescript', 'ember');
+    expect(cachedHunk(lines(), 'typescript', 'ember')).toEqual(tokens);
+    expect(cachedHunk(lines(), 'typescript', 'midnight')).toBeUndefined();
   });
 });
