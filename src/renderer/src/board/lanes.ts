@@ -56,6 +56,11 @@ export function laneOf(task: TaskView, s: SessionState | undefined): Lane {
   return finishable(task, s) && task.asks === false ? 'done' : ROWS[standingOf(task, s)].lane;
 }
 
+/** Whether the task's agent is mid-turn (starting, working or asking), so git in its worktree should wait. */
+export function inTurn(task: HasSession, s: SessionState | undefined): boolean {
+  return !['closed', 'waiting', 'done', 'error'].includes(standingOf(task, s));
+}
+
 export const glyphOf = (task: HasSession, s: SessionState | undefined): Glyph => ROWS[standingOf(task, s)].glyph;
 
 export function stateLabel(task: HasSession, s: SessionState | undefined): { text: string; tone: Tone } {

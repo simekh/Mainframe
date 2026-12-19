@@ -1,7 +1,10 @@
+import { execFileSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test, expect } from '@playwright/test';
 import { cleanUp, launchApp, setWindowWidth } from './launch';
 import {
-  box, card, edgesWhile, expectSlide, expectStripAt, firstSpawn, fitSize, ROW_HEIGHT, screen, sendLine, settled, startTask, termSize,
+  box, card, edgesWhile, expectSlide, expectStripAt, firstSpawn, fitSize, report, repo, ROW_HEIGHT, screen, sendLine, settled, startTask, termSize,
 } from './tasks';
 
 test.afterEach(cleanUp);
@@ -263,4 +266,29 @@ test('a task started while the unpinned panel is folded starts at the size its t
   await expect.poll(() => screen(page, id)).toMatch(new RegExp(`^${size.rows} ${size.cols}$`, 'm'));
   expect(await termSize(page, id)).toEqual(size);
   await app.close();
+});
+
+test("with Git buttons on, Commit… commits the worktree's changes; without, the panel has no Git block", async () => {
+  const main = repo();
+  const on = await launchApp({}, main, { settings: { welcomeSeen: true, git: { buttons: true } } });
+  const id = await startTask(on.page, 'Fix login');
+  // Commit… waits for a turn that is over.
+  await sendLine(on.page, id, `${report('working')}; ${report('done')}`);
+  const worktree = join(main, '.claude', 'worktrees', 'fix-login');
+  writeFileSync(join(worktree, 'login.txt'), 'login\n');
+  await expect(on.page.getByTestId('panel-git')).toBeVisible({ timeout: 12_000 });
+  await expect(on.page.getByTestId('panel-git-commit')).toBeEnabled();
+  await on.page.getByTestId('panel-git-commit').click();
+  await on.page.getByTestId('panel-git-message').fill('Add file');
+  await on.page.getByTestId('panel-git-confirm').click();
+  await expect
+    .poll(() => execFileSync('git', ['-C', worktree, 'log', '-1', '--format=%s'], { encoding: 'utf8' }).trim())
+    .toBe('Add file');
+  await on.app.close();
+
+  const off = await launchApp({}, repo());
+  await startTask(off.page, 'Fix login');
+  await expect(off.page.getByTestId('changed-files')).toHaveAttribute('data-count', '0', { timeout: 12_000 });
+  await expect(off.page.getByTestId('panel-git')).toHaveCount(0);
+  await off.app.close();
 });

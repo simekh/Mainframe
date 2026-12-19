@@ -1,4 +1,4 @@
-import { For, Show } from 'solid-js';
+import { createSignal, For, Show } from 'solid-js';
 import { httpUrl } from '../../../shared/httpUrl';
 import { AGENT_NAMES, type RendererConfig, type TaskView } from '../../../shared/types';
 import { now } from '../board/ageClock';
@@ -10,7 +10,9 @@ import { openLinkLogged } from '../openLink';
 import { useProject } from '../projects/projectContext';
 import { closeTask, reopenErrorOf, reopenTask, sessionOf, tasksOf, terminalOf } from '../tasksStore';
 import TerminalView from '../terminal/TerminalView';
+import { settingsView } from '../settings/settingsStore';
 import ChangedFiles from './ChangedFiles';
+import GitActions from './GitActions';
 import ResumeIcon from './ResumeIcon';
 
 // Buttons don't take focus on click, so typing stays in the terminal.
@@ -29,6 +31,9 @@ export default function SessionPanel(props: { task: TaskView | undefined; config
   const reopenError = () => (props.task ? reopenErrorOf(project.dir, props.task.id, 'panel') : null);
   // The board reads it for the cards; the panel says the same in words.
   const git = () => (props.task ? cardGitOf(project.dir, props.task.id) : undefined);
+  // The tasks whose changed-files listing found a worktree: the git buttons act only on one.
+  const [hasWorktree, setHasWorktree] = createSignal<Record<string, boolean>>({});
+  const gitTask = () => (settingsView()?.git.buttons && props.task && hasWorktree()[props.task.id] ? props.task : undefined);
 
   return (
     <div class="session" hidden={!props.task}>
@@ -108,7 +113,7 @@ export default function SessionPanel(props: { task: TaskView | undefined; config
                 </span>
                 <Show when={git() && cardGitWords(git()!)}>
                   {(words) => (
-                    <span class="p-git" data-testid="panel-git">
+                    <span class="p-git" data-testid="panel-git-status">
                       {words()}
                     </span>
                   )}
@@ -164,7 +169,14 @@ export default function SessionPanel(props: { task: TaskView | undefined; config
         </Show>
       </header>
 
-      <ChangedFiles taskId={props.task?.id ?? null} running={!!props.task?.session} />
+      <ChangedFiles
+        taskId={props.task?.id ?? null}
+        running={!!props.task?.session}
+        onListed={(taskId, found) => hasWorktree()[taskId] !== found && setHasWorktree((all) => ({ ...all, [taskId]: found }))}
+      />
+      <Show when={gitTask()}>
+        {(task) => <GitActions task={task()} />}
+      </Show>
 
       <div class="well">
         <Show when={props.config}>

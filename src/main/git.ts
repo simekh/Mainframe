@@ -593,6 +593,83 @@ export async function deleteBranch(projectDir: string, branch: string, tip?: str
   await git(projectDir, ['branch', '-D', branch]).catch(withGitMessage);
 }
 
+/** Tracked files changed but not committed: what a merge in that checkout could tangle with. */
+async function trackedChanges(dir: string): Promise<boolean> {
+  return (await git(dir, [...NO_INDEX_REFRESH, 'status', '--porcelain', '--untracked-files=no'])).trim() !== '';
+}
+
+/** Commits everything in the worktree, untracked files too; rejects with git's (or a hook's) words. */
+export async function commitAll(worktreePath: string, message: string): Promise<void> {
+  if (message.trim() === '') throw new Error('Write a commit message');
+  if ((await uncommittedPaths(worktreePath)).length === 0) throw new Error('Nothing to commit');
+  await git(worktreePath, ['add', '-A']).catch(withGitMessage);
+  await git(worktreePath, ['commit', '-m', message]).catch(withGitMessage);
+}
+
+/** Where the branch is pushed: its upstream's remote, else the only remote, else `origin` when there is one; null otherwise. */
+export async function pushRemote(projectDir: string, branch: string): Promise<string | null> {
+  const upstream = (await git(projectDir, ['config', '--get', `branch.${branch}.remote`]).catch(() => '')).trim();
+  if (upstream) return upstream;
+  const remotes = (await git(projectDir, ['remote'])).split('\n').filter(Boolean);
+  if (remotes.length === 1) return remotes[0];
+  return remotes.includes('origin') ? 'origin' : null;
+}
+
+/** Pushes the branch and makes the remote's its upstream; fails rather than asks for a sign-in. */
+export async function pushBranch(worktreePath: string, remote: string, branch: string): Promise<void> {
+  await askRemote(worktreePath, ['push', '-u', remote, `refs/heads/${branch}`]).catch(withGitMessage);
+}
+
+/** The local branch a task's work goes into: the one origin/HEAD names, else the main checkout's; null when detached. */
+export async function baseBranch(projectDir: string): Promise<string | null> {
+  const prefix = 'refs/remotes/origin/';
+  const head = (await git(projectDir, ['symbolic-ref', '-q', 'refs/remotes/origin/HEAD']).catch(() => '')).trim();
+  if (head.startsWith(prefix)) return head.slice(prefix.length);
+  const checkedOut = (await git(projectDir, ['symbolic-ref', '-q', '--short', 'HEAD']).catch(() => '')).trim();
+  return checkedOut || null;
+}
+
+/** Commits the base has that the branch lacks; 0 when either is missing. */
+export async function behindBase(projectDir: string, branch: string, base: string): Promise<number> {
+  return git(projectDir, ['rev-list', '--count', `refs/heads/${branch}..refs/heads/${base}`]).then(
+    (out) => Number(out.trim()),
+    () => 0,
+  );
+}
+
+/**
+ * Moves the base up to the branch, fast-forward only, so nothing on the base is ever merged or lost. In the main
+ * checkout when the base is checked out there, only while it has no uncommitted changes; otherwise the ref alone,
+ * which git refuses for a base checked out in another worktree.
+ */
+export async function mergeIntoBase(projectDir: string, branch: string, base: string): Promise<void> {
+  if ((await branchTip(projectDir, base)) === null) throw new Error(`There is no local branch ${base}`);
+  const checkedOut = (await git(projectDir, ['symbolic-ref', '-q', 'HEAD']).catch(() => '')).trim();
+  if (checkedOut === `refs/heads/${base}`) {
+    if (await trackedChanges(projectDir)) throw new Error('The main checkout has uncommitted changes');
+    await git(projectDir, ['merge', '--ff-only', `refs/heads/${branch}`]).catch(withGitMessage);
+    return;
+  }
+  // Not --quiet: that would leave a refused fast-forward without git's reason.
+  await git(projectDir, ['fetch', '--no-write-fetch-head', '.', `refs/heads/${branch}:refs/heads/${base}`]).catch(withGitMessage);
+}
+
+/**
+ * Merges the base into the task's worktree. A merge that fails is aborted, leaving the worktree as it was, and rejects
+ * with git's words (a conflict's are on stdout). Refused with uncommitted changes, which an abort may not bring back.
+ */
+export async function updateFromBase(worktreePath: string, base: string): Promise<void> {
+  if (await trackedChanges(worktreePath)) throw new Error('Commit the uncommitted changes first');
+  try {
+    await git(worktreePath, ['merge', '--no-edit', `refs/heads/${base}`]);
+  } catch (err) {
+    await git(worktreePath, ['merge', '--abort']).catch(() => {});
+    const { stdout, stderr } = err as { stdout?: unknown; stderr?: unknown };
+    const words = [stdout, stderr].map((s) => String(s ?? '').trim()).filter(Boolean).join('\n');
+    throw words ? new Error(words) : err;
+  }
+}
+
 export const gitQueries = {
   startCheck,
   branchExists,
@@ -606,5 +683,12 @@ export const gitQueries = {
   removeWorktree,
   deleteBranch,
   cardGitFacts,
+  commitAll,
+  pushRemote,
+  pushBranch,
+  baseBranch,
+  behindBase,
+  mergeIntoBase,
+  updateFromBase,
 };
 export type GitQueries = typeof gitQueries;

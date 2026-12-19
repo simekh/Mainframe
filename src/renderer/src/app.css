@@ -3613,6 +3613,70 @@ kbd {
   color: color-mix(in srgb, var(--error) 65%, var(--fg-muted));
 }
 
+/* The git buttons, under the changed files: a row of small buttons, then what the last one did, then the note. */
+.p-gitbar {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 16px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.p-gitbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.p-gitbar .btn {
+  height: 26px;
+  font-size: 13px;
+}
+
+.p-git-done,
+.p-git-error,
+.p-git-note {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.p-git-done {
+  color: color-mix(in srgb, var(--success) 75%, var(--fg-muted));
+  font-size: 13px;
+}
+
+/* Git's own words, as git wrote them: a conflict lists its files one to a line. */
+.p-git-error {
+  max-height: 160px;
+  overflow: auto;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--error) 9%, transparent);
+  color: var(--error);
+  font: 12px/1.45 var(--font-mono);
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+.p-git-note {
+  color: var(--fg-subtle);
+  font-size: 12px;
+}
+
+.git-dialog {
+  width: min(440px, calc(100vw - 32px));
+}
+
+/* A branch name can be long and unbroken. */
+.git-dialog h2 {
+  overflow-wrap: anywhere;
+}
+
+.git-dialog .git-message {
+  min-height: 72px;
+}
+
 /* Open at first; it scrolls past 128 px. */
 .file-list {
   max-height: 128px;

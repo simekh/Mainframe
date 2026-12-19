@@ -13,22 +13,29 @@ import {
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DiffLine, DiffRequest, DiffScope } from '../shared/types';
 import {
   addWorktree,
+  baseBranch,
+  behindBase,
   branchExists,
   cardGitFacts,
   changedFiles,
+  commitAll,
   deleteBranch,
   fetchBase,
   FolderLeftError,
+  mergeIntoBase,
+  pushBranch,
+  pushRemote,
   removeWorktree,
   startCheck,
   taskCommits,
   taskDiff,
   taskGitState,
+  updateFromBase,
   worktreeBranchNames,
 } from './git';
 import { cloneRepo, makeRepo } from './testing/makeRepo';
@@ -959,4 +966,137 @@ describe("a task's branch with two commits, a staged file and an untracked one",
       );
     },
   );
+});
+
+describe('the side panel git buttons', () => {
+  it('commitAll commits everything in the worktree, untracked files too', async () => {
+    const { main } = repo();
+    const { wt } = taskBranch(main);
+    writeFileSync(join(wt, 'README.md'), 'changed\n');
+    writeFileSync(join(wt, 'new.txt'), 'new\n');
+    await commitAll(wt, 'Add file');
+    expect(out(wt, 'log', '-1', '--format=%s')).toBe('Add file');
+    expect(out(wt, 'status', '--porcelain')).toBe('');
+  });
+
+  it('commitAll refuses a blank message and a clean worktree, committing nothing', async () => {
+    const { main } = repo();
+    const { wt } = taskBranch(main);
+    const before = out(wt, 'rev-parse', 'HEAD');
+    await expect(commitAll(wt, 'Nothing')).rejects.toThrow('Nothing to commit');
+    writeFileSync(join(wt, 'new.txt'), 'new\n');
+    await expect(commitAll(wt, '  \n')).rejects.toThrow('Write a commit message');
+    expect(out(wt, 'rev-parse', 'HEAD')).toBe(before);
+  });
+
+  it("commitAll rejects with a hook's words when the commit hook refuses", async () => {
+    const { main } = repo();
+    const { wt } = taskBranch(main);
+    const hook = join(main, '.git', 'hooks', 'pre-commit');
+    writeFileSync(hook, '#!/bin/sh\necho "refused by the hook" >&2\nexit 1\n');
+    chmodSync(hook, 0o755);
+    writeFileSync(join(wt, 'new.txt'), 'new\n');
+    await expect(commitAll(wt, 'Add file')).rejects.toThrow('refused by the hook');
+  });
+
+  it.each([
+    ['the base checked out in the main checkout', 'checkedOut'],
+    ['the base not checked out anywhere', 'free'],
+  ])('mergeIntoBase fast-forwards the base to the branch with %s', async (_n, where) => {
+    const { main } = repo();
+    const { branch, wt } = taskBranch(main);
+    commitFile(wt, 'a.txt', 'a\n');
+    if (where === 'free') git(main, 'checkout', '-q', '-b', 'elsewhere');
+    await mergeIntoBase(main, branch, 'stage');
+    expect(out(main, 'rev-parse', 'refs/heads/stage')).toBe(out(main, 'rev-parse', `refs/heads/${branch}`));
+    if (where === 'checkedOut') expect(out(main, 'status', '--porcelain')).toBe('');
+  });
+
+  it.each([
+    ['the branch is behind the base', 'diverged', /fast-forward|non-fast-forward|rejected/],
+    ['the branch is behind a base not checked out', 'divergedFree', /fast-forward|non-fast-forward|rejected/],
+    ['the main checkout has uncommitted changes', 'dirtyMain', /The main checkout has uncommitted changes/],
+    ['there is no local base branch', 'noBase', /There is no local branch develop/],
+  ])('mergeIntoBase refuses when %s, and the base stays where it was', async (_n, how, error) => {
+    const { main } = repo();
+    const { branch, wt } = taskBranch(main);
+    commitFile(wt, 'a.txt', 'a\n');
+    if (how === 'diverged' || how === 'divergedFree') commitFile(main, 'b.txt', 'b\n');
+    if (how === 'divergedFree') git(main, 'checkout', '-q', '-b', 'elsewhere');
+    if (how === 'dirtyMain') writeFileSync(join(main, 'README.md'), 'edited\n');
+    const before = out(main, 'rev-parse', 'refs/heads/stage');
+    await expect(mergeIntoBase(main, branch, how === 'noBase' ? 'develop' : 'stage')).rejects.toThrow(error);
+    expect(out(main, 'rev-parse', 'refs/heads/stage')).toBe(before);
+  });
+
+  it("updateFromBase merges the base into the worktree, and on a conflict aborts with git's words", async () => {
+    const { main } = repo();
+    const { branch, wt } = taskBranch(main);
+    commitFile(main, 'b.txt', 'b\n');
+    expect(await behindBase(main, branch, 'stage')).toBe(1);
+    await updateFromBase(wt, 'stage');
+    expect(existsSync(join(wt, 'b.txt'))).toBe(true);
+    expect(await behindBase(main, branch, 'stage')).toBe(0);
+
+    commitFile(main, 'README.md', 'base\n');
+    commitFile(wt, 'README.md', 'branch\n');
+    const before = out(wt, 'rev-parse', 'HEAD');
+    await expect(updateFromBase(wt, 'stage')).rejects.toThrow(/CONFLICT/);
+    expect(existsSync(join(main, '.git', 'worktrees', basename(wt), 'MERGE_HEAD'))).toBe(false);
+    expect(out(wt, 'rev-parse', 'HEAD')).toBe(before);
+    expect(out(wt, 'status', '--porcelain')).toBe('');
+  });
+
+  it('updateFromBase refuses a worktree with uncommitted changes, which a failed merge could lose', async () => {
+    const { main } = repo();
+    const { wt } = taskBranch(main);
+    commitFile(main, 'b.txt', 'b\n');
+    writeFileSync(join(wt, 'README.md'), 'edited\n');
+    await expect(updateFromBase(wt, 'stage')).rejects.toThrow('Commit the uncommitted changes first');
+    expect(existsSync(join(wt, 'b.txt'))).toBe(false);
+  });
+
+  it.each([
+    ['an upstream remote', (main: string, branch: string) => {
+      git(main, 'remote', 'add', 'up', '../elsewhere.git');
+      git(main, 'config', `branch.${branch}.remote`, 'up');
+    }, 'up'],
+    ['one remote', (main: string) => git(main, 'remote', 'rename', 'origin', 'only'), 'only'],
+    ['several with origin', (main: string) => git(main, 'remote', 'add', 'other', '../elsewhere.git'), 'origin'],
+    ['several without origin', (main: string) => {
+      git(main, 'remote', 'rename', 'origin', 'a');
+      git(main, 'remote', 'add', 'b', '../elsewhere.git');
+    }, null],
+    ['no remote', (main: string) => git(main, 'remote', 'remove', 'origin'), null],
+  ])('pushRemote with %s', async (_n, arrange, remote) => {
+    const { main } = repo();
+    const { branch } = taskBranch(main);
+    arrange(main, branch);
+    expect(await pushRemote(main, branch)).toBe(remote);
+  });
+
+  it('pushBranch pushes the branch to the remote and sets its upstream', async () => {
+    const { origin, main } = repo();
+    const { branch, wt } = taskBranch(main);
+    commitFile(wt, 'a.txt', 'a\n');
+    await pushBranch(wt, 'origin', branch);
+    expect(out(origin, 'rev-parse', `refs/heads/${branch}`)).toBe(out(wt, 'rev-parse', 'HEAD'));
+    expect(out(main, 'config', `branch.${branch}.remote`)).toBe('origin');
+  });
+
+  it.each([
+    ['origin/HEAD', () => {}, 'stage'],
+    ["the main checkout's branch without origin/HEAD", (main: string) => {
+      git(main, 'remote', 'set-head', 'origin', '--delete');
+      git(main, 'checkout', '-q', '-b', 'trunk');
+    }, 'trunk'],
+    ['a detached main checkout without origin/HEAD', (main: string) => {
+      git(main, 'remote', 'set-head', 'origin', '--delete');
+      git(main, 'checkout', '-q', '--detach');
+    }, null],
+  ])('baseBranch is the branch of %s', async (_n, arrange, base) => {
+    const { main } = repo();
+    arrange(main);
+    expect(await baseBranch(main)).toBe(base);
+  });
 });

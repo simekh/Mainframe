@@ -1,0 +1,224 @@
+import { createEffect, createSignal, on, onMount, Show } from 'solid-js';
+import type { GitActions as Actions, TaskView } from '../../../shared/types';
+import { inTurn } from '../board/lanes';
+import { errorMessage } from '../bridgeError';
+import { useProject } from '../projects/projectContext';
+import { sessionOf } from '../tasksStore';
+
+type Kind = 'commit' | 'push' | 'merge' | 'update';
+
+// Buttons don't take focus on click, so typing stays in the terminal.
+const keepFocus = (e: MouseEvent) => e.preventDefault();
+
+/**
+ * Commit…, Push and Merge into the base (Update from it when the branch is behind) for the selected task's worktree.
+ * Each but Commit asks first in a dialog; git's own words show here when one fails. Read afresh on selection and
+ * after each action.
+ */
+export default function GitActions(props: { task: TaskView }) {
+  const project = useProject();
+  const [actions, setActions] = createSignal<Actions | null>(null);
+  const [asking, setAsking] = createSignal<Kind | null>(null);
+  const [running, setRunning] = createSignal(false);
+  const [outcome, setOutcome] = createSignal<{ ok: boolean; text: string } | null>(null);
+  // The task the last read was for: an answer for one no longer selected is dropped.
+  let readFor = '';
+
+  const read = (taskId: string) => {
+    readFor = taskId;
+    window.mainframe
+      .gitActions(project.dir, taskId)
+      .then((a) => readFor === taskId && setActions(a))
+      .catch((err: unknown) => readFor === taskId && setOutcome({ ok: false, text: errorMessage(err) }));
+  };
+
+  createEffect(
+    on(
+      () => props.task.id,
+      (taskId) => {
+        setActions(null);
+        setOutcome(null);
+        setAsking(null);
+        read(taskId);
+      },
+    ),
+  );
+
+  const working = () => inTurn(props.task, sessionOf(props.task));
+  const base = () => actions()?.base ?? null;
+  const updates = () => (actions()?.behind ?? 0) > 0;
+
+  async function run(kind: Kind, message: string): Promise<void> {
+    const taskId = props.task.id;
+    const branch = props.task.branch;
+    const a = actions();
+    setRunning(true);
+    setOutcome(null);
+    try {
+      if (kind === 'commit') await window.mainframe.gitCommit(project.dir, taskId, message);
+      if (kind === 'push') await window.mainframe.gitPush(project.dir, taskId);
+      if (kind === 'merge') await window.mainframe.gitMerge(project.dir, taskId);
+      if (kind === 'update') await window.mainframe.gitUpdate(project.dir, taskId);
+      const done: Record<Kind, string> = {
+        commit: 'Committed.',
+        push: `Pushed ${branch} to ${a?.remote}.`,
+        merge: `${a?.base} is now at ${branch}.`,
+        update: `Merged ${a?.base} into ${branch}.`,
+      };
+      if (readFor === taskId) setOutcome({ ok: true, text: done[kind] });
+    } catch (err) {
+      console.warn(`[git] ${kind} of task ${taskId} failed: ${errorMessage(err)}`);
+      if (readFor === taskId) setOutcome({ ok: false, text: errorMessage(err) });
+    } finally {
+      setRunning(false);
+      if (readFor === taskId) read(taskId);
+    }
+  }
+
+  const question = (kind: Kind): { heading: string; action: string } => {
+    const branch = props.task.branch;
+    switch (kind) {
+      case 'commit':
+        return { heading: `Commit the changes on ${branch}`, action: 'Commit' };
+      case 'push':
+        return { heading: `Push ${branch} to ${actions()?.remote}?`, action: 'Push' };
+      case 'merge':
+        return { heading: `Fast-forward ${base()} to ${branch}?`, action: 'Merge' };
+      case 'update':
+        return { heading: `Merge ${base()} into ${branch}?`, action: 'Update' };
+    }
+  };
+
+  return (
+    <section class="p-gitbar" data-testid="panel-git" aria-label="Git">
+      <div class="p-gitbar-row">
+        <button
+          class="btn"
+          data-testid="panel-git-commit"
+          disabled={running() || working()}
+          title={working() ? 'The session is working; commit when it stops' : undefined}
+          onMouseDown={keepFocus}
+          onClick={() => setAsking('commit')}
+        >
+          Commit…
+        </button>
+        <button
+          class="btn"
+          data-testid="panel-git-push"
+          disabled={running() || !actions()?.remote}
+          onMouseDown={keepFocus}
+          onClick={() => setAsking('push')}
+        >
+          {actions() && !actions()!.remote ? 'No remote' : 'Push'}
+        </button>
+        <Show when={base()}>
+          {(name) => (
+            <button
+              class="btn"
+              data-testid="panel-git-merge"
+              disabled={running() || (updates() && working())}
+              onMouseDown={keepFocus}
+              onClick={() => setAsking(updates() ? 'update' : 'merge')}
+            >
+              {updates() ? `Update from ${name()}` : `Merge into ${name()}`}
+            </button>
+          )}
+        </Show>
+      </div>
+      <Show when={outcome()}>
+        {(o) => (
+          <p class={o().ok ? 'p-git-done' : 'p-git-error'} data-testid="panel-git-outcome" role={o().ok ? 'status' : 'alert'}>
+            {o().text}
+          </p>
+        )}
+      </Show>
+      <p class="p-git-note">Runs git directly: the agent's own hooks don't run.</p>
+      <Show when={asking()}>
+        {(kind) => (
+          <GitDialog
+            {...question(kind())}
+            withMessage={kind() === 'commit'}
+            onConfirm={(message) => void run(kind(), message)}
+            onClose={() => setAsking(null)}
+          />
+        )}
+      </Show>
+    </section>
+  );
+}
+
+/** The confirm before a git button runs, with a box for the message when it commits. Confirming closes it. */
+function GitDialog(props: {
+  heading: string;
+  action: string;
+  withMessage: boolean;
+  onConfirm: (message: string) => void;
+  onClose: () => void;
+}) {
+  let dialog!: HTMLDialogElement;
+  let box: HTMLTextAreaElement | undefined;
+  const [message, setMessage] = createSignal('');
+
+  onMount(() => {
+    dialog.showModal();
+    box?.focus();
+  });
+
+  const confirm = () => {
+    if (props.withMessage && message().trim() === '') return;
+    dialog.close();
+    props.onConfirm(message());
+  };
+
+  return (
+    <dialog
+      ref={dialog}
+      class="nt-dialog git-dialog"
+      data-testid="panel-git-dialog"
+      aria-labelledby="git-dialog-heading"
+      // A press here is not one on the board, which would fold the panels over it.
+      onMouseDown={(e) => e.stopPropagation()}
+      onClose={() => props.onClose()}
+    >
+      <form
+        class="nt"
+        onSubmit={(e) => {
+          e.preventDefault();
+          confirm();
+        }}
+      >
+        <h2 id="git-dialog-heading">{props.heading}</h2>
+        <Show when={props.withMessage}>
+          <textarea
+            ref={box}
+            class="git-message"
+            data-testid="panel-git-message"
+            aria-label="Commit message"
+            placeholder="What these changes do"
+            value={message()}
+            onInput={(e) => setMessage(e.currentTarget.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                e.preventDefault();
+                confirm();
+              }
+            }}
+          />
+        </Show>
+        <div class="nt-actions">
+          <button class="btn" type="button" onClick={() => dialog.close()}>
+            Cancel
+          </button>
+          <button
+            class="btn primary"
+            type="submit"
+            data-testid="panel-git-confirm"
+            disabled={props.withMessage && message().trim() === ''}
+          >
+            {props.action}
+          </button>
+        </div>
+      </form>
+    </dialog>
+  );
+}

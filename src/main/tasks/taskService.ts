@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { copyFile, mkdir, rm, stat } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
-import { AGENT_NAMES, isEnded, MIN_AGENT_VERSION, type AgentName, type CardGitStatus, type ChangedFile, type DiffRequest, type DiffResult, type DiffScope, type ModelChoice, type DiscardPreview, type ProgramState, type ProgramStatus, type StartCheck, type TaskAttachment, type TaskCardRef, type TaskCommit, type TaskGitState, type TaskPlace, type TaskView } from '../../shared/types';
+import { AGENT_NAMES, isEnded, MIN_AGENT_VERSION, type AgentName, type CardGitStatus, type ChangedFile, type DiffRequest, type DiffResult, type DiffScope, type ModelChoice, type DiscardPreview, type GitActions, type ProgramState, type ProgramStatus, type StartCheck, type TaskAttachment, type TaskCardRef, type TaskCommit, type TaskGitState, type TaskPlace, type TaskView } from '../../shared/types';
 import { sameCard } from '../../shared/cardKey';
 import { ADAPTERS } from '../agents/adapters';
 import type { LaunchArgs, ModelPick, TaskMcp, TrustStep } from '../agents/agent';
@@ -1142,6 +1142,62 @@ export class TaskService {
     const commits = this.deps.agents.gitSettings().commits ? this.deps.git.taskCommits(task.worktreePath) : [];
     const [result, listed] = await Promise.all([read(), commits]);
     return { taskTitle: task.title, result, commits: listed };
+  }
+
+  /** What the side panel's git buttons would act on for the task. */
+  async gitActions(taskId: string): Promise<GitActions> {
+    const task = this.buttonTask(taskId);
+    const [remote, base] = await Promise.all([this.deps.git.pushRemote(this.deps.projectDir, task.branch), this.deps.git.baseBranch(this.deps.projectDir)]);
+    const behind = base === null ? 0 : await this.deps.git.behindBase(this.deps.projectDir, task.branch, base);
+    return { remote, base, behind };
+  }
+
+  /** Commits everything in the task's worktree, once its session's turn is over. */
+  async commitTask(taskId: string, message: string): Promise<void> {
+    const task = this.buttonTask(taskId);
+    this.refuseWhileWorking(taskId, 'commit');
+    await this.deps.git.commitAll(task.worktreePath, message);
+  }
+
+  async pushTask(taskId: string): Promise<void> {
+    const task = this.buttonTask(taskId);
+    const remote = await this.deps.git.pushRemote(this.deps.projectDir, task.branch);
+    if (remote === null) throw new Error('This repository has no remote to push to');
+    await this.deps.git.pushBranch(task.worktreePath, remote, task.branch);
+  }
+
+  /** Fast-forwards the base to the task's branch, then checks the round, which may find the task merged. */
+  async mergeTask(taskId: string): Promise<void> {
+    const task = this.buttonTask(taskId);
+    await this.deps.git.mergeIntoBase(this.deps.projectDir, task.branch, await this.baseOrThrow());
+    void this.checkRound();
+  }
+
+  /** Merges the base into the task's worktree, once its session's turn is over. */
+  async updateTask(taskId: string): Promise<void> {
+    const task = this.buttonTask(taskId);
+    this.refuseWhileWorking(taskId, 'update');
+    await this.deps.git.updateFromBase(task.worktreePath, await this.baseOrThrow());
+  }
+
+  /** The task a git button acts on: only while the buttons are on and its worktree is there. */
+  private buttonTask(taskId: string): TaskRecord {
+    const task = this.find(taskId);
+    if (!this.deps.agents.gitSettings().buttons) throw new Error('Git buttons are off in Settings');
+    if (!existsSync(task.worktreePath)) throw new Error('This task has no worktree');
+    return task;
+  }
+
+  private refuseWhileWorking(taskId: string, verb: string): void {
+    const running = this.sessionOf(taskId);
+    if (running && !running.turn.over(running.startedWithPrompt))
+      throw new Error(`The session is ${this.turnWord(running)}; ${verb} when it stops`);
+  }
+
+  private async baseOrThrow(): Promise<string> {
+    const base = await this.deps.git.baseBranch(this.deps.projectDir);
+    if (base === null) throw new Error("The main checkout is on no branch, so there's no base branch to use");
+    return base;
   }
 
   /** Opens one of the task's files, by its path in the worktree, in the owner's editor at `line`. */

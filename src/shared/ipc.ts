@@ -10,6 +10,7 @@ import type {
   CardGitStatus,
   ChangedFile,
   DiscardPreview,
+  GitActions,
   ClipboardPaste,
   DiffRequest,
   DiffScope,
@@ -75,6 +76,11 @@ export const IPC = {
   closeDiff: 'diff:close',
   sendReview: 'diff:send-review',
   openFile: 'diff:open-file',
+  gitActions: 'git:actions',
+  gitCommit: 'git:commit',
+  gitPush: 'git:push',
+  gitMerge: 'git:merge',
+  gitUpdate: 'git:update',
   diffChanged: 'diff:changed',
   tasksChanged: 'tasks:changed',
   getManager: 'manager:get',
@@ -220,6 +226,15 @@ export interface MainframeApi {
   sendReview(dir: string, taskId: string, text: string): Promise<void>;
   /** Opens a task's file, by its path in the worktree, in the owner's editor at `line`; rejects with why it can't. */
   openFile(dir: string, taskId: string, path: string, line: number | null): Promise<void>;
+  /** What the side panel's git buttons act on for the task; rejects while they are off or it has no worktree. */
+  gitActions(dir: string, taskId: string): Promise<GitActions>;
+  /** Each runs git on the task's branch from Mainframe, not the agent; rejects with git's words, or why it won't. */
+  gitCommit(dir: string, taskId: string, message: string): Promise<void>;
+  gitPush(dir: string, taskId: string): Promise<void>;
+  /** Fast-forwards the base branch to the task's. */
+  gitMerge(dir: string, taskId: string): Promise<void>;
+  /** Merges the base branch into the task's worktree. */
+  gitUpdate(dir: string, taskId: string): Promise<void>;
   /** Every change to a project's tasks, with its whole list. */
   onTasks(cb: (e: { dir: string; tasks: TaskView[] }) => void): () => void;
   getManager(dir: string): Promise<ManagerView>;

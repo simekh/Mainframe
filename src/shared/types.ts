@@ -325,6 +325,14 @@ export interface ChangedFile {
   stamp: string | null;
 }
 
+/** What the side panel's git buttons act on: the remote Push goes to and the base branch Merge moves; null when there is none. */
+export interface GitActions {
+  remote: string | null;
+  base: string | null;
+  /** Commits the base has that the task's branch lacks: Merge becomes Update from the base. */
+  behind: number;
+}
+
 /** A board task's git, as its card shows it. */
 export interface CardGitStatus {
   /** Commits on its branch the base lacks, and on the base it lacks. */

@@ -92,6 +92,13 @@ function setup(gitOverrides: Partial<GitQueries> = {}, platform: NodeJS.Platform
     removeWorktree: async () => {},
     deleteBranch: async () => {},
     cardGitFacts: async () => null,
+    commitAll: async () => {},
+    pushRemote: async () => 'origin',
+    pushBranch: async () => {},
+    baseBranch: async () => 'base',
+    behindBase: async () => 0,
+    mergeIntoBase: async () => {},
+    updateFromBase: async () => {},
     ...gitOverrides,
   };
   const killed: string[] = [];
@@ -3855,5 +3862,65 @@ describe("a folder Claude Code hasn't trusted yet", () => {
     t.service.onSessionExit(asking.session!.id, { ...ended(0), signal: 1 });
     expect(t.service.list()[0]).toMatchObject({ session: null, problem: null });
     expect(t.readState()[0].open).toBe(false);
+  });
+});
+
+describe('the side panel git buttons', () => {
+  /** A running task whose worktree is there, with the git the buttons run recorded. */
+  async function withWorktree(git: Partial<GitQueries> = {}) {
+    const ran: unknown[][] = [];
+    const t = roundSetup({
+      ...git,
+      commitAll: async (...args) => void ran.push(['commitAll', ...args]),
+      pushBranch: async (...args) => void ran.push(['pushBranch', ...args]),
+      mergeIntoBase: async (...args) => void ran.push(['mergeIntoBase', ...args]),
+      updateFromBase: async (...args) => void ran.push(['updateFromBase', ...args]),
+    });
+    const { view, sid } = await runningTask(t);
+    mkdirSync(view.worktreePath, { recursive: true });
+    return { ...t, ran, view, sid };
+  }
+
+  it.each(['commitTask', 'pushTask', 'mergeTask', 'updateTask'] as const)(
+    '%s is refused while Git buttons are off, and runs no git',
+    async (method) => {
+      const t = await withWorktree();
+      say(t, t.sid, 'done');
+      await expect(t.service[method](t.view.id, 'Add file')).rejects.toThrow('Git buttons are off in Settings');
+      expect(t.ran).toEqual([]);
+    },
+  );
+
+  it('commitTask is refused while the session works, and runs once its turn is over', async () => {
+    const t = await withWorktree();
+    t.agents.git.buttons = true;
+    say(t, t.sid, 'working');
+    await expect(t.service.commitTask(t.view.id, 'Add file')).rejects.toThrow('The session is working; commit when it stops');
+    expect(t.ran).toEqual([]);
+    say(t, t.sid, 'done');
+    await t.service.commitTask(t.view.id, 'Add file');
+    expect(t.ran).toEqual([['commitAll', t.view.worktreePath, 'Add file']]);
+  });
+
+  it.each<[string, Partial<GitQueries>, boolean, string]>([
+    ['its worktree is gone', {}, true, 'This task has no worktree'],
+    ['the repository has no remote', { pushRemote: async () => null }, false, 'This repository has no remote to push to'],
+  ])('pushTask is refused when %s, and pushes nothing', async (_n, git, removed, error) => {
+    const t = await withWorktree(git);
+    t.agents.git.buttons = true;
+    if (removed) rmSync(t.view.worktreePath, { recursive: true });
+    await expect(t.service.pushTask(t.view.id)).rejects.toThrow(error);
+    expect(t.ran).toEqual([]);
+  });
+
+  it('mergeTask starts a check round', async () => {
+    const t = await withWorktree();
+    t.agents.git.buttons = true;
+    say(t, t.sid, 'done');
+    await t.service.checkRound();
+    const before = t.checked.length;
+    await t.service.mergeTask(t.view.id);
+    expect(t.ran).toEqual([['mergeIntoBase', t.projectDir, t.view.branch, 'base']]);
+    await vi.waitFor(() => expect(t.checked.length).toBeGreaterThan(before));
   });
 });

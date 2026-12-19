@@ -336,6 +336,14 @@ export function registerIpc(
       throw new Error("That file can't be opened");
     return tasksOf(dir).openFile(taskId, path, line as number | null);
   });
+  ipcMain.handle(IPC.gitActions, (_e, dir: string, taskId: string) => tasksOf(dir).gitActions(taskId));
+  ipcMain.handle(IPC.gitCommit, (_e, dir: string, taskId: string, message: unknown) => {
+    if (typeof message !== 'string') throw new Error('Write a commit message');
+    return tasksOf(dir).commitTask(taskId, message);
+  });
+  ipcMain.handle(IPC.gitPush, (_e, dir: string, taskId: string) => tasksOf(dir).pushTask(taskId));
+  ipcMain.handle(IPC.gitMerge, (_e, dir: string, taskId: string) => tasksOf(dir).mergeTask(taskId));
+  ipcMain.handle(IPC.gitUpdate, (_e, dir: string, taskId: string) => tasksOf(dir).updateTask(taskId));
   ipcMain.on(IPC.closeTask, (_e, dir: string, taskId: string) => {
     try {
       tasksOf(dir).close(taskId);

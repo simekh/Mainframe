@@ -11,7 +11,12 @@ const POLL_MS = 5_000;
 const keepFocus = (e: MouseEvent) => e.preventDefault();
 
 /** What the selected task changed in its worktree, refreshed while it stays selected. */
-export default function ChangedFiles(props: { taskId: string | null; running: boolean }) {
+export default function ChangedFiles(props: {
+  taskId: string | null;
+  running: boolean;
+  /** Each listing's answer: whether git found the task's worktree. */
+  onListed?: (taskId: string, worktree: boolean) => void;
+}) {
   const project = useProject();
   // By task: a task selected again shows its last list at once rather than an empty pane.
   const [known, setKnown] = createSignal<Record<string, ChangedFile[] | null>>({});
@@ -37,6 +42,7 @@ export default function ChangedFiles(props: { taskId: string | null; running: bo
             .then((files) => {
               if (cancelled) return;
               setKnown((all) => ({ ...all, [taskId]: files }));
+              props.onListed?.(taskId, files !== null);
               if (files !== null && !seen().has(taskId)) setSeen((all) => new Set(all).add(taskId));
             })
             .catch((err: unknown) => console.warn(`[files] could not list the changes of task ${taskId}`, err))
