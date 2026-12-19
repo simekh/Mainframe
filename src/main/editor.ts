@@ -69,11 +69,12 @@ const WINDOWS_PATHEXT = '.COM;.EXE;.BAT;.CMD;.VBS;.VBE;.JS;.JSE;.WSF;.WSH;.MSC';
 const RUN_ON_OPEN: Partial<Record<NodeJS.Platform, string[]>> = {
   win32: [
     '.lnk', '.url', '.hta', '.scr', '.msi', '.msc', '.reg', '.jar', '.cpl', '.py', '.pyw', '.pif', '.application', '.appref-ms',
-    '.msp', '.appx', '.msix', '.appinstaller', '.settingcontent-ms', '.chm',
+    '.msp', '.appx', '.msix', '.appinstaller', '.settingcontent-ms', '.chm', '.xll', '.diagcab', '.library-ms', '.search-ms',
+    '.scf', '.sct', '.wsc', '.iso', '.vhd', '.vhdx',
   ],
   darwin: [
     '.app', '.command', '.tool', '.terminal', '.workflow', '.action', '.pkg', '.mpkg', '.fileloc', '.webloc', '.inetloc', '.prefpane',
-    '.jar', '.py', '.pyw',
+    '.jar', '.py', '.pyw', '.mobileconfig', '.dmg',
   ],
   // xdg-open hands a file to the app registered for its type: Wine runs Windows programs, Java a .jar.
   linux: ['.desktop', '.jar', '.exe', '.com', '.msi', '.bat', '.cmd', '.lnk'],

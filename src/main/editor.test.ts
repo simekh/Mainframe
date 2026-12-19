@@ -19,6 +19,9 @@ if (posix) symlinkSync(outsideFile, join(worktree, 'link-out'));
 mkdirSync(join(worktree, 'sub'));
 writeFileSync(join(worktree, '..notes'), 'x\n');
 for (const name of ['run.bat', 'tool.js', 'go.command', 'Go.CMD', 'old.pif', 'app.jar', 'launch.desktop']) writeFileSync(join(worktree, name), 'x\n');
+const WIN_RUN = ['.xll', '.diagcab', '.library-ms', '.search-ms', '.scf', '.sct', '.wsc', '.iso', '.vhd', '.vhdx'];
+const MAC_RUN = ['.mobileconfig', '.dmg'];
+for (const ext of [...WIN_RUN, ...MAC_RUN]) writeFileSync(join(worktree, `f${ext}`), 'x\n');
 writeFileSync(join(worktree, 'script'), '#!/bin/sh\n');
 chmodSync(join(worktree, 'script'), 0o755);
 
@@ -79,6 +82,8 @@ it.each<[string, string, ExecutableLookup]>([
   ['darwin .command', 'go.command', mac({ PATH: '/bin' })],
   ['darwin .jar', 'app.jar', mac({ PATH: '/bin' })],
   ['linux .desktop', 'launch.desktop', linux({ PATH: '/bin' })],
+  ...WIN_RUN.map((ext): [string, string, ExecutableLookup] => [`win32 ${ext}`, `f${ext}`, winLookup({ Path: 'C:\\bin' })]),
+  ...MAC_RUN.map((ext): [string, string, ExecutableLookup] => [`darwin ${ext}`, `f${ext}`, mac({ PATH: '/bin' })]),
   ...(posix ? [['a POSIX file with an exec bit', 'script', linux({ PATH: '/bin' })] as [string, string, ExecutableLookup]] : []),
 ])('with no editor set, %s is shown in its folder, never opened', async (_n, path, lookup) => {
   const opened: string[] = [];
