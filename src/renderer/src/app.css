@@ -2486,9 +2486,16 @@ kbd {
 
 /* The words go; the state glyph stays. */
 @container (max-width: 560px) {
-  .tb-jump span,
-  .tb-update span,
   .tb-toggle > span:not(.glyph) {
+    display: none;
+  }
+}
+
+/* The bar that ends the top row also holds the window's own buttons, which need some 270 px more with their words.
+   Theirs go first, so the cog and the pill stay whole in either of two panes side by side. */
+@container (max-width: 830px) {
+  .tb-jump span,
+  .tb-update span {
     display: none;
   }
 
