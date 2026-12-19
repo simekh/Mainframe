@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+Fixed: With two projects side by side, the Settings button and the Update available button are no longer cut off at the window's right edge.
 Fixed: On a Mac, banners that still showed Electron's icon show Mainframe's; on a Mac, don't use Install for this version (it ends your sessions, then fails), but download it from its release page, then allow its notifications again and click Always Allow if macOS asks about Mainframe's stored sign-in.
 
 ## 0.5.0 · 18 Dec 2026
