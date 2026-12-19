@@ -1,5 +1,6 @@
 // Opens a task's changed file in the owner's editor, or with the system's default app. The editor runs without a shell,
 // on a file whose real path is inside the task's worktree.
+import { spawn } from 'node:child_process';
 import { realpath, stat } from 'node:fs/promises';
 import { extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { resolveExecutable, type ExecutableLookup } from './pty/findExecutable';
@@ -100,7 +101,7 @@ export async function openInEditor(o: {
   line: number | null;
   editor: string;
   lookup: ExecutableLookup;
-  launch(file: string, args: string[], cwd: string): void;
+  launch(file: string, args: string[], cwd: string): Promise<void>;
   openPath(path: string): Promise<string>;
   showInFolder(path: string): void;
 }): Promise<void> {
@@ -124,5 +125,21 @@ export async function openInEditor(o: {
     if (o.lookup.platform !== 'win32') throw err;
     throw new Error(`${(err as Error).message} (on Windows, give the full path to the editor's .exe)`);
   }
-  o.launch(found, args, o.worktree);
+  await o.launch(found, args, o.worktree);
+}
+
+/**
+ * Runs the editor on its own, past Mainframe's quit: resolves once it has started, and rejects in plain words when it
+ * can't be (found on PATH, yet not runnable).
+ */
+export function launchDetached(file: string, args: string[], cwd: string, env: NodeJS.ProcessEnv): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(file, args, { cwd, env, detached: true, stdio: 'ignore' });
+    child.once('spawn', () => {
+      child.unref();
+      resolve();
+    });
+    // Kept on after the start: without a listener, a later error would throw in main.
+    child.on('error', (err) => reject(new Error(`The editor could not start: ${err.message}`)));
+  });
 }

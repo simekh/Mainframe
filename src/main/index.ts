@@ -1,4 +1,3 @@
-import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
@@ -27,7 +26,7 @@ import { linuxRestriction, sandboxOff } from './linuxSandbox';
 import { loginShell, loginShellPath, runShell } from './loginShellPath';
 import { copyMenuItems, editMenuItems } from './contextMenu';
 import { DiffWindow } from './diff/diffWindow';
-import { openInEditor } from './editor';
+import { launchDetached, openInEditor } from './editor';
 import { gitQueries } from './git';
 import { registerImageProtocol } from './images/imageProtocol';
 import { imagesOf, registerIpc, registerNotifyIpc, registerSettingsIpc, registerSetupIpc, registerTrelloIpc, registerUpdateIpc, type Project } from './ipc';
@@ -506,12 +505,7 @@ async function start(
           line,
           editor: agents.gitSettings().editor,
           lookup: lookupIn(programs.env),
-          launch: (file, args, cwd) => {
-            const child = spawn(file, args, { cwd, env: programs.env, detached: true, stdio: 'ignore' });
-            // Without a listener, a program that can't be run would throw in main.
-            child.on('error', (err) => console.warn('[editor] could not start the editor', err));
-            child.unref();
-          },
+          launch: (file, args, cwd) => launchDetached(file, args, cwd, programs.env),
           openPath: (file) => shell.openPath(file),
           showInFolder: (file) => shell.showItemInFolder(file),
         }),

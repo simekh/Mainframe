@@ -2,7 +2,7 @@ import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, w
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, expect, it } from 'vitest';
-import { editorArgv, fileInWorktree, openInEditor } from './editor';
+import { editorArgv, fileInWorktree, launchDetached, openInEditor } from './editor';
 import type { ExecutableLookup } from './pty/findExecutable';
 import { linux, mac, win as winLookup } from './testing/lookups';
 
@@ -30,7 +30,7 @@ const o = {
   line: 7 as number | null,
   editor: 'code --goto {file}:{line}',
   lookup: mac({ PATH: '/bin' }, '/bin/code'),
-  launch: (file: string, args: string[], cwd: string) => void launched.push([file, args, cwd]),
+  launch: async (file: string, args: string[], cwd: string) => void launched.push([file, args, cwd]),
   openPath: async (_p: string) => '',
   showInFolder: (p: string) => void shown.push(p),
 };
@@ -114,4 +114,9 @@ it('an editor that is not on PATH is refused, with a hint on Windows', async () 
   await expect(openInEditor({ ...o, editor: 'code {file}', lookup: winLookup({ Path: 'C:\\bin' }, 'C:\\bin\\code.cmd') })).rejects.toThrow(
     /code was not found.*give the full path to the editor's \.exe/,
   );
+});
+
+it('launchDetached resolves once the program has started, and rejects in plain words when it cannot start', async () => {
+  await expect(launchDetached(process.execPath, ['-e', ''], root, process.env)).resolves.toBeUndefined();
+  await expect(launchDetached(join(root, 'no-such-program'), [], root, process.env)).rejects.toThrow(/^The editor could not start: /);
 });
