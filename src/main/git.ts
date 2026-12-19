@@ -105,6 +105,8 @@ export async function taskCommits(worktreePath: string): Promise<TaskCommit[]> {
 interface Range {
   revs: string[];
   untracked: boolean;
+  /** Whether it compares with the files in the worktree, which change. */
+  inWorktree: boolean;
 }
 
 /**
@@ -114,20 +116,33 @@ interface Range {
 async function rangeOf(worktreePath: string, scope: DiffScope): Promise<Range> {
   switch (scope.kind) {
     case 'all':
-      return { revs: [await diffBase(worktreePath)], untracked: true };
+      return { revs: [await diffBase(worktreePath)], untracked: true, inWorktree: true };
     case 'uncommitted':
-      return { revs: ['HEAD'], untracked: true };
+      return { revs: ['HEAD'], untracked: true, inWorktree: true };
     case 'commit': {
       const { sha } = scope;
       if (!/^([0-9a-f]{40}|[0-9a-f]{64})$/.test(sha) || !(await taskCommits(worktreePath)).some((c) => c.sha === sha)) {
         throw new Error("That commit is not on this task's branch");
       }
-      return { revs: [`${sha}^`, sha], untracked: false };
+      return { revs: [`${sha}^`, sha], untracked: false, inWorktree: false };
     }
   }
 }
 
-/** The panel's listing: the files changed in `range` with their counts, and the untracked ones when it counts them. */
+/** A file's size and modified time in the worktree; null when it is gone. */
+async function stampOf(worktreePath: string, path: string): Promise<string | null> {
+  try {
+    const info = await lstat(join(worktreePath, path));
+    return `${info.size}:${info.mtimeMs}`;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The panel's listing: the files changed in `range` with their counts, and the untracked ones when it counts them.
+ * Each file has its stamp when the range reaches the worktree (all but a commit's).
+ */
 async function listChanges(path: string, range: Range): Promise<ChangedFile[]> {
   const diff = ['diff', '--no-renames', '-z'];
   const [nameStatus, numstat, untracked] = await Promise.all([
@@ -145,7 +160,7 @@ async function listChanges(path: string, range: Range): Promise<ChangedFile[]> {
     });
   }
 
-  const files: ChangedFile[] = [];
+  const files: Omit<ChangedFile, 'stamp'>[] = [];
   const fields = nameStatus.split('\0').filter(Boolean);
   for (let i = 0; i + 1 < fields.length; i += 2) {
     const file = fields[i + 1];
@@ -155,7 +170,10 @@ async function listChanges(path: string, range: Range): Promise<ChangedFile[]> {
   for (const file of untracked.split('\0').filter(Boolean)) {
     files.push({ path: file, status: '?', added: null, removed: null });
   }
-  return files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  const stamped = await Promise.all(
+    files.map(async (f) => ({ ...f, stamp: range.inWorktree ? await stampOf(path, f.path) : null })),
+  );
+  return stamped.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 }
 
 /**

@@ -1,5 +1,15 @@
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -107,11 +117,28 @@ it('changedFiles lists committed, uncommitted and untracked changes since the br
   commitFile(worktree, 'a.txt', 'a\n');
   writeFileSync(join(worktree, 'README.md'), 'bye\n');
   writeFileSync(join(worktree, 'u.txt'), 'u\n');
-  expect(await changedFiles(worktree)).toEqual([
+  expect(await changedFiles(worktree)).toMatchObject([
     { path: 'README.md', status: 'M', added: 1, removed: 1 },
     { path: 'a.txt', status: 'A', added: 1, removed: 0 },
     { path: 'u.txt', status: '?', added: null, removed: null },
   ]);
+});
+
+it.each([
+  ['a tracked file rewritten with the same counts', 'README.md', 'byf\n'],
+  ['an untracked file rewritten', 'u.txt', 'v\nw\n'],
+])('changedFiles gives each file a stamp that changes when %s', async (_n, path, text) => {
+  const { main } = repo();
+  const worktree = worktreeOf(main);
+  writeFileSync(join(worktree, 'README.md'), 'bye\n');
+  writeFileSync(join(worktree, 'u.txt'), 'u\n');
+  const stampOf = async () => (await changedFiles(worktree))!.find((f) => f.path === path)!.stamp;
+  const before = await stampOf();
+  writeFileSync(join(worktree, path), text);
+  // Later than the first write, as an edit seconds after it is.
+  utimesSync(join(worktree, path), new Date(), new Date(Date.now() + 5000));
+  expect(before).toEqual(expect.any(String));
+  expect(await stampOf()).not.toBe(before);
 });
 
 it('changedFiles gives binary files no line counts', async () => {
@@ -119,7 +146,7 @@ it('changedFiles gives binary files no line counts', async () => {
   const worktree = join(main, '.claude', 'worktrees', 'x');
   git(main, 'worktree', 'add', '-b', 'worktree-x', worktree, 'origin/stage');
   commitFile(worktree, 'b.bin', Buffer.from([0x62, 0x00, 0x01, 0xff]));
-  expect(await changedFiles(worktree)).toEqual([{ path: 'b.bin', status: 'A', added: null, removed: null }]);
+  expect(await changedFiles(worktree)).toMatchObject([{ path: 'b.bin', status: 'A', added: null, removed: null }]);
 });
 
 it("changedFiles is null for a plain folder where the task's worktree goes, inside the main checkout", async () => {

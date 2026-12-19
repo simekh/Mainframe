@@ -24,6 +24,7 @@ function file(lines: string[]): FileDiff {
   return {
     path: 'a.ts',
     status: 'M',
+    stamp: null,
     added: null,
     removed: null,
     hunks: [hunk],
@@ -36,12 +37,8 @@ const cf = (
   status: ChangedFile['status'],
   added: number | null,
   removed: number | null,
-): ChangedFile => ({
-  path,
-  status,
-  added,
-  removed,
-});
+  stamp: string | null = '1:1',
+): ChangedFile => ({ path, status, added, removed, stamp });
 
 function memoryStorage(entries: Record<string, string> = {}) {
   const map = new Map(Object.entries(entries));
@@ -65,6 +62,8 @@ describe('viewed', () => {
     ['the same listing', [cf('a', 'M', 1, 1), cf('n', '?', null, null)], true],
     ['other counts', [cf('a', 'M', 2, 1), cf('n', '?', null, null)], false],
     ['a new file', [cf('a', 'M', 1, 1), cf('n', '?', null, null), cf('z', '?', null, null)], false],
+    ['an edit with the same counts', [cf('a', 'M', 1, 1, '1:2'), cf('n', '?', null, null)], false],
+    ['an untracked file rewritten', [cf('a', 'M', 1, 1), cf('n', '?', null, null, '2:2')], false],
   ])('sameListing against the last poll: %s', (_n, now, same) =>
     expect(sameListing([cf('a', 'M', 1, 1), cf('n', '?', null, null)], now)).toBe(same),
   );

@@ -318,6 +318,11 @@ export interface ChangedFile {
   /** Null where git gives no count: untracked and binary files. */
   added: number | null;
   removed: number | null;
+  /**
+   * The file's size and modified time in the worktree, so a poll sees an edit that keeps the counts. Null for a file
+   * that is gone, and in a commit's listing, which never changes.
+   */
+  stamp: string | null;
 }
 
 /** One line of a file's diff: a removed line has no new number, an added one no old number. */
@@ -337,6 +342,8 @@ export interface FileDiff {
   /** The panel's counts; for an untracked text file, its line count and 0. Null where unknown. */
   added: number | null;
   removed: number | null;
+  /** The listing's stamp, from the listing this diff was read with. */
+  stamp: string | null;
   /** Each hunk a run of lines; empty when `note` is set. */
   hunks: DiffLine[][];
   note: DiffNote | null;

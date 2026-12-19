@@ -1299,7 +1299,7 @@ it('codexClaudeMdNote asks the agents about the project', async () => {
 });
 
 it("changedFiles asks git about the task's worktree", async () => {
-  const files: ChangedFile[] = [{ path: 'src/a.ts', status: 'M', added: 3, removed: 1 }];
+  const files: ChangedFile[] = [{ path: 'src/a.ts', status: 'M', added: 3, removed: 1, stamp: null }];
   const asked: string[] = [];
   const { service } = setup({ changedFiles: async (dir) => (asked.push(dir), files) });
   const view = await service.start(NEW_TASK);
@@ -1311,7 +1311,9 @@ it("changedFiles asks git about the task's worktree", async () => {
 const ALL: DiffRequest = { scope: { kind: 'all' }, context: 3 };
 
 it("diff asks git for the task's worktree, the clicked file and the branch's commits", async () => {
-  const files: FileDiff[] = [{ path: 'src/a.ts', status: 'M', added: 1, removed: 1, hunks: [], note: 'binary' }];
+  const files: FileDiff[] = [
+    { path: 'src/a.ts', status: 'M', added: 1, removed: 1, stamp: null, hunks: [], note: 'binary' },
+  ];
   const commits = [{ sha: 'a'.repeat(40), subject: 'Fix it' }];
   const asked: [string, string, DiffRequest][] = [];
   const { service } = setup({

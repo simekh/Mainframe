@@ -129,9 +129,11 @@ export interface HunkTokens {
 }
 
 // The hunks coloured last, by their lines, language and theme: a re-read builds new hunks, and one whose lines are
-// unchanged then shows its colours at once instead of plain until Shiki reads it again.
-const CACHED = 500;
+// unchanged then shows its colours at once instead of plain until Shiki reads it again. Bounded by its keys' length,
+// as a whole-file hunk's key holds the file: the oldest go first.
+const CACHED_CHARS = 2_000_000;
 const cache = new Map<string, HunkTokens>();
+let cachedChars = 0;
 const cacheKey = (hunk: DiffLine[], lang: LangId, theme: ThemeName) =>
   JSON.stringify([lang, theme, hunk.map((l) => [l.kind, l.text])]);
 
@@ -163,7 +165,13 @@ export async function highlightHunk(hunk: DiffLine[], lang: LangId, theme: Theme
     return result;
   };
   const tokens = { old: tokenize('add'), new: tokenize('remove') };
+  // Two reads of one hunk at once both land here: it counts once.
+  if (!cache.has(key)) cachedChars += key.length;
   cache.set(key, tokens);
-  if (cache.size > CACHED) cache.delete(cache.keys().next().value!);
+  for (const old of cache.keys()) {
+    if (cachedChars <= CACHED_CHARS) break;
+    cache.delete(old);
+    cachedChars -= old.length;
+  }
   return tokens;
 }

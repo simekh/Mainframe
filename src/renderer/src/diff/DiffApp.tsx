@@ -43,8 +43,8 @@ const POLL_MS = 5000;
  * this, so a file written while the view was on its way isn't missed; later polls compare with the poll before.
  */
 const listingOf = (files: FileDiff[]): ChangedFile[] =>
-  files.map(({ path, status, added, removed }) =>
-    status === '?' ? { path, status, added: null, removed: null } : { path, status, added, removed },
+  files.map(({ path, status, added, removed, stamp }) =>
+    status === '?' ? { path, status, added: null, removed: null, stamp } : { path, status, added, removed, stamp },
   );
 
 /**
@@ -113,19 +113,23 @@ export default function DiffApp() {
   };
 
   // Reads the open shown again, as `req` asks. Its answer keeps the selection, and the scroll unless `toTop`, and is
-  // dropped when a later click loaded the window or a later re-read landed first.
-  const reread = async (req: DiffRequest, toTop = false) => {
+  // dropped when a later click loaded the window or a later re-read landed first. Resolves with whether it showed.
+  const reread = async (req: DiffRequest, toTop = false): Promise<boolean> => {
     const shown = view();
-    if (!shown) return;
-    await window.mainframe
+    if (!shown) return false;
+    return window.mainframe
       .diffRead(shown.dir, shown.taskId, req, selected() ?? shown.focus, shown.seq)
       .then((next) => {
-        if (!takesRead(view(), next)) return;
+        if (!takesRead(view(), next)) return false;
         const place = toTop ? null : scrollPlace();
         setView(next);
         scrollBack(place);
+        return true;
       })
-      .catch((err: unknown) => console.warn('[diff] could not read the changes again', err));
+      .catch((err: unknown) => {
+        console.warn('[diff] could not read the changes again', err);
+        return false;
+      });
   };
 
   const pick = (value: string) => {
@@ -165,9 +169,9 @@ export default function DiffApp() {
         const listing = await window.mainframe.changedFiles(shown.dir, shown.taskId, shown.scope);
         // Null: no listing this time (the worktree may be gone); the window keeps what it shows.
         if (cancelled || !listing || (last && sameListing(last, listing))) return;
-        last = listing;
         const current = view();
-        if (current) await reread({ scope: current.scope, context: current.context });
+        // Taken as seen only once its read shows, so a failed or dropped read is tried again at the next poll.
+        if (current && (await reread({ scope: current.scope, context: current.context }))) last = listing;
       };
       const pollIfVisible = () => {
         if (inFlight || document.visibilityState !== 'visible') return;

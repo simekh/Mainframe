@@ -1,10 +1,15 @@
 import type { ChangedFile, FileDiff } from '../../../shared/types';
 
-/** Whether two listings of a task's changes name the same files, statuses and counts, in the same order. */
+/** Whether two listings of a task's changes name the same files, statuses, counts and stamps, in the same order. */
 export const sameListing = (a: ChangedFile[], b: ChangedFile[]): boolean =>
   a.length === b.length &&
   a.every(
-    (f, i) => f.path === b[i].path && f.status === b[i].status && f.added === b[i].added && f.removed === b[i].removed,
+    (f, i) =>
+      f.path === b[i].path &&
+      f.status === b[i].status &&
+      f.added === b[i].added &&
+      f.removed === b[i].removed &&
+      f.stamp === b[i].stamp,
   );
 
 /**

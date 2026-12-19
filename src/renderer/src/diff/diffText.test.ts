@@ -7,6 +7,7 @@ const file = (over: Partial<FileDiff>): FileDiff => ({
   status: 'M',
   added: 1,
   removed: 1,
+  stamp: null,
   hunks: [],
   note: null,
   ...over,

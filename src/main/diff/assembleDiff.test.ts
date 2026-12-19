@@ -12,6 +12,7 @@ const file = (path: string, status: ChangedFile['status'], added: number | null,
   status,
   added,
   removed,
+  stamp: null,
 });
 /** A block of one hunk with `n` added lines. */
 const lines = (n: number): PatchBlock => [Array.from({ length: n }, (_, i) => add(`l${i}`, i + 1))];
@@ -26,8 +27,24 @@ describe('assembleDiff', () => {
     ]);
     const files = assembleDiff(listed, blocks, none, 'a.txt');
     expect(files.map((f) => f.path)).toEqual(['b.txt', 'a.txt']);
-    expect(files[0]).toEqual({ path: 'b.txt', status: 'M', added: 1, removed: 0, hunks: blocks.get('b.txt'), note: null });
-    expect(files[1]).toEqual({ path: 'a.txt', status: 'A', added: 2, removed: 0, hunks: blocks.get('a.txt'), note: null });
+    expect(files[0]).toEqual({
+      path: 'b.txt',
+      status: 'M',
+      added: 1,
+      removed: 0,
+      stamp: null,
+      hunks: blocks.get('b.txt'),
+      note: null,
+    });
+    expect(files[1]).toEqual({
+      path: 'a.txt',
+      status: 'A',
+      added: 2,
+      removed: 0,
+      stamp: null,
+      hunks: blocks.get('a.txt'),
+      note: null,
+    });
   });
 
   it('notes binary, mode-only, empty and missing files', () => {
