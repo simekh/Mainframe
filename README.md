@@ -4,6 +4,8 @@
 
 Mainframe is a desktop app that runs several [Claude Code](https://code.claude.com/docs), [OpenCode](https://opencode.ai) and [Codex](https://learn.chatgpt.com/docs/codex/cli) sessions side by side, across your projects, in one window.
 
+https://github.com/user-attachments/assets/110c0fbd-0909-4c89-a381-2a848474031d
+
 - **A board of tasks.** Each task is a Claude Code, OpenCode or Codex session in its own git worktree (Claude Code's in `.claude/worktrees/<name>`, OpenCode's and Codex's in `.mainframe/worktrees/<name>`, in your project; Mainframe puts a `.gitignore` in the latter so it stays out of `git status`). The board's lanes, **Needs you**, **Working** and **Paused**, show which sessions need you, which are working, and which tasks have no session running. A fourth lane, **Done**, shows while there are running tasks whose work Mainframe found merged and that ask you nothing.
 - **A manager.** Each project has one agent session you can talk to. It can list the tasks, start new ones, and sync your to-do list.
 - **A Todo panel.** It shows a Trello list directly, once you connect Trello in Settings, and you edit its cards there. For any other tracker (Linear, GitHub Issues and others) it reads your to-do list through a connector set up in your agent. You start a task from a card.
