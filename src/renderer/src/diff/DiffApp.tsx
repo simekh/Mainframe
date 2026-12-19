@@ -1,4 +1,5 @@
-import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show } from 'solid-js';
+import { batch, createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show } from 'solid-js';
+import { createStore, reconcile } from 'solid-js/store';
 import { pressed, SHORTCUTS, systemOf } from '../../../shared/shortcuts';
 import type { DiffContext, DiffRequest, DiffScope, DiffView, FileDiff } from '../../../shared/types';
 import { errorMessage } from '../bridgeError';
@@ -47,6 +48,9 @@ const POLL_MS = 5000;
  */
 export default function DiffApp() {
   const [view, setView] = createSignal<DiffView | null>(null);
+  // The files shown, apart from the view: a re-read updates them in place, so a file or hunk that didn't change keeps
+  // its rows, its colours and its own state.
+  const [shownFiles, setShownFiles] = createStore<{ list: FileDiff[] }>({ list: [] });
   const [selected, setSelected] = createSignal<string | null>(null);
   const [layout, setLayout] = createSignal<Layout>(localStorage.getItem(LAYOUT_KEY) === 'split' ? 'split' : 'one');
   const wideQuery = matchMedia(SPLIT_WIDTH);
@@ -57,10 +61,7 @@ export default function DiffApp() {
   const split = () => layout() === 'split' && wide();
   let scroller: HTMLDivElement | undefined;
 
-  const files = () => {
-    const result = view()?.result;
-    return result?.kind === 'files' ? result.files : [];
-  };
+  const files = () => (view()?.result.kind === 'files' ? shownFiles.list : []);
   const message = () => {
     const current = view();
     return current ? resultMessage(current.result) : null;
@@ -101,8 +102,12 @@ export default function DiffApp() {
   // A view that arrives after a later one (a slow read for an earlier click) is dropped.
   const apply = (next: DiffView) => {
     if (next.seq <= (view()?.seq ?? -Infinity)) return;
-    setView(next);
-    setSelected(next.focus);
+    // Another open: its files start afresh, keeping nothing of the last task's.
+    batch(() => {
+      setShownFiles('list', next.result.kind === 'files' ? next.result.files : []);
+      setView(next);
+      setSelected(next.focus);
+    });
     requestAnimationFrame(() => scrollTo(next.focus));
   };
 
@@ -116,7 +121,10 @@ export default function DiffApp() {
       .then((next) => {
         if (!takesRead(view(), next)) return false;
         const place = toTop ? null : scrollPlace();
-        setView(next);
+        batch(() => {
+          if (next.result.kind === 'files') setShownFiles('list', reconcile(next.result.files, { key: 'path' }));
+          setView(next);
+        });
         scrollBack(place);
         return true;
       })
@@ -219,10 +227,19 @@ export default function DiffApp() {
   };
 
   // Line comments: saved ones per task, kept until sent or discarded, and the one being written. Here, not in the
-  // files' rows, which a re-read makes again.
+  // files' rows, which a new open makes again.
   const keyOf = (shown: DiffView) => taskKey(shown.dir, shown.taskId);
   const [drafts, setDrafts] = createSignal<Record<string, DraftComment[]>>({});
-  const [box, setBox] = createSignal<(CommentBox & { task: string }) | null>(null);
+  // Where the comment being written is, the same until it moves, and apart from it its text: a keystroke re-marks no line.
+  const [box, setBox] = createSignal<(CommentBox & { task: string }) | null>(null, {
+    equals: (a, b) =>
+      a === b || (!!a && !!b && a.task === b.task && a.path === b.path && a.side === b.side && a.from === b.from && a.to === b.to),
+  });
+  const [boxText, setBoxText] = createSignal('');
+  const closeBox = () => {
+    setBox(null);
+    setBoxText('');
+  };
   const [sendError, setSendError] = createSignal<string | null>(null);
   const [sending, setSending] = createSignal(false);
   const shownDrafts = () => {
@@ -239,15 +256,22 @@ export default function DiffApp() {
     return shown && current?.task === keyOf(shown) ? current : null;
   };
   const writing = () => gitSettings().comments && shownBox() !== null;
-  const reviewOf = (file: FileDiff): FileReview | null => {
-    if (!gitSettings().comments) return null;
+  /** A file's comments; called once per file row, so its saved ones and its box are each worked out once per change. */
+  const reviewOf = (file: FileDiff): FileReview => {
+    const mine = createMemo(() => shownDrafts().filter((d) => d.path === file.path));
+    const myBox = createMemo(() => {
+      const current = shownBox();
+      return current?.path === file.path ? current : null;
+    });
     return {
       get drafts() {
-        return shownDrafts().filter((d) => d.path === file.path);
+        return mine();
       },
       get box() {
-        const current = shownBox();
-        return current?.path === file.path ? current : null;
+        return myBox();
+      },
+      get text() {
+        return boxText();
       },
       pick(side, line, extend) {
         const shown = view();
@@ -255,26 +279,24 @@ export default function DiffApp() {
         const current = shownBox();
         if (extend && current && current.path === file.path && current.side === side)
           setBox({ ...current, from: Math.min(current.from, line), to: Math.max(current.to, line) });
-        // A box moved to another line keeps what was written in it.
-        else setBox({ task: keyOf(shown), path: file.path, side, from: line, to: line, text: current?.text ?? '' });
+        else {
+          // A box moved to another line keeps what was written in it.
+          if (!current) setBoxText('');
+          setBox({ task: keyOf(shown), path: file.path, side, from: line, to: line });
+        }
       },
-      setText(text) {
-        const current = box();
-        if (current) setBox({ ...current, text });
-      },
+      setText: setBoxText,
       save() {
         const current = shownBox();
-        if (!current || current.text.trim() === '') return;
-        const { path, side, from, to, text } = current;
-        // Read from the file as shown now, the one this review was made for: a re-read may have replaced `file`.
-        const shownFile = files().find((f) => f.path === path) ?? file;
-        const quote = linesOn(shownFile.hunks, side, from, to);
-        setShownDrafts([...shownDrafts(), { id: crypto.randomUUID(), path, side, from, to, quote, text: text.trim() }]);
-        setBox(null);
+        const text = boxText().trim();
+        if (!current || text === '') return;
+        const { path, side, from, to } = current;
+        // The file's lines as shown now: a re-read updates `file` in place.
+        const quote = linesOn(file.hunks, side, from, to);
+        setShownDrafts([...shownDrafts(), { id: crypto.randomUUID(), path, side, from, to, quote, text }]);
+        closeBox();
       },
-      cancel() {
-        setBox(null);
-      },
+      cancel: closeBox,
       remove(id) {
         setShownDrafts(shownDrafts().filter((d) => d.id !== id));
       },
@@ -441,16 +463,19 @@ export default function DiffApp() {
               </ul>
               <div class="diff-files" ref={scroller}>
                 <For each={files()}>
-                  {(file) => (
-                    <DiffFile
-                      file={file}
-                      split={split()}
-                      mark={markOf(file)}
-                      onViewed={(on) => markViewed(file, on)}
-                      review={reviewOf(file)}
-                      onOpen={(line) => openFile(file.path, line)}
-                    />
-                  )}
+                  {(file) => {
+                    const review = createMemo(() => (gitSettings().comments ? reviewOf(file) : null));
+                    return (
+                      <DiffFile
+                        file={file}
+                        split={split()}
+                        mark={markOf(file)}
+                        onViewed={(on) => markViewed(file, on)}
+                        review={review()}
+                        onOpen={(line) => openFile(file.path, line)}
+                      />
+                    );
+                  }}
                 </For>
               </div>
             </>

@@ -128,27 +128,24 @@ export interface HunkTokens {
   new: Token[][];
 }
 
-// The hunks coloured last, by their lines, language and theme: a re-read builds new hunks, and one whose lines are
-// unchanged then shows its colours at once instead of plain until Shiki reads it again. Bounded by its keys' length,
-// as a whole-file hunk's key holds the file: the oldest go first.
-const CACHED_CHARS = 2_000_000;
+// The hunks coloured last, by their lines, language and theme: a hunk whose lines a re-read moved or changed back
+// shows its colours at once instead of plain until Shiki reads it again. The oldest go first.
+const CACHED_HUNKS = 200;
 const cache = new Map<string, HunkTokens>();
-let cachedChars = 0;
-const cacheKey = (hunk: DiffLine[], lang: LangId, theme: ThemeName) =>
-  JSON.stringify([lang, theme, hunk.map((l) => [l.kind, l.text])]);
-
-/** The hunk's tokens when a hunk with the same lines was coloured lately in this language and theme. */
-export const cachedHunk = (hunk: DiffLine[], lang: LangId, theme: ThemeName): HunkTokens | undefined =>
-  cache.get(cacheKey(hunk, lang, theme));
 
 /**
- * The hunk's lines as coloured tokens. Each side (old, new) is read as one piece of code, so a string or comment
- * spanning lines colours right, and a context line has each side's own tokens.
+ * The hunk's lines as coloured tokens: at once when a hunk with the same lines was coloured lately in this language
+ * and theme, otherwise once Shiki has read them. Each side (old, new) is read as one piece of code, so a string or
+ * comment spanning lines colours right, and a context line has each side's own tokens.
  */
-export async function highlightHunk(hunk: DiffLine[], lang: LangId, theme: ThemeName): Promise<HunkTokens> {
-  const key = cacheKey(hunk, lang, theme);
-  const known = cache.get(key);
-  if (known) return known;
+export function highlightHunk(hunk: DiffLine[], lang: LangId, theme: ThemeName): HunkTokens | Promise<HunkTokens> {
+  // The lines as they are now: the hunk may change while Shiki loads.
+  const lines = hunk.map((l): Pick<DiffLine, 'kind' | 'text'> => ({ kind: l.kind, text: l.text }));
+  const key = JSON.stringify([lang, theme, lines.map((l) => [l.kind, l.text])]);
+  return cache.get(key) ?? colour(lines, key, lang, theme);
+}
+
+async function colour(hunk: Pick<DiffLine, 'kind' | 'text'>[], key: string, lang: LangId, theme: ThemeName): Promise<HunkTokens> {
   const h = await highlighterFor(lang, theme);
   const tokenize = (kind: DiffLine['kind']): Token[][] => {
     const side = hunk.flatMap((l, i) => (l.kind === kind ? [] : [i]));
@@ -165,13 +162,7 @@ export async function highlightHunk(hunk: DiffLine[], lang: LangId, theme: Theme
     return result;
   };
   const tokens = { old: tokenize('add'), new: tokenize('remove') };
-  // Two reads of one hunk at once both land here: it counts once.
-  if (!cache.has(key)) cachedChars += key.length;
   cache.set(key, tokens);
-  for (const old of cache.keys()) {
-    if (cachedChars <= CACHED_CHARS) break;
-    cache.delete(old);
-    cachedChars -= old.length;
-  }
+  if (cache.size > CACHED_HUNKS) cache.delete(cache.keys().next().value!);
   return tokens;
 }

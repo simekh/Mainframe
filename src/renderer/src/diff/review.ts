@@ -13,13 +13,12 @@ export interface DraftComment {
   text: string;
 }
 
-/** The comment being written: where, and its text so far. Kept by the window, so a re-read of the files keeps it. */
+/** Where the comment being written is. Kept by the window, so a re-read of the files keeps it; its text is kept apart. */
 export interface CommentBox {
   path: string;
   side: DraftComment['side'];
   from: number;
   to: number;
-  text: string;
 }
 
 /** A line's number on a side: a removed line has none on the new side, an added one none on the old. */

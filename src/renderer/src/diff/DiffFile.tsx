@@ -4,7 +4,7 @@ import { errorMessage } from '../bridgeError';
 import { theme } from '../theme/currentTheme';
 import { noteText } from './diffText';
 import { gitSettings } from './diffSettings';
-import { cachedHunk, highlightHunk, languageOf, type HunkTokens, type LangId, type Token } from './highlight';
+import { highlightHunk, languageOf, type HunkTokens, type LangId, type Token } from './highlight';
 import LineCounts from './LineCounts';
 import { newLineFor } from './lineTarget';
 import { numberOn, placeOf, type CommentBox, type DraftComment } from './review';
@@ -30,8 +30,9 @@ const ALT_KEY = window.mainframe.platform === 'darwin' ? 'Option' : 'Alt';
 export interface FileReview {
   /** This file's saved comments. */
   drafts: DraftComment[];
-  /** The comment being written on this file, if any. */
+  /** The comment being written on this file, if any, and what is written in it. */
   box: CommentBox | null;
+  text: string;
   /** A click on a line's number: a new comment there, or with Shift the one being written stretched to it. */
   pick(side: Side, line: number, extend: boolean): void;
   setText(text: string): void;
@@ -193,16 +194,14 @@ function Hunk(props: {
   const [tokens, setTokens] = createSignal<HunkTokens | null>(null);
   createEffect(() => {
     const { lines, lang } = props;
-    const colours = gitSettings().colours && lang;
+    if (!gitSettings().colours || !lang) return setTokens(null);
     // A hunk read again with the same lines keeps its colours instead of showing plain until Shiki is done.
-    const known = colours ? cachedHunk(lines, lang, theme()) : undefined;
-    setTokens(known ?? null);
-    if (!colours || known) return;
+    const tokens = highlightHunk(lines, lang, theme());
+    if (!(tokens instanceof Promise)) return setTokens(tokens);
+    setTokens(null);
     let current = true;
     onCleanup(() => (current = false));
-    highlightHunk(lines, lang, theme())
-      .then((t) => current && setTokens(t))
-      .catch((err: unknown) => console.warn('[diff] could not colour the code', err));
+    tokens.then((t) => current && setTokens(t)).catch((err: unknown) => console.warn('[diff] could not colour the code', err));
   });
   const place = createMemo(() => new Map(props.lines.map((line, i) => [line, i])));
   const tokensOf = (line: DiffLine, side: keyof HunkTokens) => tokens()?.[side][place().get(line)!];
@@ -376,7 +375,7 @@ function Notes(props: { review: FileReview | null; at: [Side, number | null][] }
 function Box(props: { box: CommentBox; review: FileReview }) {
   let area!: HTMLTextAreaElement;
   onMount(() => area.focus());
-  const empty = () => props.box.text.trim() === '';
+  const empty = () => props.review.text.trim() === '';
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'Escape') {
       // The window's own Esc closes it.
@@ -398,7 +397,7 @@ function Box(props: { box: CommentBox; review: FileReview }) {
         class="diff-comment-field"
         rows={2}
         placeholder="What should the agent change here?"
-        value={props.box.text}
+        value={props.review.text}
         onInput={(e) => props.review.setText(e.currentTarget.value)}
       />
       <div class="diff-comment-actions">
