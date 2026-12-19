@@ -664,7 +664,11 @@ it('taskGitState uses HEAD as the base when there is no origin/HEAD', async () =
   expect((await taskGitState(main, branch, wt)).branch).toBe('merged');
 });
 
-it('cardGitFacts counts commits ahead and behind the base, and whether anything is uncommitted', async () => {
+it.each([
+  ['origin/HEAD', true, { ahead: 2, behind: 1, dirty: true, paths: ['a.txt', 'b.txt'] }],
+  // The main checkout's HEAD, which has not moved; the listing, as the panel's, has only what is uncommitted.
+  ["the main checkout's HEAD without origin/HEAD", false, { ahead: 2, behind: 0, dirty: true, paths: ['a.txt'] }],
+])('cardGitFacts counts commits ahead and behind %s, and whether anything is uncommitted', async (_base, withOriginHead, facts) => {
   const { origin, main } = repo();
   const { wt } = taskBranch(main);
   commitFile(wt, 'a.txt', 'a\n');
@@ -675,8 +679,9 @@ it('cardGitFacts counts commits ahead and behind the base, and whether anything 
   git(other, 'push', 'origin', 'stage');
   git(main, 'fetch', 'origin');
   writeFileSync(join(wt, 'a.txt'), 'edited\n');
+  if (!withOriginHead) git(main, 'remote', 'set-head', 'origin', '--delete');
 
-  expect(await cardGitFacts(main, wt)).toEqual({ ahead: 2, behind: 1, dirty: true, paths: ['a.txt', 'b.txt'] });
+  expect(await cardGitFacts(main, wt)).toEqual(facts);
   expect(await cardGitFacts(main, join(dirname(main), 'missing'))).toBeNull();
 });
 

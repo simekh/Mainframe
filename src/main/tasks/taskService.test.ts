@@ -1335,6 +1335,23 @@ it("cardGitStatus says which other tasks change the same files, and only this pr
   expect(status[b.id].overlaps).toEqual([{ taskId: a.id, title: 'A', paths: ['y'] }]);
 });
 
+it('cardGitStatus reads at most four tasks at a time', async () => {
+  let reading = 0;
+  let most = 0;
+  const { service } = setup({
+    cardGitFacts: async () => {
+      most = Math.max(most, ++reading);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      reading--;
+      return { ahead: 0, behind: 0, dirty: false, paths: [] };
+    },
+  });
+  for (let i = 0; i < 6; i++) await service.start({ ...NEW_TASK, title: `T${i}` });
+
+  expect(Object.keys(await service.cardGitStatus())).toHaveLength(6);
+  expect(most).toBe(4);
+});
+
 it('cardGitStatus asks git nothing while Git status on cards is off', async () => {
   const agents = fakeAgents();
   agents.git.cardStatus = false;

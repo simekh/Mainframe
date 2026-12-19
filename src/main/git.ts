@@ -325,16 +325,22 @@ export async function cardGitFacts(
   worktreePath: string,
 ): Promise<{ ahead: number; behind: number; dirty: boolean; paths: string[] } | null> {
   try {
-    const files = await changedFiles(worktreePath);
-    if (files === null) return null;
+    if (!(await isWorktreeTop(worktreePath))) return null;
     // A sha, resolved in the main checkout: a bare HEAD in the worktree would be its own.
-    const from = (await git(projectDir, ['rev-parse', '--verify', `${await base(projectDir)}^{commit}`])).trim();
-    const [counts, uncommitted] = await Promise.all([
+    const [from, since] = await Promise.all([
+      git(projectDir, ['rev-parse', '--verify', `${await base(projectDir)}^{commit}`]).then((out) => out.trim()),
+      diffBase(worktreePath),
+    ]);
+    // The All listing's paths by name alone: no counts, which would make git diff every file's contents.
+    const [counts, changed, untracked, uncommitted] = await Promise.all([
       git(worktreePath, ['rev-list', '--left-right', '--count', `${from}...HEAD`]),
+      git(worktreePath, [...NO_INDEX_REFRESH, 'diff', '--no-renames', '--name-only', '-z', since, '--']),
+      git(worktreePath, ['ls-files', '--others', '--exclude-standard', '-z']),
       uncommittedPaths(worktreePath),
     ]);
     const [behind, ahead] = counts.trim().split(/\s+/).map(Number);
-    return { ahead, behind, dirty: uncommitted.length > 0, paths: files.map((f) => f.path) };
+    const paths = [...changed.split('\0'), ...untracked.split('\0')].filter(Boolean).sort();
+    return { ahead, behind, dirty: uncommitted.length > 0, paths };
   } catch {
     return null;
   }

@@ -36,6 +36,8 @@ export function pollCardGit(project: ProjectScope): void {
           inFlight = false;
         });
     };
+    // At once when the pane comes on screen, rather than at the next tick.
+    createEffect(on(project.shown, (shown) => shown && refresh(), { defer: true }));
     const timer = setInterval(refresh, POLL_MS);
     document.addEventListener('visibilitychange', refresh);
     refresh();

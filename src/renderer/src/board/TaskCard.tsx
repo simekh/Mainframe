@@ -6,7 +6,7 @@ import { focusFirstItem, moveInMenu } from '../menu';
 import type { SessionState } from '../taskModel';
 import { useProject } from '../projects/projectContext';
 import { closeTask, isSuggesting, putBackTask, reopenErrorOf, reopenTask, select, tasksOf } from '../tasksStore';
-import { cardGitLine, overlapNote } from './cardGit';
+import { cardGitLine, cardGitWords, overlapNote } from './cardGit';
 import { cardGitOf } from './cardGitStore';
 import { focusCardWhenShown } from './cardMoves';
 import { cardActivity, cardAge, cardAsk, glyphOf, problemBeside, stateLabel, type Lane } from './lanes';
@@ -101,7 +101,7 @@ export default function TaskCard(props: {
         </Show>
         <Show when={git() && cardGitLine(git()!)}>
           {(line) => (
-            <span class="card-git" data-testid="card-git">
+            <span class="card-git" data-testid="card-git" role="img" title={cardGitWords(git()!)} aria-label={cardGitWords(git()!)}>
               {line()}
             </span>
           )}

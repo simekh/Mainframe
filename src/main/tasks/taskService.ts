@@ -39,6 +39,8 @@ export const REVIEW_ENTER_MS = 100;
 
 /** How long a reopen, a Continue or a put back waits for the agent's model list before it runs on the task's pick. */
 const MODEL_CHECK_MS = 5000;
+/** How many tasks' git the cards' status reads at once. */
+const CARD_GIT_READS = 4;
 
 /** The model and effort the task was started on. */
 const pickOf = (task: TaskRecord): ModelPick => ({ model: task.model, effort: task.effort });
@@ -1106,7 +1108,12 @@ export class TaskService {
   async cardGitStatus(): Promise<Record<string, CardGitStatus>> {
     if (!this.deps.agents.gitSettings().cardStatus) return {};
     const tasks = this.shown().filter((t) => t.place === undefined);
-    const facts = await Promise.all(tasks.map((t) => this.deps.git.cardGitFacts(this.deps.projectDir, t.worktreePath)));
+    // A few at a time: each read starts several git processes.
+    const facts: Awaited<ReturnType<GitQueries['cardGitFacts']>>[] = [];
+    for (let i = 0; i < tasks.length; i += CARD_GIT_READS) {
+      const batch = tasks.slice(i, i + CARD_GIT_READS);
+      facts.push(...(await Promise.all(batch.map((t) => this.deps.git.cardGitFacts(this.deps.projectDir, t.worktreePath)))));
+    }
     const status: Record<string, CardGitStatus> = {};
     tasks.forEach((task, i) => {
       const own = facts[i];
