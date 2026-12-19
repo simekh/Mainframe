@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { copyFile, mkdir, rm, stat } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
-import { AGENT_NAMES, isEnded, MIN_AGENT_VERSION, type AgentName, type ChangedFile, type DiffResult, type ModelChoice, type DiscardPreview, type ProgramState, type ProgramStatus, type StartCheck, type TaskAttachment, type TaskCardRef, type TaskGitState, type TaskPlace, type TaskView } from '../../shared/types';
+import { AGENT_NAMES, isEnded, MIN_AGENT_VERSION, type AgentName, type ChangedFile, type DiffRequest, type DiffResult, type ModelChoice, type DiscardPreview, type ProgramState, type ProgramStatus, type StartCheck, type TaskAttachment, type TaskCardRef, type TaskGitState, type TaskPlace, type TaskView } from '../../shared/types';
 import { sameCard } from '../../shared/cardKey';
 import { ADAPTERS } from '../agents/adapters';
 import type { LaunchArgs, ModelPick, TaskMcp, TrustStep } from '../agents/agent';
@@ -1064,11 +1064,11 @@ export class TaskService {
     return task ? this.deps.git.changedFiles(task.worktreePath) : null;
   }
 
-  async diff(taskId: string, focus: string): Promise<{ taskTitle: string; result: DiffResult }> {
+  async diff(taskId: string, focus: string, req: DiffRequest): Promise<{ taskTitle: string; result: DiffResult }> {
     const task = this.find(taskId);
     let result: DiffResult;
     try {
-      const files = await this.deps.git.taskDiff(task.worktreePath, focus);
+      const files = await this.deps.git.taskDiff(task.worktreePath, focus, req);
       result = files ? { kind: 'files', files } : { kind: 'noWorktree' };
     } catch (err) {
       result = { kind: 'failed', message: err instanceof Error ? err.message : String(err) };

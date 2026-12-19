@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process';
 import { lstat, open, readlink, realpath, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import type { ChangedFile, FileDiff, StartCheck, TaskGitState } from '../shared/types';
+import type { ChangedFile, DiffRequest, FileDiff, StartCheck, TaskGitState } from '../shared/types';
 import { assembleDiff, DIFF_LIMITS, focusFirst, type UntrackedContent } from './diff/assembleDiff';
 import { parsePatch } from './diff/parsePatch';
 
@@ -186,13 +186,16 @@ function withGitMessage(err: unknown): never {
   throw gitError(err);
 }
 
+/** A context so large the whole file shows; a file this long is still cut at `DIFF_LIMITS`. */
+const FILE_CONTEXT = 100_000;
+
 /**
  * What the diff window shows: the changed-files listing joined with the patch and the untracked files' contents.
  * Null when the folder is gone, or is a plain one inside another checkout; any other failure throws, so a
  * broken git is not shown as a removed worktree.
  * The flags make the patch the same under any user's diff settings, which parsePatch relies on.
  */
-export async function taskDiff(worktreePath: string, focus: string): Promise<FileDiff[] | null> {
+export async function taskDiff(worktreePath: string, focus: string, req: DiffRequest): Promise<FileDiff[] | null> {
   try {
     await stat(worktreePath);
   } catch (err) {
@@ -210,7 +213,7 @@ export async function taskDiff(worktreePath: string, focus: string): Promise<Fil
         '-c', 'diff.suppressBlankEmpty=false',
         ...NO_INDEX_REFRESH,
         'diff', '--no-color', '--no-ext-diff', '--no-textconv', '--no-relative', '--no-renames',
-        '--submodule=short', '--src-prefix=a/', '--dst-prefix=b/', '-U3', base, '--',
+        '--submodule=short', '--src-prefix=a/', '--dst-prefix=b/', `-U${req.context === 'file' ? FILE_CONTEXT : req.context}`, base, '--',
       ],
       { maxBuffer: DIFF_MAX_BUFFER },
     ).catch((err: unknown) => {

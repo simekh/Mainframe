@@ -10,6 +10,7 @@ import type {
   ChangedFile,
   DiscardPreview,
   ClipboardPaste,
+  DiffRequest,
   DiffView,
   ImageEntry,
   LiveCard,
@@ -67,6 +68,7 @@ export const IPC = {
   changedFiles: 'tasks:changed-files',
   openDiff: 'diff:open',
   getDiff: 'diff:get',
+  diffRead: 'diff:read',
   closeDiff: 'diff:close',
   diffChanged: 'diff:changed',
   tasksChanged: 'tasks:changed',
@@ -200,6 +202,11 @@ export interface MainframeApi {
   openDiff(dir: string, taskId: string, path: string): Promise<void>;
   /** The diff window's current view; null before the first open. */
   getDiff(): Promise<DiffView | null>;
+  /**
+   * Reads the task's changes again for the open `seq` the window shows, as `req` asks: the window's next view of it,
+   * held as its current one when still the latest. Never focuses or reloads the window.
+   */
+  diffRead(dir: string, taskId: string, req: DiffRequest, focus: string, seq: number): Promise<DiffView>;
   onDiff(cb: (view: DiffView) => void): () => void;
   closeDiff(): void;
   /** Every change to a project's tasks, with its whole list. */

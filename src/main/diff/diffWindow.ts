@@ -16,6 +16,7 @@ export class DiffWindow implements DiffWindowControl {
   private view: DiffView | null = null;
   private latestSeq = 0;
   private seq = 0;
+  private rev = 0;
 
   constructor(
     private readonly o: {
@@ -33,6 +34,10 @@ export class DiffWindow implements DiffWindowControl {
 
   nextSeq(): number {
     return ++this.seq;
+  }
+
+  nextRev(): number {
+    return ++this.rev;
   }
 
   show(view: DiffView): void {
@@ -91,6 +96,12 @@ export class DiffWindow implements DiffWindowControl {
     this.win = win;
     // The page asks for the latest view (`current`) once it has loaded.
     this.o.prepare(win);
+  }
+
+  keep(view: DiffView): void {
+    if (!this.win || view.seq !== this.latestSeq || view.rev <= (this.view?.rev ?? -1)) return;
+    this.view = view;
+    this.win.setTitle(diffWindowTitle(view));
   }
 
   current(): DiffView | null {

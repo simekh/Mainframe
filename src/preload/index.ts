@@ -35,6 +35,7 @@ const api: MainframeApi = {
   changedFiles: (dir, taskId) => ipcRenderer.invoke(IPC.changedFiles, dir, taskId),
   openDiff: (dir, taskId, path) => ipcRenderer.invoke(IPC.openDiff, dir, taskId, path),
   getDiff: () => ipcRenderer.invoke(IPC.getDiff),
+  diffRead: (dir, taskId, req, focus, seq) => ipcRenderer.invoke(IPC.diffRead, dir, taskId, req, focus, seq),
   onDiff: (cb) => listen(IPC.diffChanged, cb),
   closeDiff: () => ipcRenderer.send(IPC.closeDiff),
   onTasks: (cb) => listen(IPC.tasksChanged, cb),

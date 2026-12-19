@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
-import type { DiffLine } from '../shared/types';
+import type { DiffLine, DiffRequest } from '../shared/types';
 import {
   addWorktree,
   branchExists,
@@ -39,6 +39,8 @@ function repo(): { origin: string; main: string } {
 function git(dir: string, ...args: string[]): void {
   execFileSync('git', ['-C', dir, ...args], { stdio: 'pipe' });
 }
+
+const ALL: DiffRequest = { scope: { kind: 'all' }, context: 3 };
 
 const ctx = (text: string, o: number, n: number): DiffLine => ({ kind: 'context', text, oldLine: o, newLine: n });
 const rem = (text: string, o: number): DiffLine => ({ kind: 'remove', text, oldLine: o, newLine: null });
@@ -148,7 +150,7 @@ it('taskDiff shows committed, uncommitted and untracked changes, matching change
   writeFileSync(join(wt, 'README.md'), 'bye\n');
   writeFileSync(join(wt, 'u.txt'), 'u1\nu2\n');
 
-  const files = (await taskDiff(wt, 'a.txt'))!;
+  const files = (await taskDiff(wt, 'a.txt', ALL))!;
   expect(files.map((f) => [f.path, f.hunks])).toEqual([
     ['README.md', [[rem('hi', 1), add('bye', 1)]]],
     ['a.txt', [[add('a', 1)]]],
@@ -167,7 +169,7 @@ it('taskDiff notes binary, empty and mode-only files', async () => {
   commitFile(wt, 'b.bin', Buffer.from([0x62, 0x00, 0x01, 0xff]));
   commitFile(wt, 'e.txt', '');
   writeFileSync(join(wt, 'ub.bin'), Buffer.from([0x62, 0x00, 0x01, 0xff]));
-  const notes = Object.fromEntries((await taskDiff(wt, ''))!.map((f) => [f.path, f.note]));
+  const notes = Object.fromEntries((await taskDiff(wt, '', ALL))!.map((f) => [f.path, f.note]));
   expect(notes).toEqual({ 'b.bin': 'binary', 'e.txt': 'empty', 'ub.bin': 'binary' });
 });
 
@@ -175,7 +177,7 @@ it.skipIf(process.platform === 'win32')('taskDiff notes a mode-only change', asy
   const { main } = repo();
   const wt = worktreeOf(main);
   chmodSync(join(wt, 'README.md'), 0o755);
-  expect((await taskDiff(wt, ''))!.map((f) => [f.path, f.note])).toEqual([['README.md', 'modeOnly']]);
+  expect((await taskDiff(wt, '', ALL))!.map((f) => [f.path, f.note])).toEqual([['README.md', 'modeOnly']]);
 });
 
 it('taskDiff shows a deleted file with every line removed', async () => {
@@ -185,16 +187,34 @@ it('taskDiff shows a deleted file with every line removed', async () => {
   const wt = worktreeOf(main);
   git(wt, 'rm', 'gone.txt');
   git(wt, 'commit', '-m', 'remove gone.txt');
-  expect((await taskDiff(wt, 'gone.txt'))!.map((f) => [f.path, f.status, f.hunks])).toEqual([
+  expect((await taskDiff(wt, 'gone.txt', ALL))!.map((f) => [f.path, f.status, f.hunks])).toEqual([
     ['gone.txt', 'D', [[rem('one', 1), rem('two', 2)]]],
   ]);
+});
+
+it.each([
+  [3, 3],
+  [25, 25],
+  ['file', 200],
+] as const)('taskDiff with context %s shows that many unchanged lines around a change', async (context, around) => {
+  const { main } = repo();
+  const lines = Array.from({ length: 401 }, (_, i) => `line ${i + 1}`);
+  commitFile(main, 'a.txt', `${lines.join('\n')}\n`);
+  git(main, 'push', 'origin', 'stage');
+  const wt = worktreeOf(main);
+  lines[200] = 'changed';
+  writeFileSync(join(wt, 'a.txt'), `${lines.join('\n')}\n`);
+
+  const files = await taskDiff(wt, 'a.txt', { scope: { kind: 'all' }, context });
+  const shown = files![0].hunks.flat();
+  expect(shown.filter((l) => l.kind === 'context')).toHaveLength(2 * around);
 });
 
 it("taskDiff fails with git's message when git fails after finding the worktree", async () => {
   const { main } = repo();
   const wt = worktreeOf(main);
   writeFileSync(join(main, '.git', 'worktrees', 'x', 'index'), 'not an index');
-  const failure = taskDiff(wt, '');
+  const failure = taskDiff(wt, '', ALL);
   await expect(failure).rejects.toThrow(/index/);
   await expect(failure).rejects.not.toThrow(/Command failed/);
 });
@@ -204,7 +224,7 @@ it('taskDiff keeps paths with spaces and non-ASCII letters', async () => {
   const wt = worktreeOf(main);
   commitFile(wt, 'a b.txt', 'x\n');
   commitFile(wt, 'ö.txt', 'y\n');
-  expect((await taskDiff(wt, ''))!.map((f) => f.path)).toEqual(['a b.txt', 'ö.txt']);
+  expect((await taskDiff(wt, '', ALL))!.map((f) => f.path)).toEqual(['a b.txt', 'ö.txt']);
 });
 
 it("taskDiff ignores the user's diff settings", async () => {
@@ -228,7 +248,7 @@ it("taskDiff ignores the user's diff settings", async () => {
   ]) {
     git(wt, 'config', key, value);
   }
-  const files = (await taskDiff(wt, ''))!;
+  const files = (await taskDiff(wt, '', ALL))!;
   const changed = files.find((f) => f.path === 'ten.txt')!;
   expect(changed.hunks).toHaveLength(1);
   expect(changed.hunks[0]).toHaveLength(8);
@@ -242,7 +262,7 @@ it('taskDiff marks untracked files over the limits too large', async () => {
   const wt = worktreeOf(main);
   writeFileSync(join(wt, 'lines.txt'), 'x\n'.repeat(3001));
   writeFileSync(join(wt, 'wide.txt'), 'x'.repeat(1_100_000));
-  const files = (await taskDiff(wt, ''))!;
+  const files = (await taskDiff(wt, '', ALL))!;
   expect(files.find((f) => f.path === 'lines.txt')).toMatchObject({ note: 'tooLarge', added: 3001 });
   expect(files.find((f) => f.path === 'wide.txt')).toMatchObject({ note: 'tooLarge', added: null });
 });
@@ -252,7 +272,7 @@ it("taskDiff marks tracked files over the limits too large, with the listing's c
   const wt = worktreeOf(main);
   commitFile(wt, 'lines.txt', 'x\n'.repeat(3001));
   commitFile(wt, 'wide.txt', 'x'.repeat(1_100_000) + '\n');
-  const files = (await taskDiff(wt, ''))!;
+  const files = (await taskDiff(wt, '', ALL))!;
   expect(files.find((f) => f.path === 'lines.txt')).toMatchObject({ note: 'tooLarge', hunks: [], added: 3001, removed: 0 });
   expect(files.find((f) => f.path === 'wide.txt')).toMatchObject({ note: 'tooLarge', hunks: [], added: 1, removed: 0 });
 });
@@ -260,7 +280,7 @@ it("taskDiff marks tracked files over the limits too large, with the listing's c
 it('taskDiff is null for a folder that is gone', async () => {
   const bare = mkdtempSync(join(tmpdir(), 'mainframe-norepo-'));
   cleanup.push(bare);
-  expect(await taskDiff(join(bare, 'missing'), '')).toBeNull();
+  expect(await taskDiff(join(bare, 'missing'), '', ALL)).toBeNull();
 });
 
 it("taskDiff fails with git's message for a folder in no repository, where the worktree check fails", async () => {
@@ -268,7 +288,7 @@ it("taskDiff fails with git's message for a folder in no repository, where the w
   cleanup.push(bare);
   // git looks no higher than the temp folder, whatever repository may hold it.
   vi.stubEnv('GIT_CEILING_DIRECTORIES', dirname(bare));
-  const failure = taskDiff(bare, '');
+  const failure = taskDiff(bare, '', ALL);
   await expect(failure).rejects.toThrow(/not a git repository/);
   await expect(failure).rejects.not.toThrow(/Command failed/);
 });
@@ -277,14 +297,14 @@ it.skipIf(process.platform === 'win32')('taskDiff shows an untracked link as one
   const { main } = repo();
   const wt = worktreeOf(main);
   symlinkSync('README.md', join(wt, 'link'));
-  expect((await taskDiff(wt, ''))!.map((f) => [f.path, f.note, f.hunks])).toEqual([['link', null, [[add('README.md', 1)]]]]);
+  expect((await taskDiff(wt, '', ALL))!.map((f) => [f.path, f.note, f.hunks])).toEqual([['link', null, [[add('README.md', 1)]]]]);
 });
 
 it('taskDiff notes an untracked nested repository', async () => {
   const { main } = repo();
   const wt = worktreeOf(main);
   git(wt, 'init', '--quiet', 'nested');
-  expect((await taskDiff(wt, ''))!.map((f) => [f.path, f.note])).toEqual([['nested/', 'repository']]);
+  expect((await taskDiff(wt, '', ALL))!.map((f) => [f.path, f.note])).toEqual([['nested/', 'repository']]);
 });
 
 it('taskDiff reads untracked files within a budget, the clicked file first, and one too large is so past it', async () => {
@@ -295,7 +315,7 @@ it('taskDiff reads untracked files within a budget, the clicked file first, and 
   for (const name of names) writeFileSync(join(wt, name), '\0' + 'x'.repeat(999_999));
   // After the budget is spent: clicking it would not show it either.
   writeFileSync(join(wt, 'g.txt'), 'x'.repeat(1_100_000));
-  const files = (await taskDiff(wt, 'f17.txt'))!;
+  const files = (await taskDiff(wt, 'f17.txt', ALL))!;
   expect(files.find((f) => f.path === 'f17.txt')!.note).toBe('binary');
   expect(files.filter((f) => f.note === 'notShown').map((f) => f.path)).toEqual(['f16.txt']);
   expect(files.find((f) => f.path === 'g.txt')!.note).toBe('tooLarge');

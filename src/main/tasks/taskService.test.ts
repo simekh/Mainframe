@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FolderLeftError, gitQueries, type GitQueries } from '../git';
 import { ownStatusLineEnv } from '../testing/claudeConfig';
 import { makeRepo } from '../testing/makeRepo';
-import type { AgentName, ChangedFile, FileDiff, ModelChoices, ProgramState, ProgramStatus, TaskCardRef, TaskGitState, TaskView } from '../../shared/types';
+import type { AgentName, ChangedFile, DiffRequest, FileDiff, ModelChoices, ProgramState, ProgramStatus, TaskCardRef, TaskGitState, TaskView } from '../../shared/types';
 import type { AgentSetting, TaskMcp } from '../agents/agent';
 import { NODE } from '../testing/lookups';
 import { hookSettings, reopenArgv, SESSION_START_FILE, startArgv, TURN_FILE } from '../agents/claude';
@@ -1303,31 +1303,34 @@ it("changedFiles asks git about the task's worktree", async () => {
   expect(asked).toEqual([view.worktreePath]);
 });
 
+const ALL: DiffRequest = { scope: { kind: 'all' }, context: 3 };
+
 it("diff asks git for the task's worktree and the clicked file", async () => {
   const files: FileDiff[] = [{ path: 'src/a.ts', status: 'M', added: 1, removed: 1, hunks: [], note: 'binary' }];
-  const asked: [string, string][] = [];
-  const { service } = setup({ taskDiff: async (dir, focus) => (asked.push([dir, focus]), files) });
+  const asked: [string, string, DiffRequest][] = [];
+  const { service } = setup({ taskDiff: async (dir, focus, req) => (asked.push([dir, focus, req]), files) });
   const view = await service.start(NEW_TASK);
+  const req: DiffRequest = { scope: { kind: 'all' }, context: 25 };
 
-  expect(await service.diff(view.id, 'src/a.ts')).toEqual({ taskTitle: view.title, result: { kind: 'files', files } });
-  expect(asked).toEqual([[view.worktreePath, 'src/a.ts']]);
+  expect(await service.diff(view.id, 'src/a.ts', req)).toEqual({ taskTitle: view.title, result: { kind: 'files', files } });
+  expect(asked).toEqual([[view.worktreePath, 'src/a.ts', { scope: { kind: 'all' }, context: 25 }]]);
 });
 
 it('diff says the worktree is gone when git finds none', async () => {
   const { service } = setup({ taskDiff: async () => null });
   const view = await service.start(NEW_TASK);
-  expect((await service.diff(view.id, 'a')).result).toEqual({ kind: 'noWorktree' });
+  expect((await service.diff(view.id, 'a', ALL)).result).toEqual({ kind: 'noWorktree' });
 });
 
 it("diff passes on git's failure as its message", async () => {
   const { service } = setup({ taskDiff: async () => Promise.reject(new Error('boom')) });
   const view = await service.start(NEW_TASK);
-  expect((await service.diff(view.id, 'a')).result).toEqual({ kind: 'failed', message: 'boom' });
+  expect((await service.diff(view.id, 'a', ALL)).result).toEqual({ kind: 'failed', message: 'boom' });
 });
 
 it('diff rejects an unknown task', async () => {
   const { service } = setup();
-  await expect(service.diff('nope', 'a')).rejects.toThrow(/Unknown task/);
+  await expect(service.diff('nope', 'a', ALL)).rejects.toThrow(/Unknown task/);
 });
 
 it('reports lists every task oldest first: a running one with its last state and message, a closed one as not running', async () => {

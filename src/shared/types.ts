@@ -347,9 +347,28 @@ export type DiffResult =
   | { kind: 'noWorktree' }
   | { kind: 'failed'; message: string };
 
-/** What the diff window shows. `seq` orders the requests: a higher one is a later click. */
-export interface DiffView {
+/** Which of the task's changes the diff window shows. */
+export type DiffScope = { kind: 'all' };
+/** The unchanged lines shown around each change: 3, 25, or the whole file. */
+export const DIFF_CONTEXTS = [3, 25, 'file'] as const;
+export type DiffContext = (typeof DIFF_CONTEXTS)[number];
+export const isDiffContext = (v: unknown): v is DiffContext => DIFF_CONTEXTS.includes(v as DiffContext);
+/** What the diff window asks git for. */
+export interface DiffRequest {
+  scope: DiffScope;
+  context: DiffContext;
+}
+
+/**
+ * What the diff window shows. `seq` numbers the opens (a panel click): a higher one is a later click. `rev` numbers
+ * the re-reads of one open, 0 for the open itself; a re-read keeps its open's `seq`, so it never outranks a later click.
+ */
+export interface DiffView extends DiffRequest {
   seq: number;
+  rev: number;
+  /** The task's project folder and id, which a re-read names. */
+  dir: string;
+  taskId: string;
   projectName: string;
   taskTitle: string;
   focus: string;

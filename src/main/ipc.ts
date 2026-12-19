@@ -4,7 +4,7 @@ import { ipcMain, shell } from 'electron';
 import { IPC } from '../shared/ipc';
 import { isImageFile } from '../shared/imageLabels';
 import { isThemeName } from '../shared/theme';
-import { isAgentName, type AgentChoice, type AgentName, type DiffView, type GitIdentity, type GitSettings, type ImageEntry, type Ping, type RendererConfig, type TaskAttachment, type TodoItemRef, type TerminalFont, type TerminalText, type TodoNoteDraft } from '../shared/types';
+import { isAgentName, type AgentChoice, type AgentName, type DiffRequest, type DiffView, isDiffContext, type GitIdentity, type GitSettings, type ImageEntry, type Ping, type RendererConfig, type TaskAttachment, type TodoItemRef, type TerminalFont, type TerminalText, type TodoNoteDraft } from '../shared/types';
 import { resolveClipboardPaste, type ClipboardReader } from './clipboard';
 import { readImages, recordImages, unchanged } from './images/imageLog';
 import { openLink } from './links';
@@ -24,6 +24,13 @@ import type { Updates } from './updates/updates';
 
 /** Settings → Git's switches: the page may send only these, each a boolean. */
 const GIT_FLAGS = ['colours', 'liveDiff', 'comments', 'commits', 'cardStatus', 'buttons'] as const;
+
+/** A diff window's request: scope All and one of the contexts; anything else is refused. */
+export function diffRequestOf(raw: unknown): DiffRequest {
+  const { scope, context } = (raw ?? {}) as Record<string, unknown>;
+  if ((scope as { kind?: unknown } | null)?.kind !== 'all' || !isDiffContext(context)) throw new Error("That diff can't be read");
+  return { scope: { kind: 'all' }, context };
+}
 
 /** The page's choice of agents, with only names in AGENT_ORDER; anything else is refused. */
 function agentChoice(raw: unknown): AgentChoice {
@@ -51,7 +58,11 @@ export interface ClipboardDeps {
 export interface DiffWindowControl {
   /** Taken at the click, so a slower read for an earlier one can be told apart. */
   nextSeq(): number;
+  /** Taken at a re-read, so a slower one for the same open can be told apart. */
+  nextRev(): number;
   show(view: DiffView): void;
+  /** Holds a re-read's view as the current one, when it is still the latest; sends and focuses nothing. */
+  keep(view: DiffView): void;
   current(): DiffView | null;
   close(): void;
 }
@@ -289,10 +300,21 @@ export function registerIpc(
   ipcMain.handle(IPC.changedFiles, (_e, dir: string, taskId: string) => tasksOf(dir).changedFiles(taskId));
   ipcMain.handle(IPC.openDiff, async (_e, dir: string, taskId: string, path: string) => {
     const seq = diff.nextSeq();
-    const { taskTitle, result } = await tasksOf(dir).diff(taskId, path);
-    diff.show({ seq, projectName: basename(dir), taskTitle, focus: path, result });
+    // A click keeps the context the window shows.
+    const req: DiffRequest = { scope: { kind: 'all' }, context: diff.current()?.context ?? 3 };
+    const { taskTitle, result } = await tasksOf(dir).diff(taskId, path, req);
+    diff.show({ seq, rev: 0, dir, taskId, projectName: basename(dir), taskTitle, focus: path, ...req, result });
   });
   ipcMain.handle(IPC.getDiff, () => diff.current());
+  ipcMain.handle(IPC.diffRead, async (_e, dir: string, taskId: string, raw: unknown, focus: string, seq: unknown) => {
+    const rev = diff.nextRev();
+    const req = diffRequestOf(raw);
+    if (typeof seq !== 'number') throw new Error("That diff can't be read");
+    const { taskTitle, result } = await tasksOf(dir).diff(taskId, focus, req);
+    const view: DiffView = { seq, rev, dir, taskId, projectName: basename(dir), taskTitle, focus, ...req, result };
+    diff.keep(view);
+    return view;
+  });
   ipcMain.on(IPC.closeDiff, () => diff.close());
   ipcMain.on(IPC.closeTask, (_e, dir: string, taskId: string) => {
     try {

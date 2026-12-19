@@ -1,7 +1,8 @@
 import { createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import { pressed, SHORTCUTS, systemOf } from '../../../shared/shortcuts';
-import type { DiffView } from '../../../shared/types';
+import type { DiffRequest, DiffView } from '../../../shared/types';
 import { shortcutLetter } from '../keys';
+import { takesRead } from './applyView';
 import { resultMessage } from './diffText';
 import DiffFile from './DiffFile';
 import FileRowContent from './FileRowContent';
@@ -44,6 +45,22 @@ export default function DiffApp() {
     setView(next);
     setSelected(next.focus);
     requestAnimationFrame(() => scrollTo(next.focus));
+  };
+
+  // Reads the open shown again, as `req` asks. Its answer keeps the scroll and the selection, and is dropped when a
+  // later click loaded the window or a later re-read landed first.
+  const reread = (req: DiffRequest) => {
+    const shown = view();
+    if (!shown) return;
+    window.mainframe
+      .diffRead(shown.dir, shown.taskId, req, selected() ?? shown.focus, shown.seq)
+      .then((next) => {
+        if (!takesRead(view(), next)) return;
+        const top = scroller?.scrollTop ?? 0;
+        setView(next);
+        if (scroller) scroller.scrollTop = top;
+      })
+      .catch((err: unknown) => console.warn('[diff] could not read the changes again', err));
   };
 
   onMount(() => {
