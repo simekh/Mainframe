@@ -21,8 +21,6 @@ export interface Segment {
 
 /** GitHub takes a video of up to 10 MB in a README. */
 const MAX_BYTES = 10 * 1000 * 1000;
-/** Quality steps for libx264, best first: the first that fits MAX_BYTES is kept. */
-const CRF_STEPS = [20, 24, 28, 32];
 
 /** The film as stretches of the recording, which began at `recordingStart` on the clock: the story, its waits sped up to fit. */
 export function segments(take: Take, recordingStart: number): Segment[] {
@@ -61,15 +59,12 @@ export function cut(o: { raw: string; take: Take; mp4: string; poster: string })
   // Playwright stamps the WebM with the time on the clock its first frame stands for.
   const recordingStart = Date.parse(probe(o.raw, 'format_tags=creation_time'));
   if (Number.isNaN(recordingStart)) throw new Error(`${o.raw} doesn't say when its recording began`);
-  const graph = filterGraph(segments(o.take, recordingStart));
-  const fits = CRF_STEPS.some((crf) => {
-    ffmpeg(
-      '-i', o.raw, '-filter_complex', graph, '-map', '[film]', '-an',
-      '-c:v', 'libx264', '-preset', 'slow', '-crf', String(crf), '-pix_fmt', 'yuv420p', '-movflags', '+faststart', o.mp4,
-    );
-    return statSync(o.mp4).size < MAX_BYTES;
-  });
-  if (!fits) throw new Error(`${o.mp4} is over 10 MB even at the lowest quality: shorten the story`);
+  ffmpeg(
+    '-i', o.raw, '-filter_complex', filterGraph(segments(o.take, recordingStart)), '-map', '[film]', '-an',
+    '-c:v', 'libx264', '-preset', 'slow', '-crf', '20', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', o.mp4,
+  );
+  const bytes = statSync(o.mp4).size;
+  if (bytes >= MAX_BYTES) throw new Error(`${o.mp4} is over 10 MB: shorten the story`);
   ffmpeg('-ss', String((o.take.poster - recordingStart) / 1000), '-i', o.raw, '-frames:v', '1', o.poster);
-  return { seconds: Number(probe(o.mp4, 'format=duration')), bytes: statSync(o.mp4).size };
+  return { seconds: Number(probe(o.mp4, 'format=duration')), bytes };
 }

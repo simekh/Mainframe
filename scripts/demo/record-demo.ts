@@ -5,12 +5,12 @@
 // below while Playwright records the window. It needs Claude Code installed and logged in, and ffmpeg and ffprobe on
 // PATH. The sessions run with the user's own Claude Code settings, and leave their chats in Claude Code's own folder.
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, cpSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, realpathSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { cleanUp, launchApp, removeAfterTest, setWindowWidth } from '../../e2e/launch';
-import { card, cardIn, git, ids, managerScreen, projectPane, railRow, rowButton } from '../../e2e/tasks';
+import { card, cardIn, git, ids, managerScreen, projectPane, railRow, rowButton, screen } from '../../e2e/tasks';
 import { cut, type Take } from './cut';
 
 const SIZE = { width: 1440, height: 900 };
@@ -81,12 +81,14 @@ function privateWords(): string[] {
 }
 
 /** The window's text and every terminal's, the projects' managers' too, with the lines that have scrolled off. */
-const shownText = (page: Page, projects: string[]) =>
-  page.evaluate((dirs) => {
-    const hooks = window.__mainframeE2E;
-    const terminals = [...dirs.map((dir) => hooks.managerScreen(dir)), ...hooks.taskIds().map((id) => hooks.screenText(id))];
-    return [document.body.innerText, ...terminals].join('\n');
-  }, projects);
+async function shownText(page: Page, projects: string[]): Promise<string> {
+  const texts = await Promise.all([
+    page.evaluate(() => document.body.innerText),
+    ...projects.map((dir) => managerScreen(page, dir)),
+    ...(await ids(page)).map((id) => screen(page, id)),
+  ]);
+  return texts.join('\n');
+}
 
 /**
  * Waits until the project's manager is ready. In a folder Claude Code hasn't seen, the manager first asks whether to
@@ -117,19 +119,16 @@ async function newTask(page: Page, pane: Locator, brief: string): Promise<string
   await pane.getByTestId('new-task-text').pressSequentially(brief, { delay: 20 });
   await pause(600);
   await pane.getByTestId('new-task-start').click();
-  let added: string[] = [];
-  await expect
-    .poll(async () => (added = (await ids(page)).filter((id) => !before.includes(id))), { timeout: 30_000 })
-    .toHaveLength(1);
+  const added = async () => (await ids(page)).filter((id) => !before.includes(id));
+  await expect.poll(added, { timeout: 30_000 }).toHaveLength(1);
   await pause(1000);
-  return added[0];
+  return (await added())[0];
 }
 
 test.afterEach(cleanUp);
 
 test('records the demo', async () => {
   const out = test.info().outputDir;
-  mkdirSync(out, { recursive: true });
   rmSync(DEMO_DIR, { recursive: true, force: true });
   removeAfterTest(DEMO_DIR);
   const [trails, recipes] = ['trail-notes', 'pocket-recipes'].map(demoProject);
@@ -151,19 +150,19 @@ test('records the demo', async () => {
   await pane.getByTestId('manager-fold').click();
   await pause(1500);
 
-  const take: Take = { start: Date.now(), end: 0, waits: [], poster: 0 };
+  const start = Date.now();
+  const waits: Take['waits'] = [];
   /** A wait of unknown length, which the film plays in `fit` ms. */
   const wait = async (fit: number, until: () => Promise<unknown>) => {
     const from = Date.now();
     await until();
-    take.waits.push({ from, to: Date.now(), fit });
+    waits.push({ from, to: Date.now(), fit });
   };
   const forbidden = privateWords();
   const leaks = new Set<string>();
-  let lastText = '';
   const scan = async () => {
-    lastText = await shownText(page, [trails, recipes]);
-    for (const word of forbidden) if (lastText.toLowerCase().includes(word)) leaks.add(word);
+    const text = (await shownText(page, [trails, recipes])).toLowerCase();
+    for (const word of forbidden) if (text.includes(word)) leaks.add(word);
   };
   const watch = setInterval(() => void scan().catch(() => {}), 500);
 
@@ -193,7 +192,7 @@ test('records the demo', async () => {
   await pause(1500);
   await asker.click();
   await pause(2000);
-  take.poster = Date.now();
+  const poster = Date.now();
   await pause(2000);
 
   // 6. A second project beside the first, both boards in view: the session folds away first.
@@ -202,21 +201,20 @@ test('records the demo', async () => {
   await (await rowButton(page, recipes, 'rail-beside')).click();
   await expect(projectPane(page, recipes)).toHaveAttribute('data-shown', 'true');
   await pause(4500);
-  take.end = Date.now();
+  const end = Date.now();
 
   clearInterval(watch);
   await scan();
-  writeFileSync(join(out, 'screen.txt'), lastText);
   const video = page.video()!;
   await app.close();
 
-  const [mp4, poster] = [join(out, 'demo.mp4'), join(out, 'demo-poster.png')];
   expect([...leaks], 'private words that were on screen').toEqual([]);
-  const film = cut({ raw: await video.path(), take, mp4, poster });
+  const [mp4, still] = [join(out, 'demo.mp4'), join(out, 'demo-poster.png')];
+  const film = cut({ raw: await video.path(), take: { start, end, waits, poster }, mp4, poster: still });
   console.log(`The film runs ${film.seconds.toFixed(1)} s and is ${(film.bytes / 1e6).toFixed(1)} MB.`);
   expect(film.seconds).toBeGreaterThanOrEqual(30);
   expect(film.seconds).toBeLessThanOrEqual(45);
   mkdirSync(join(repoRoot, 'docs'), { recursive: true });
   copyFileSync(mp4, join(repoRoot, 'docs', 'demo.mp4'));
-  copyFileSync(poster, join(repoRoot, 'docs', 'demo-poster.png'));
+  copyFileSync(still, join(repoRoot, 'docs', 'demo-poster.png'));
 });
