@@ -2957,9 +2957,24 @@ describe('sendReview', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 
     t.service.sendReview(view.id, 'Fix it');
-    vi.advanceTimersByTime(100);
+    vi.advanceTimersByTime(99);
+    expect(t.written).toEqual([[sid, '\x1b[200~Fix it\x1b[201~']]);
+    vi.advanceTimersByTime(1);
 
     expect(t.written).toEqual([[sid, '\x1b[200~Fix it\x1b[201~'], [sid, '\r']]);
+  });
+
+  it('presses no Enter in a session closed between the paste and the Enter', async () => {
+    const t = roundSetup();
+    const { view, sid } = await runningTask(t);
+    say(t, sid, 'done');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+    t.service.sendReview(view.id, 'Fix it');
+    t.service.close(view.id);
+    vi.advanceTimersByTime(100);
+
+    expect(t.written).toEqual([[sid, '\x1b[200~Fix it\x1b[201~']]);
   });
 
   it.each<[string, ProgramState[], string]>([

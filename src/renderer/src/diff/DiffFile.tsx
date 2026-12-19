@@ -116,8 +116,7 @@ function Hunk(props: { lines: DiffLine[]; lang: LangId | null; split: boolean; r
       fallback={
         <For each={props.lines}>
           {(line) => {
-            // One column: a removed line is commented on as old, any other as new, whichever number is clicked.
-            const side: Side = line.kind === 'remove' ? 'old' : 'new';
+            const side = commentSide(line);
             const n = numberOn(line, side)!;
             const lineNumber = (shown: number | null) => (
               <LineNumber shown={shown} side={side} line={n} review={props.review} />
@@ -166,8 +165,8 @@ function Half(props: { line: DiffLine | null; side: Side; tokens: Token[] | null
         <div class="diff-line" data-kind={line().kind}>
           <LineNumber
             shown={numberOn(line(), props.side)}
-            side={props.side}
-            line={numberOn(line(), props.side)!}
+            side={commentSide(line())}
+            line={numberOn(line(), commentSide(line()))!}
             review={props.review}
           />
           <span class="mk">{MARKER[line().kind]}</span>
@@ -189,6 +188,12 @@ function Code(props: { line: DiffLine; tokens: Token[] | undefined }) {
     </span>
   );
 }
+
+/**
+ * The side a comment on the line is on, in either layout and whichever number is clicked: old for a removed line, new
+ * for any other, so an unchanged line's comment shows in one column and side by side alike.
+ */
+const commentSide = (line: DiffLine): Side => (line.kind === 'remove' ? 'old' : 'new');
 
 /** Whether a comment, saved or being written, takes in the line. */
 const covers = (c: { side: Side; from: number; to: number }, side: Side, line: number) =>

@@ -796,11 +796,9 @@ export class TaskService {
     const running = this.sessionOf(taskId);
     if (!running) throw new Error(`${task.title} has no session running: it is ${WHERE[task.place ?? 'board']}.`);
     if (running.turn.ending) throw new Error(`${task.title}'s session is already closing.`);
+    if (!running.turn.over(running.startedWithPrompt))
+      throw new Error(`${task.title}'s session is ${this.turnWord(running)}; it can be closed once its turn is over.`);
     const status = this.deps.status(running.id);
-    if (!running.turn.over(running.startedWithPrompt)) {
-      const what = (status && IN_TURN[status.state]) ?? 'still starting';
-      throw new Error(`${task.title}'s session is ${what}; it can be closed once its turn is over.`);
-    }
     const closed = { title: task.title, msg: status?.msg ?? null, merged: this.merged.has(task.id) };
     this.close(taskId);
     return closed;
@@ -815,13 +813,24 @@ export class TaskService {
     if (!this.deps.agents.gitSettings().comments) throw new Error('Line comments are off in Settings');
     const running = this.sessionOf(taskId);
     if (!running) throw new Error(task.place === undefined ? 'Reopen the task first' : 'Continue the task first');
-    if (!running.turn.over(running.startedWithPrompt)) {
-      const status = this.deps.status(running.id);
-      const what = (status && IN_TURN[status.state]) ?? 'still starting';
-      throw new Error(`The session is ${what}; send again when it stops`);
-    }
+    if (!running.turn.over(running.startedWithPrompt))
+      throw new Error(`The session is ${this.turnWord(running)}; send again when it stops`);
     this.deps.write(running.id, reviewPaste(text));
-    setTimeout(() => this.deps.write(running.id, '\r'), REVIEW_ENTER_MS);
+    setTimeout(() => {
+      // Not into a session closed meanwhile; and off the IPC call's path, a failed write is only logged.
+      if (this.sessions.get(running.id)?.turn.ending !== false) return;
+      try {
+        this.deps.write(running.id, '\r');
+      } catch (err) {
+        console.warn(`[tasks] could not press Enter after a review in session ${running.id}`, err);
+      }
+    }, REVIEW_ENTER_MS);
+  }
+
+  /** What a session whose turn is not over is doing, as the manager and the diff window are told it. */
+  private turnWord(session: Session): string {
+    const status = this.deps.status(session.id);
+    return (status && IN_TURN[status.state]) ?? 'still starting';
   }
 
   /** The sessions it runs: one per open task. */

@@ -356,3 +356,20 @@ test('a line comment sent from the diff window reaches the session as one paste 
   await expect(diff.getByTestId('diff-comments-send')).toHaveCount(0);
   await app.close();
 });
+
+test("a comment on an unchanged line's left number side by side still shows in one column", async () => {
+  const { app, worktree, rows } = await withTask();
+  writeFileSync(join(worktree, 'a.txt'), lines((n) => n === 5));
+  const diff = await openFrom(app, rows.first());
+  await sizeDiff(app, 1200, 700);
+  await diff.getByTestId('diff-scope').selectOption('uncommitted');
+  const a = diff.locator('[data-testid=diff-file][data-path="a.txt"]');
+  await diff.getByTestId('diff-layout').getByRole('radio', { name: 'Side by side' }).click();
+  await a.locator('.diff-pair').first().locator('.ln').first().click();
+  await a.getByTestId('diff-comment-box').locator('textarea').fill('Keep this');
+  await a.getByTestId('diff-comment-save').click();
+
+  await diff.getByTestId('diff-layout').getByRole('radio', { name: 'One column' }).click();
+  await expect(a.getByTestId('diff-comment')).toContainText('line 2 (new)');
+  await app.close();
+});
