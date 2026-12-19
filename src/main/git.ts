@@ -9,6 +9,9 @@ import { parsePatch } from './diff/parsePatch';
 
 const execFileAsync = promisify(execFile);
 
+/** How much of git's output a call keeps unless it asks for more; git is stopped past it. */
+const GIT_MAX_BUFFER_MB = 16;
+
 // --no-optional-locks keeps the app from taking the index lock while a session runs git.
 async function git(
   dir: string,
@@ -17,7 +20,7 @@ async function git(
 ): Promise<string> {
   const { stdout } = await execFileAsync('git', ['--no-optional-locks', '-C', dir, ...args], {
     encoding: 'utf8',
-    maxBuffer: opts.maxBuffer ?? 16 * 1024 * 1024,
+    maxBuffer: opts.maxBuffer ?? GIT_MAX_BUFFER_MB * 1024 * 1024,
     env: opts.env && { ...process.env, ...opts.env },
     timeout: opts.timeoutMs,
     // No console window flashes on Windows for each git call.
@@ -665,17 +668,45 @@ export async function isWorktree(path: string): Promise<boolean> {
 /** Long enough for a hook (pre-commit, pre-push) that runs a project's tests or lint. */
 const BUTTON_TIMEOUT_MS = 10 * 60_000;
 
-/** Whether git was stopped for running past its time. */
-const stopped = (err: unknown) => Boolean((err as { killed?: unknown }).killed);
+/**
+ * A git button's words for git stopped before it ended: run past `timeoutMs`, or printing more than `git` keeps (a
+ * hook's output, say); null when git ended by itself.
+ */
+function stoppedWords(err: unknown, what: string, timeoutMs: number): string | null {
+  const { code, killed } = err as { code?: unknown; killed?: unknown };
+  if (code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') return `The ${what} printed more than ${GIT_MAX_BUFFER_MB} MB and was stopped`;
+  if (killed) return `The ${what} took longer than ${Number((timeoutMs / 60_000).toPrecision(2))} minutes and was stopped`;
+  return null;
+}
 
-/** A git button's words for git stopped after `timeoutMs`. */
-const tookTooLong = (what: string, timeoutMs: number) =>
-  new Error(`The ${what} took longer than ${Number((timeoutMs / 60_000).toPrecision(2))} minutes and was stopped`);
-
-/** Git's own words, or a button's when git was stopped after `timeoutMs`. */
+/** Git's own words, or a button's when git was stopped. */
 const buttonError = (what: string, timeoutMs: number) => (err: unknown): never => {
-  throw stopped(err) ? tookTooLong(what, timeoutMs) : gitError(err);
+  const words = stoppedWords(err, what, timeoutMs);
+  throw words === null ? gitError(err) : new Error(words);
 };
+
+/** A checkout's HEAD and the records git status lists, to tell afterwards what a git command stopped part-way left. */
+async function checkoutState(dir: string): Promise<{ head: string; status: string[] }> {
+  const [head, status] = await Promise.all([
+    git(dir, ['rev-parse', 'HEAD']),
+    git(dir, [...NO_INDEX_REFRESH, 'status', '--porcelain=v1', '--untracked-files=all']),
+  ]);
+  return { head: head.trim(), status: status.split('\n').filter(Boolean) };
+}
+
+/** What has changed in the checkout since `before`, in a few words; null when nothing has. */
+async function leftSince(dir: string, before: { head: string; status: string[] }): Promise<string | null> {
+  const now = await checkoutState(dir).catch(() => null);
+  if (now === null) return 'git could not read it';
+  const known = new Set(before.status);
+  // Each line is two status letters, a space and the path (`old -> new` for a rename).
+  const paths = now.status.filter((line) => !known.has(line)).map((line) => line.slice(3));
+  const words = [
+    ...(now.head !== before.head ? [`HEAD has moved to ${now.head.slice(0, 7)}`] : []),
+    ...(paths.length > 0 ? [`git status shows ${paths.slice(0, 3).join(', ')}${paths.length > 3 ? ` and ${paths.length - 3} more` : ''}`] : []),
+  ];
+  return words.length > 0 ? words.join(', and ') : null;
+}
 
 /** Whether the worktree has `branch` checked out: not when it is detached or on another branch. */
 export async function onBranch(worktreePath: string, branch: string): Promise<boolean> {
@@ -740,7 +771,13 @@ export async function mergeIntoBase(projectDir: string, branch: string, base: st
   const checkedOut = (await git(projectDir, ['symbolic-ref', '-q', 'HEAD']).catch(() => '')).trim();
   if (checkedOut === `refs/heads/${base}`) {
     if (await trackedChanges(projectDir)) throw new Error('The main checkout has uncommitted changes');
-    await git(projectDir, ['merge', '--ff-only', `refs/heads/${branch}`], { timeoutMs }).catch(buttonError('merge', timeoutMs));
+    const before = await checkoutState(projectDir);
+    await git(projectDir, ['merge', '--ff-only', `refs/heads/${branch}`], { timeoutMs }).catch(async (err: unknown) => {
+      const words = stoppedWords(err, 'merge', timeoutMs);
+      if (words === null) throw gitError(err);
+      const left = await leftSince(projectDir, before);
+      throw new Error(left === null ? words : `${words} part-way; check the main checkout: ${left}`);
+    });
     return;
   }
   // Not --quiet: that would leave a refused fast-forward without git's reason.
@@ -750,21 +787,28 @@ export async function mergeIntoBase(projectDir: string, branch: string, base: st
 }
 
 /**
- * Merges the base into the task's worktree. A merge that fails or runs past `timeoutMs` is aborted, leaving the
- * worktree as it was, and rejects with git's words (a conflict's are on stdout). Refused with uncommitted changes,
- * which an abort may not bring back.
+ * Merges the base into the task's worktree. A merge that fails or runs past `timeoutMs` is aborted and rejects with
+ * git's words (a conflict's are on stdout), saying it was undone only when the worktree is as it was; otherwise what
+ * was left. Refused with uncommitted changes, which an abort may not bring back.
  */
 export async function updateFromBase(worktreePath: string, base: string, timeoutMs = BUTTON_TIMEOUT_MS): Promise<void> {
   if (await trackedChanges(worktreePath)) throw new Error('Commit the uncommitted changes first');
+  const before = await checkoutState(worktreePath);
   try {
     await git(worktreePath, ['merge', '--no-edit', `refs/heads/${base}`], { timeoutMs });
   } catch (err) {
+    // A stopped fast-forward, or a post-merge hook, leaves no merge to abort: what is left says whether it was undone.
     await git(worktreePath, ['merge', '--abort']).catch(() => {});
-    if (stopped(err)) throw new Error(`${tookTooLong('update', timeoutMs).message}; it was undone and the branch is unchanged`);
+    const left = await leftSince(worktreePath, before);
+    const stopped = stoppedWords(err, 'update', timeoutMs);
+    if (stopped !== null) {
+      throw new Error(left === null ? `${stopped}; it was undone and the branch is unchanged` : `${stopped} part-way; check the worktree: ${left}`);
+    }
     const { stdout, stderr } = err as { stdout?: unknown; stderr?: unknown };
     const words = [stdout, stderr].map((s) => String(s ?? '').trim()).filter(Boolean);
-    // git's last line says to fix the conflicts, but the merge has been undone.
-    throw new Error(['The update was undone and the branch is unchanged. Git said:', ...words].join('\n'));
+    // git's last line says to fix the conflicts, but the merge has been aborted.
+    const lead = left === null ? 'The update was undone and the branch is unchanged.' : `The update stopped part-way; check the worktree: ${left}.`;
+    throw new Error([`${lead} Git said:`, ...words].join('\n'));
   }
 }
 

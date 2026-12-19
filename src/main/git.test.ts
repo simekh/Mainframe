@@ -1095,19 +1095,68 @@ describe('the side panel git buttons', () => {
   it.each([
     ['commitAll', 'commit', (_main: string, wt: string) => writeFileSync(join(wt, 'new.txt'), 'new\n'),
       (_main: string, wt: string) => commitAll(wt, 'Add file', 300)],
-    ['mergeIntoBase', 'merge', (_main: string, wt: string) => commitFile(wt, 'a.txt', 'a\n'),
-      (main: string, _wt: string, branch: string) => mergeIntoBase(main, branch, 'stage', 300)],
-    ['updateFromBase', 'update', (main: string) => commitFile(main, 'b.txt', 'b\n'),
-      (_main: string, wt: string) => updateFromBase(wt, 'stage', 300)],
+    ['mergeIntoBase into a base not checked out', 'merge', (main: string, wt: string) => {
+      commitFile(wt, 'a.txt', 'a\n');
+      git(main, 'checkout', '-q', '-b', 'elsewhere');
+    }, (main: string, _wt: string, branch: string) => mergeIntoBase(main, branch, 'stage', 300)],
   ])('%s says so in plain words when a hook runs past the time allowed', async (_n, what, arrange, act) => {
     const { main } = repo();
     const { branch, wt } = taskBranch(main);
     arrange(main, wt);
-    // Before a branch moves: commit, merge and fetch each move one.
+    stallRefUpdates(main);
+    await expect(act(main, wt, branch)).rejects.toThrow(new RegExp(`^The ${what} took longer than .+ minutes and was stopped$`));
+  });
+
+  /** Before a branch moves (commit, merge and fetch each move one), a hook that runs past the tests' time. */
+  const stallRefUpdates = (main: string) => {
     const hook = join(main, '.git', 'hooks', 'reference-transaction');
     writeFileSync(hook, '#!/bin/sh\n[ "$1" = prepared ] && grep -q " refs/heads/" && sleep 1\nexit 0\n');
     chmodSync(hook, 0o755);
-    await expect(act(main, wt, branch)).rejects.toThrow(new RegExp(`^The ${what} took longer than .+ minutes and was stopped`));
+  };
+
+  it.each([
+    ['an update by fast-forward stopped before the branch moves', 'wt', (main: string) => {
+      commitFile(main, 'b.txt', 'b\n');
+      stallRefUpdates(main);
+    }, (_main: string, wt: string) => updateFromBase(wt, 'stage', 300),
+    /^The update took longer than .+ minutes and was stopped part-way; check the worktree: git status shows b\.txt$/, 'before', 'A  b.txt'],
+    ['an update by a merge commit stopped before the branch moves', 'wt', (main: string, wt: string) => {
+      commitFile(main, 'b.txt', 'b\n');
+      commitFile(wt, 'c.txt', 'c\n');
+      stallRefUpdates(main);
+    }, (_main: string, wt: string) => updateFromBase(wt, 'stage', 300),
+    /^The update took longer than .+ minutes and was stopped; it was undone and the branch is unchanged$/, 'before', ''],
+    ['an update whose post-merge hook runs past the time', 'wt', (main: string) => {
+      commitFile(main, 'b.txt', 'b\n');
+      writeFileSync(join(main, '.git', 'hooks', 'post-merge'), '#!/bin/sh\nsleep 1\n');
+      chmodSync(join(main, '.git', 'hooks', 'post-merge'), 0o755);
+    }, (_main: string, wt: string) => updateFromBase(wt, 'stage', 300),
+    /^The update took longer than .+ minutes and was stopped part-way; check the worktree: HEAD has moved to [0-9a-f]{7}$/, 'base', ''],
+    ['a merge in the main checkout stopped before the base moves', 'main', (main: string, wt: string) => {
+      commitFile(wt, 'a.txt', 'a\n');
+      stallRefUpdates(main);
+    }, (main: string, _wt: string, branch: string) => mergeIntoBase(main, branch, 'stage', 300),
+    /^The merge took longer than .+ minutes and was stopped part-way; check the main checkout: git status shows a\.txt$/, 'before', 'A  a.txt'],
+  ] as const)('%s says what it left', async (_n, where, arrange, act, error, head, status) => {
+    const { main } = repo();
+    const { branch, wt } = taskBranch(main);
+    const dir = where === 'wt' ? wt : main;
+    arrange(main, wt);
+    const before = out(dir, 'rev-parse', 'HEAD');
+    await expect(act(main, wt, branch)).rejects.toThrow(error);
+    expect(out(dir, 'rev-parse', 'HEAD')).toBe(head === 'before' ? before : out(main, 'rev-parse', 'refs/heads/stage'));
+    expect(out(dir, 'status', '--porcelain')).toBe(status);
+  });
+
+  it("commitAll says a hook's flood of output stopped it, not the time, leaving nothing staged", async () => {
+    const { main } = repo();
+    const { wt } = taskBranch(main);
+    const hook = join(main, '.git', 'hooks', 'pre-commit');
+    writeFileSync(hook, '#!/bin/sh\nhead -c 17000000 /dev/zero | tr "\\0" x >&2\n');
+    chmodSync(hook, 0o755);
+    writeFileSync(join(wt, 'new.txt'), 'new\n');
+    await expect(commitAll(wt, 'Add file')).rejects.toThrow(/^The commit printed more than 16 MB and was stopped$/);
+    expect(out(wt, 'status', '--porcelain')).toBe('?? new.txt');
   });
 
   it.each([
