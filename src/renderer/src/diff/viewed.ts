@@ -44,8 +44,12 @@ export const readMarks = (storage: Pick<Storage, 'getItem'>, dir: string, taskId
 export const writeMarks = (storage: Pick<Storage, 'getItem' | 'setItem'>, dir: string, taskId: string, marks: Marks, now: number) =>
   writePerTask(storage, KEY, dir, taskId, marks, now);
 
-/** Whether the file was ticked viewed and is as it was then, has changed since, or was never ticked. */
+/**
+ * Whether the file was ticked viewed and is as it was then, has changed since, or was never ticked. A file shown as a
+ * size note keeps its mark: whether it fits depends on the file clicked and on Context, not on its changes.
+ */
 export function markState(marks: Marks, file: FileDiff): 'viewed' | 'changed' | 'none' {
   if (!Object.hasOwn(marks, file.path)) return 'none';
+  if (file.note === 'notShown' || file.note === 'tooLarge') return 'viewed';
   return marks[file.path] === diffHash(file) ? 'viewed' : 'changed';
 }

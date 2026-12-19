@@ -53,6 +53,9 @@ describe('viewed', () => {
     ['the same changes', file(['+a']), 'viewed'],
     ['more context around them', file([' x', '+a', ' y']), 'viewed'],
     ['a changed line', file(['+b']), 'changed'],
+    // Which files show is down to the clicked file and Context, so a note says nothing of the changes.
+    ['no room left for it', { ...file([]), hunks: [], note: 'notShown' as const }, 'viewed'],
+    ['a context too long to show', { ...file([]), hunks: [], note: 'tooLarge' as const }, 'viewed'],
   ])('a file marked viewed, then read with %s, is %s', (_n, later, state) => {
     const marks = { 'a.ts': diffHash(file(['+a'])) };
     expect(markState(marks, later)).toBe(state);
