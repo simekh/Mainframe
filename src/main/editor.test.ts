@@ -1,9 +1,10 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, expect, it } from 'vitest';
 import { editorArgv, fileInWorktree, openInEditor } from './editor';
-import { mac, win as winLookup } from './testing/lookups';
+import type { ExecutableLookup } from './pty/findExecutable';
+import { linux, mac, win as winLookup } from './testing/lookups';
 
 const root = mkdtempSync(join(tmpdir(), 'mainframe-editor-'));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -12,9 +13,17 @@ mkdirSync(worktree);
 writeFileSync(join(worktree, 'a.ts'), 'x\n');
 const outsideFile = join(root, 'outside.txt');
 writeFileSync(outsideFile, 'secret\n');
-symlinkSync(outsideFile, join(worktree, 'link-out'));
+// Windows makes links only with Developer Mode on, and sets no exec bits.
+const posix = process.platform !== 'win32';
+if (posix) symlinkSync(outsideFile, join(worktree, 'link-out'));
+mkdirSync(join(worktree, 'sub'));
+writeFileSync(join(worktree, '..notes'), 'x\n');
+for (const name of ['run.bat', 'tool.js', 'go.command', 'Go.CMD']) writeFileSync(join(worktree, name), 'x\n');
+writeFileSync(join(worktree, 'script'), '#!/bin/sh\n');
+chmodSync(join(worktree, 'script'), 0o755);
 
 const launched: [string, string[], string][] = [];
+const shown: string[] = [];
 const o = {
   worktree,
   path: 'a.ts',
@@ -23,6 +32,7 @@ const o = {
   lookup: mac({ PATH: '/bin' }, '/bin/code'),
   launch: (file: string, args: string[], cwd: string) => void launched.push([file, args, cwd]),
   openPath: async (_p: string) => '',
+  showInFolder: (p: string) => void shown.push(p),
 };
 
 it.each([
@@ -32,16 +42,51 @@ it.each([
   ['C:\\Tools\\ed.exe', ['C:\\Tools\\ed.exe', '/w/a.ts']],
 ])('editorArgv(%s)', (command, argv) => expect(editorArgv(command, '/w/a.ts', 7)).toEqual(argv));
 
-it.each([
+it("editorArgv leaves a {line} in the file's own name as it is", () => {
+  expect(editorArgv('ed -l {line} {file}', '/w/{line}.ts', 7)).toEqual(['ed', '-l', '7', '/w/{line}.ts']);
+});
+
+it.each<[string, string | (() => string)]>([
   ['a parent path', '../outside.txt'],
   ['an absolute path', () => outsideFile],
-  ['a link out of the worktree', 'link-out'],
+  ...(posix ? [['a link out of the worktree', 'link-out'] as [string, string]] : []),
 ])('fileInWorktree refuses %s', async (_n, path) => {
   await expect(fileInWorktree(worktree, typeof path === 'function' ? path() : path)).rejects.toThrow("That file is not in the task's worktree");
 });
 
-it('fileInWorktree says a missing file is gone', async () => {
-  await expect(fileInWorktree(worktree, 'missing.ts')).rejects.toThrow('That file is gone');
+it.each([
+  ['a missing file', worktree, 'missing.ts', 'That file is gone'],
+  ['a folder', worktree, 'sub', 'That is not a file'],
+  ['a gone worktree', join(root, 'gone'), 'a.ts', 'This task has no worktree'],
+])('fileInWorktree refuses %s', async (_n, tree, path, message) => {
+  await expect(fileInWorktree(tree, path)).rejects.toThrow(message);
+});
+
+it('fileInWorktree takes a file whose name starts with two dots', async () => {
+  expect(await fileInWorktree(worktree, '..notes')).toBe(realpathSync(join(worktree, '..notes')));
+});
+
+it('a path out of the worktree runs and opens nothing', async () => {
+  const opened: string[] = [];
+  launched.length = 0;
+  await expect(openInEditor({ ...o, path: '../outside.txt' })).rejects.toThrow("That file is not in the task's worktree");
+  await expect(openInEditor({ ...o, editor: '', path: '../outside.txt', openPath: async (p) => (opened.push(p), '') })).rejects.toThrow();
+  expect([launched, opened]).toEqual([[], []]);
+});
+
+it.each<[string, string, ExecutableLookup]>([
+  ['win32 .bat', 'run.bat', winLookup({ Path: 'C:\\bin', PATHEXT: '.COM;.EXE;.BAT;.CMD' })],
+  ['win32 PATHEXT in any case', 'Go.CMD', winLookup({ Path: 'C:\\bin', PATHEXT: '.com;.exe;.bat;.cmd' })],
+  ['win32 .js, with no PATHEXT', 'tool.js', winLookup({ Path: 'C:\\bin' })],
+  ['darwin .command', 'go.command', mac({ PATH: '/bin' })],
+  ...(posix ? [['a POSIX file with an exec bit', 'script', linux({ PATH: '/bin' })] as [string, string, ExecutableLookup]] : []),
+])('with no editor set, %s is shown in its folder, never opened', async (_n, path, lookup) => {
+  const opened: string[] = [];
+  shown.length = 0;
+  await expect(openInEditor({ ...o, editor: '', path, lookup, openPath: async (p) => (opened.push(p), '') })).rejects.toThrow(
+    'Your system would run this file, so it is shown in its folder instead; choose an editor in Settings › Git to open it.',
+  );
+  expect([opened, shown]).toEqual([[], [realpathSync(join(worktree, path))]]);
 });
 
 it('with an editor set, it runs the program in the worktree at the line, or line 1 without one', async () => {

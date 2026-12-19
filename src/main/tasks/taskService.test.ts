@@ -102,6 +102,8 @@ function setup(gitOverrides: Partial<GitQueries> = {}, platform: NodeJS.Platform
   /** The tasks said to have moved to Discarded. */
   const discarded: TaskView[] = [];
   const warnings: string[] = [];
+  /** The files asked to open in the editor: worktree, path, line. */
+  const opened: [string, string, number | null][] = [];
   /** The naming runs started, each settled by the test: `answer` with what it printed, `fail` with an Error. */
   const namingRuns: Array<{ argv: string[]; cwd: string; input: string; cancelled: boolean; answer(stdout: string): void; fail(err: Error): void }> = [];
   const runSync = (o: { argv: string[]; cwd: string; input: string }) => {
@@ -136,7 +138,7 @@ function setup(gitOverrides: Partial<GitQueries> = {}, platform: NodeJS.Platform
       kill: (id) => killed.push(id),
       write: (id, data) => written.push([id, data]),
       status: (id) => statuses.get(id) ?? null,
-      openFile: async () => {},
+      openFile: async (worktree, path, line) => void opened.push([worktree, path, line]),
       onChange: (tasks) => changes.push(tasks),
       onDiscarded: (task) => discarded.push(task),
       cardTools: (task) => cardTools.answer(task),
@@ -153,7 +155,7 @@ function setup(gitOverrides: Partial<GitQueries> = {}, platform: NodeJS.Platform
     writeFileSync(join(taskDir(taskId), SESSION_START_FILE), JSON.stringify({ session_id: claudeSessionId, source: 'startup' }));
 
   return {
-    root, projectDir, dataDir, stateFile, make, service: make(), env, clock, cardTools, agents, killed, written, statuses, changes, discarded, warnings, namingRuns, readState, taskDir, sessionStarted,
+    root, projectDir, dataDir, stateFile, make, service: make(), env, clock, cardTools, agents, killed, written, statuses, changes, discarded, warnings, opened, namingRuns, readState, taskDir, sessionStarted,
   };
 }
 
@@ -3010,6 +3012,16 @@ describe('sendReview', () => {
 
     expect(() => t.service.sendReview(taskId, 'Fix it')).toThrow(error);
     expect(t.written).toEqual([]);
+  });
+});
+
+describe('openFile', () => {
+  it("opens the path in the task's own worktree, and an unknown task opens nothing", async () => {
+    const t = roundSetup();
+    const { view } = await runningTask(t);
+    await t.service.openFile(view.id, 'src/a.ts', 7);
+    await expect(t.service.openFile('nope', 'src/a.ts', 7)).rejects.toThrow('Unknown task nope');
+    expect(t.opened).toEqual([[t.readState().find((r) => r.id === view.id)!.worktreePath, 'src/a.ts', 7]]);
   });
 });
 

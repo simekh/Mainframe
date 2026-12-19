@@ -1,6 +1,7 @@
 import { existsSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { test, expect, type ElectronApplication, type Locator, type Page } from '@playwright/test';
+import type { AppSettings } from '../src/main/setup/settings';
 import { cleanUp, launchApp, pressWindowKey } from './launch';
 import { card, git, ids, report, repo, screen, sendLine, startTask } from './tasks';
 
@@ -10,9 +11,9 @@ test.afterEach(cleanUp);
  * Mainframe on a repo with one task, Fix login, whose worktree has a committed `a.txt` of 200 lines
  * and an untracked `b.txt` with blank lines in it, once the panel lists both.
  */
-async function withTask() {
+async function withTask(settings?: AppSettings) {
   const main = repo();
-  const launched = await launchApp({}, main);
+  const launched = await launchApp({}, main, { settings });
   const { page } = launched;
   await startTask(page, 'Fix login');
   // A commit and an untracked file in the worktree fake-claude made, as `claude -w fix-login` does.
@@ -371,5 +372,15 @@ test("a comment on an unchanged line's left number side by side still shows in o
 
   await diff.getByTestId('diff-layout').getByRole('radio', { name: 'One column' }).click();
   await expect(a.getByTestId('diff-comment')).toContainText('line 2 (new)');
+  await app.close();
+});
+
+test("Open with an editor that can't be found says so on the file's heading", async () => {
+  const { app, rows } = await withTask({ welcomeSeen: true, git: { editor: 'no-such-editor-here {file}' } });
+  const diff = await openFrom(app, rows.nth(1));
+  await diff.locator('[data-testid=diff-file][data-path="b.txt"] [data-testid=diff-open]').click();
+  await expect(diff.locator('[data-testid=diff-file][data-path="b.txt"] [data-testid=diff-open-refused]')).toContainText(
+    'no-such-editor-here was not found',
+  );
   await app.close();
 });

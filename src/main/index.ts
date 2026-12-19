@@ -507,12 +507,13 @@ async function start(
           editor: agents.gitSettings().editor,
           lookup: lookupIn(programs.env),
           launch: (file, args, cwd) => {
-            const child = spawn(file, args, { cwd, detached: true, stdio: 'ignore' });
+            const child = spawn(file, args, { cwd, env: programs.env, detached: true, stdio: 'ignore' });
             // Without a listener, a program that can't be run would throw in main.
             child.on('error', (err) => console.warn('[editor] could not start the editor', err));
             child.unref();
           },
           openPath: (file) => shell.openPath(file),
+          showInFolder: (file) => shell.showItemInFolder(file),
         }),
       onChange: (tasks) => {
         send(IPC.tasksChanged, { dir, tasks });

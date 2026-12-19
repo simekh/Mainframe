@@ -1,7 +1,7 @@
 // Opens a task's changed file in the owner's editor, or with the system's default app. The editor runs without a shell,
 // on a file whose real path is inside the task's worktree.
-import { realpath } from 'node:fs/promises';
-import { isAbsolute, relative, resolve } from 'node:path';
+import { realpath, stat } from 'node:fs/promises';
+import { extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { resolveExecutable, type ExecutableLookup } from './pty/findExecutable';
 
 /** A command's words, split on whitespace; `"…"` and `'…'` group words (the quotes go). Backslashes are literal, as Windows paths hold them. */
@@ -33,29 +33,58 @@ export function splitCommand(command: string): string[] {
 /** The editor's argv: `{file}` and `{line}` filled in inside any word; with no `{file}` anywhere, the file goes last. */
 export function editorArgv(command: string, file: string, line: number): string[] {
   const words = splitCommand(command);
-  // split/join, not replaceAll: a `$&` in a path is not a replacement pattern.
-  const argv = words.map((w) => w.split('{file}').join(file).split('{line}').join(String(line)));
+  // One pass, so a `{line}` in the file's name stays; a function, so a `$&` in it is no replacement pattern.
+  const argv = words.map((w) => w.replace(/\{(file|line)\}/g, (_m, key: string) => (key === 'file' ? file : String(line))));
   return words.some((w) => w.includes('{file}')) ? argv : [...argv, file];
 }
 
-/** The real path of `path` (relative to the worktree, or absolute), refused unless it is inside the worktree's real path. */
-export async function fileInWorktree(worktree: string, path: string): Promise<string> {
-  const root = await realpath(worktree);
-  let file: string;
+/** `realpath`, with a missing path refused as `gone` says. */
+async function realOrGone(path: string, gone: string): Promise<string> {
   try {
-    file = await realpath(resolve(root, path));
+    return await realpath(path);
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') throw new Error('That file is gone');
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') throw new Error(gone);
     throw err;
   }
+}
+
+/**
+ * The real path of `path` (relative to the worktree, or absolute), refused unless it is a file inside the worktree's real
+ * path (a folder, such as a submodule, is not).
+ */
+export async function fileInWorktree(worktree: string, path: string): Promise<string> {
+  const root = await realOrGone(worktree, 'This task has no worktree');
+  const file = await realOrGone(resolve(root, path), 'That file is gone');
   const rel = relative(root, file);
-  if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) throw new Error("That file is not in the task's worktree");
+  if (rel === '' || rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) throw new Error("That file is not in the task's worktree");
+  if (!(await stat(file)).isFile()) throw new Error('That is not a file');
   return file;
+}
+
+/** What Windows runs when PATHEXT is unset. */
+const WINDOWS_PATHEXT = '.COM;.EXE;.BAT;.CMD;.VBS;.VBE;.JS;.JSE;.WSF;.WSH;.MSC';
+
+/** Kinds of file the system's default app runs, or installs, rather than shows, beyond Windows' PATHEXT. */
+const RUN_ON_OPEN: Partial<Record<NodeJS.Platform, string[]>> = {
+  win32: ['.lnk', '.url', '.hta', '.scr', '.msi', '.msc', '.reg', '.jar', '.cpl', '.py', '.pyw'],
+  darwin: ['.app', '.command', '.tool', '.terminal', '.workflow', '.action', '.pkg', '.mpkg', '.fileloc', '.webloc', '.inetloc', '.prefpane'],
+};
+
+/** Whether the system's default app would run `file` (a real file) instead of showing it. */
+async function runsWhenOpened(file: string, lookup: ExecutableLookup): Promise<boolean> {
+  const extension = extname(file).toLowerCase();
+  if (lookup.platform === 'win32') {
+    const key = Object.keys(lookup.env).find((k) => k.toUpperCase() === 'PATHEXT');
+    const pathext = (key ? lookup.env[key] : WINDOWS_PATHEXT).toLowerCase().split(';');
+    return extension !== '' && (pathext.includes(extension) || RUN_ON_OPEN.win32!.includes(extension));
+  }
+  if (RUN_ON_OPEN[lookup.platform]?.includes(extension)) return true;
+  return ((await stat(file)).mode & 0o111) !== 0;
 }
 
 /**
  * Opens the worktree's `path` at `line` (1 when null) in `editor`, run without a shell in the worktree; with no editor
- * set, with the system's default app for the file. Rejects with a sentence the diff window shows.
+ * set, with the system's default app for the file, unless that app would run it: then it is shown in its folder. Rejects with a sentence the diff window shows.
  */
 export async function openInEditor(o: {
   worktree: string;
@@ -65,9 +94,15 @@ export async function openInEditor(o: {
   lookup: ExecutableLookup;
   launch(file: string, args: string[], cwd: string): void;
   openPath(path: string): Promise<string>;
+  showInFolder(path: string): void;
 }): Promise<void> {
   const file = await fileInWorktree(o.worktree, o.path);
   if (splitCommand(o.editor).length === 0) {
+    // The file is the agent's work: the system's default app must never run it.
+    if (await runsWhenOpened(file, o.lookup)) {
+      o.showInFolder(file);
+      throw new Error('Your system would run this file, so it is shown in its folder instead; choose an editor in Settings › Git to open it.');
+    }
     const failed = await o.openPath(file);
     if (failed) throw new Error(failed);
     return;
