@@ -58,8 +58,9 @@ export async function folderState(dir: string): Promise<FolderState> {
   }
   // From the repository's top: in a subfolder, `git add -A` takes the whole repository.
   // Git's own spelling of it (forward slashes on Windows, links resolved) stands for the picked folder when it is that.
+  // The system's own resolve: only it expands a Windows short name (RUNNER~1), which git spells out in full.
   const shown = (await runGit(dir, ['rev-parse', '--show-toplevel'])).trim();
-  const top = realpathSync(shown) === realpathSync(dir) ? dir : resolve(shown);
+  const top = realpathSync.native(shown) === realpathSync.native(dir) ? dir : resolve(shown);
   const files = await listFiles(top, ['ls-files', '-z', '--others', '--exclude-standard', '--cached']);
   return { kind: 'no-commit', top, files, gitignore: existsSync(join(top, '.gitignore')) };
 }

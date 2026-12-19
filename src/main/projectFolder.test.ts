@@ -100,7 +100,7 @@ describe('ensureRepository', () => {
     git(dir, 'init');
     const state = await folderState(join(dir, 'src'));
     expect(state).toMatchObject({ kind: 'no-commit', files: FILES, gitignore: true });
-    expect(state.kind !== 'ready' && realpathSync(state.top)).toBe(realpathSync(dir));
+    expect(state.kind !== 'ready' && realpathSync.native(state.top)).toBe(realpathSync.native(dir));
   });
 
   it('an empty folder gets an empty first commit', async () => {
