@@ -4,6 +4,7 @@ import { inTurn } from '../board/lanes';
 import { errorMessage } from '../bridgeError';
 import { useProject } from '../projects/projectContext';
 import { sessionOf } from '../tasksStore';
+import { gitButtonsOf, setGitButtons } from './gitButtonsStore';
 
 type Kind = 'commit' | 'push' | 'merge' | 'update';
 
@@ -52,10 +53,14 @@ export default function GitActions(props: { task: TaskView }) {
   const project = useProject();
   const [actions, setActions] = createSignal<Actions | null>(null);
   const [asking, setAsking] = createSignal<Kind | null>(null);
-  // By task: a push for one task leaves another's buttons free.
-  const [runningFor, setRunningFor] = createSignal<ReadonlySet<string>>(new Set());
-  const running = () => runningFor().has(props.task.id);
-  const [outcome, setOutcome] = createSignal<{ ok: boolean; text: string } | null>(null);
+  // By task, outliving the panel: a push for one task leaves another's buttons free, and its result waits for it.
+  const running = () => gitButtonsOf(project.dir, props.task.id)?.running ?? false;
+  // Why the buttons couldn't be read: only while the task is selected.
+  const [readError, setReadError] = createSignal<string | null>(null);
+  const outcome = () => {
+    const error = readError();
+    return error === null ? (gitButtonsOf(project.dir, props.task.id)?.outcome ?? null) : { ok: false, text: error };
+  };
   // The task the last read was for: an answer for one no longer selected is dropped.
   let readFor = '';
 
@@ -64,7 +69,7 @@ export default function GitActions(props: { task: TaskView }) {
     window.mainframe
       .gitActions(project.dir, taskId)
       .then((a) => readFor === taskId && setActions(a))
-      .catch((err: unknown) => readFor === taskId && setOutcome({ ok: false, text: errorMessage(err) }));
+      .catch((err: unknown) => readFor === taskId && setReadError(errorMessage(err)));
   };
 
   createEffect(
@@ -72,7 +77,7 @@ export default function GitActions(props: { task: TaskView }) {
       () => props.task.id,
       (taskId) => {
         setActions(null);
-        setOutcome(null);
+        setReadError(null);
         setAsking(null);
         read(taskId);
       },
@@ -87,21 +92,18 @@ export default function GitActions(props: { task: TaskView }) {
   async function run(kind: Kind, message: string): Promise<void> {
     const taskId = props.task.id;
     const branch = props.task.branch;
+    const dir = project.dir;
     const a = actions();
-    setRunningFor((all) => new Set(all).add(taskId));
-    setOutcome(null);
+    setGitButtons(dir, taskId, { running: true, outcome: null });
+    setReadError(null);
     try {
-      await ACTIONS[kind].call(project.dir, taskId, message);
-      if (readFor === taskId) setOutcome({ ok: true, text: ACTIONS[kind].done(branch, a) });
+      await ACTIONS[kind].call(dir, taskId, message);
+      setGitButtons(dir, taskId, { outcome: { ok: true, text: ACTIONS[kind].done(branch, a) } });
     } catch (err) {
       console.warn(`[git] ${kind} of task ${taskId} failed: ${errorMessage(err)}`);
-      if (readFor === taskId) setOutcome({ ok: false, text: errorMessage(err) });
+      setGitButtons(dir, taskId, { outcome: { ok: false, text: errorMessage(err) } });
     } finally {
-      setRunningFor((all) => {
-        const rest = new Set(all);
-        rest.delete(taskId);
-        return rest;
-      });
+      setGitButtons(dir, taskId, { running: false });
       if (readFor === taskId) read(taskId);
     }
   }
