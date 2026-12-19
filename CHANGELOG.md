@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+New: Open a changed file in your editor from the diff window, at the line you clicked; choose the editor in Settings › Git.
 New: Comment on lines in the diff window and send all your comments to the task's session in one message.
 New: The diff window refreshes as the task changes files, and you can mark files viewed; a file that changes again says so.
 New: The diff window colours code by language, shows 3 or 25 lines around each change or the whole file, and can show old and new side by side.

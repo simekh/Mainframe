@@ -72,6 +72,7 @@ export const IPC = {
   diffRead: 'diff:read',
   closeDiff: 'diff:close',
   sendReview: 'diff:send-review',
+  openFile: 'diff:open-file',
   diffChanged: 'diff:changed',
   tasksChanged: 'tasks:changed',
   getManager: 'manager:get',
@@ -213,6 +214,8 @@ export interface MainframeApi {
   closeDiff(): void;
   /** Sends the window's comments to the task's session as one paste and an Enter; rejects with why it can't now. */
   sendReview(dir: string, taskId: string, text: string): Promise<void>;
+  /** Opens a task's file, by its path in the worktree, in the owner's editor at `line`; rejects with why it can't. */
+  openFile(dir: string, taskId: string, path: string, line: number | null): Promise<void>;
   /** Every change to a project's tasks, with its whole list. */
   onTasks(cb: (e: { dir: string; tasks: TaskView[] }) => void): () => void;
   getManager(dir: string): Promise<ManagerView>;

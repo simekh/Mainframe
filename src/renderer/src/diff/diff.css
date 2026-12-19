@@ -251,6 +251,50 @@
   font-weight: 400;
 }
 
+/* Open sits quiet in the heading, as a word, until pointed at: the heading's job is the path. */
+.diff-open {
+  flex: none;
+  align-self: center;
+  padding: 0 4px;
+  border-radius: var(--radius-sm);
+  color: var(--fg-subtle);
+  font: inherit;
+  font-weight: 400;
+}
+
+.diff-open:hover:not(:disabled) {
+  color: var(--accent);
+}
+
+.diff-open:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.diff-open:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 1px;
+}
+
+/* Why an open was refused, for a few seconds, drawn as the changed-since note but in the error colour. */
+.diff-open-refused {
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: 0 7px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--error) 14%, transparent);
+  color: var(--error);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+/* A line number's right-click menu: the card menu (app.css), placed at the click instead of under a button. */
+.card-menu.diff-line-menu {
+  position-area: none;
+  margin: 2px 0 0 2px;
+  font: 500 13px/18px var(--font-ui);
+}
+
 /* Long lines scroll sideways within their file; the rows take the widest line's width, so every tint spans it. */
 .diff-body {
   overflow-x: auto;

@@ -65,6 +65,8 @@ export interface TaskServiceDeps {
   write(sessionId: string, data: string): void;
   /** What a running session last reported, as the session host keeps it. */
   status(sessionId: string): ProgramStatus | null;
+  /** Opens a file of a worktree in the owner's editor at `line`; rejects with a sentence the diff window shows. */
+  openFile(worktree: string, path: string, line: number | null): Promise<void>;
   onChange(tasks: TaskView[]): void;
   /** A task has moved to Discarded, by hand or by a round. */
   onDiscarded(task: TaskView): void;
@@ -1111,6 +1113,11 @@ export class TaskService {
     const commits = this.deps.agents.gitSettings().commits ? this.deps.git.taskCommits(task.worktreePath) : [];
     const [result, listed] = await Promise.all([read(), commits]);
     return { taskTitle: task.title, result, commits: listed };
+  }
+
+  /** Opens one of the task's files, by its path in the worktree, in the owner's editor at `line`. */
+  async openFile(taskId: string, path: string, line: number | null): Promise<void> {
+    return this.deps.openFile(this.find(taskId).worktreePath, path, line);
   }
 
   private mine(): TaskRecord[] {

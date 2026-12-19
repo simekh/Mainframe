@@ -330,6 +330,11 @@ export function registerIpc(
     if (typeof text !== 'string') throw new Error("Those comments can't be sent");
     tasksOf(dir).sendReview(taskId, text);
   });
+  ipcMain.handle(IPC.openFile, (_e, dir: string, taskId: string, path: unknown, line: unknown) => {
+    if (typeof path !== 'string' || !(line === null || (Number.isInteger(line) && (line as number) > 0)))
+      throw new Error("That file can't be opened");
+    return tasksOf(dir).openFile(taskId, path, line as number | null);
+  });
   ipcMain.on(IPC.closeTask, (_e, dir: string, taskId: string) => {
     try {
       tasksOf(dir).close(taskId);

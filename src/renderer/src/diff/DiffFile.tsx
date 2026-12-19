@@ -1,16 +1,30 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import type { DiffLine, FileDiff } from '../../../shared/types';
+import { errorMessage } from '../bridgeError';
 import { theme } from '../theme/currentTheme';
 import { noteText } from './diffText';
 import { gitSettings } from './diffSettings';
 import { cachedHunk, highlightHunk, languageOf, type HunkTokens, type LangId, type Token } from './highlight';
 import LineCounts from './LineCounts';
+import { newLineFor } from './lineTarget';
 import { numberOn, placeOf, type CommentBox, type DraftComment } from './review';
 import { pairRows } from './sideBySide';
 
 const MARKER: Record<DiffLine['kind'], string> = { add: '+', remove: '−', context: ' ' };
 
 type Side = DraftComment['side'];
+
+/** What a line's number does to open the file there: at once, or from the right-click menu it shows. */
+interface LineOpen {
+  open(): void;
+  menu(e: MouseEvent): void;
+}
+
+/** How long a refused open says why on the heading. */
+const REFUSAL_MS = 5000;
+
+/** The key that, held with a click on a line's number, opens the file there. */
+const ALT_KEY = window.mainframe.platform === 'darwin' ? 'Option' : 'Alt';
 
 /** A file's line comments, as the window keeps them: null while Line comments is off in Settings. */
 export interface FileReview {
@@ -36,7 +50,39 @@ export default function DiffFile(props: {
   mark: 'viewed' | 'changed' | 'none' | null;
   onViewed: (viewed: boolean) => void;
   review: FileReview | null;
+  /** Opens the file in the owner's editor at `line` (null: its top); rejects with why it can't. */
+  onOpen: (line: number | null) => Promise<void>;
 }) {
+  const [refusal, setRefusal] = createSignal<string | null>(null);
+  let refusalTimer: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => clearTimeout(refusalTimer));
+  const open = (line: number | null) => {
+    setRefusal(null);
+    props.onOpen(line).catch((err: unknown) => {
+      setRefusal(errorMessage(err));
+      clearTimeout(refusalTimer);
+      refusalTimer = setTimeout(() => setRefusal(null), REFUSAL_MS);
+    });
+  };
+  // A deleted file has nothing to open.
+  const deleted = () => props.file.status === 'D';
+  // One right-click menu per file, shown where the click was: the window's own menu knows no line.
+  let menu!: HTMLDivElement;
+  let menuLine = 1;
+  const lineOpen = (at: () => number): LineOpen | null =>
+    deleted()
+      ? null
+      : {
+          open: () => open(at()),
+          menu: (e) => {
+            e.preventDefault();
+            menuLine = at();
+            menu.style.left = `${e.clientX}px`;
+            menu.style.top = `${e.clientY}px`;
+            menu.showPopover();
+            menu.querySelector('button')?.focus();
+          },
+        };
   return (
     <section class="diff-file" data-testid="diff-file" data-path={props.file.path} data-mark={props.mark ?? undefined}>
       <h2 class="diff-file-head">
@@ -44,7 +90,24 @@ export default function DiffFile(props: {
         <Show when={props.mark === 'changed'}>
           <span class="diff-changed">Changed since you viewed it</span>
         </Show>
+        <Show when={refusal()}>
+          {(text) => (
+            <span class="diff-open-refused" data-testid="diff-open-refused" role="status">
+              {text()}
+            </span>
+          )}
+        </Show>
         <LineCounts added={props.file.added} removed={props.file.removed} />
+        <button
+          type="button"
+          class="diff-open"
+          data-testid="diff-open"
+          disabled={deleted()}
+          title={deleted() ? 'The file is deleted' : 'Open in your editor'}
+          onClick={() => open(null)}
+        >
+          Open
+        </button>
         <Show when={props.mark}>
           <label class="diff-viewed">
             <input
@@ -70,7 +133,13 @@ export default function DiffFile(props: {
                       <Show when={i() > 0}>
                         <div class="diff-sep" aria-hidden="true" />
                       </Show>
-                      <Hunk lines={hunk} lang={languageOf(props.file.path)} split={props.split} review={props.review} />
+                      <Hunk
+                        lines={hunk}
+                        lang={languageOf(props.file.path)}
+                        split={props.split}
+                        review={props.review}
+                        lineOpen={lineOpen}
+                      />
                     </>
                   )}
                 </For>
@@ -85,6 +154,27 @@ export default function DiffFile(props: {
           )}
         </Show>
       </Show>
+      <div
+        ref={menu}
+        popover="auto"
+        role="menu"
+        class="card-menu diff-line-menu"
+        // Esc closes the menu, not the window.
+        on:keydown={(e) => e.key === 'Escape' && e.stopPropagation()}
+      >
+        <button
+          type="button"
+          role="menuitem"
+          class="card-menu-item"
+          data-testid="diff-open-line"
+          onClick={() => {
+            menu.hidePopover();
+            open(menuLine);
+          }}
+        >
+          Open at this line
+        </button>
+      </div>
     </section>
   );
 }
@@ -93,7 +183,13 @@ export default function DiffFile(props: {
  * A hunk's lines: plain at once, then in colour once Shiki has read them, while Colours is on and the language known.
  * Side by side, old lines sit on the left and new on the right, each in its own side's colours.
  */
-function Hunk(props: { lines: DiffLine[]; lang: LangId | null; split: boolean; review: FileReview | null }) {
+function Hunk(props: {
+  lines: DiffLine[];
+  lang: LangId | null;
+  split: boolean;
+  review: FileReview | null;
+  lineOpen: (at: () => number) => LineOpen | null;
+}) {
   const [tokens, setTokens] = createSignal<HunkTokens | null>(null);
   createEffect(() => {
     const { lines, lang } = props;
@@ -110,6 +206,8 @@ function Hunk(props: { lines: DiffLine[]; lang: LangId | null; split: boolean; r
   });
   const place = createMemo(() => new Map(props.lines.map((line, i) => [line, i])));
   const tokensOf = (line: DiffLine, side: keyof HunkTokens) => tokens()?.[side][place().get(line)!];
+  // Where a line's number opens the file: the line as it is now, or where a removed one stood.
+  const opener = (line: DiffLine) => props.lineOpen(() => newLineFor(props.lines, place().get(line)!));
   return (
     <Show
       when={props.split}
@@ -119,7 +217,7 @@ function Hunk(props: { lines: DiffLine[]; lang: LangId | null; split: boolean; r
             const side = commentSide(line);
             const n = numberOn(line, side)!;
             const lineNumber = (shown: number | null) => (
-              <LineNumber shown={shown} side={side} line={n} review={props.review} />
+              <LineNumber shown={shown} side={side} line={n} review={props.review} open={opener(line)} />
             );
             return (
               <>
@@ -140,8 +238,20 @@ function Hunk(props: { lines: DiffLine[]; lang: LangId | null; split: boolean; r
         {(row) => (
           <>
             <div class="diff-pair">
-              <Half line={row.left} side="old" tokens={row.left && tokensOf(row.left, 'old')} review={props.review} />
-              <Half line={row.right} side="new" tokens={row.right && tokensOf(row.right, 'new')} review={props.review} />
+              <Half
+                line={row.left}
+                side="old"
+                tokens={row.left && tokensOf(row.left, 'old')}
+                review={props.review}
+                open={row.left && opener(row.left)}
+              />
+              <Half
+                line={row.right}
+                side="new"
+                tokens={row.right && tokensOf(row.right, 'new')}
+                review={props.review}
+                open={row.right && opener(row.right)}
+              />
             </div>
             <Notes
               review={props.review}
@@ -158,7 +268,13 @@ function Hunk(props: { lines: DiffLine[]; lang: LangId | null; split: boolean; r
 }
 
 /** One side of a side-by-side row: its line's number, marker and code, or an empty stretch where that side has none. */
-function Half(props: { line: DiffLine | null; side: Side; tokens: Token[] | null | undefined; review: FileReview | null }) {
+function Half(props: {
+  line: DiffLine | null;
+  side: Side;
+  tokens: Token[] | null | undefined;
+  review: FileReview | null;
+  open: LineOpen | null;
+}) {
   return (
     <Show when={props.line} fallback={<div class="diff-line" data-kind="empty" aria-hidden="true" />}>
       {(line) => (
@@ -168,6 +284,7 @@ function Half(props: { line: DiffLine | null; side: Side; tokens: Token[] | null
             side={commentSide(line())}
             line={numberOn(line(), commentSide(line()))!}
             review={props.review}
+            open={props.open}
           />
           <span class="mk">{MARKER[line().kind]}</span>
           <Code line={line()} tokens={props.tokens ?? undefined} />
@@ -201,22 +318,29 @@ const covers = (c: { side: Side; from: number; to: number }, side: Side, line: n
 
 /**
  * A line's number, `shown` (none on the side a line doesn't have); while Line comments is on, a click comments on the
- * line as `side`'s `line`, and it is marked while a comment takes the line in.
+ * line as `side`'s `line`, and it is marked while a comment takes the line in. With `open`, an Alt-click or the
+ * right-click menu opens the file there.
  */
-function LineNumber(props: { shown: number | null; side: Side; line: number; review: FileReview | null }) {
+function LineNumber(props: { shown: number | null; side: Side; line: number; review: FileReview | null; open: LineOpen | null }) {
   const mark = () => {
     const review = props.review;
     if (!review) return undefined;
     if (review.box && covers(review.box, props.side, props.line)) return 'writing';
     return review.drafts.some((d) => covers(d, props.side, props.line)) ? 'saved' : undefined;
   };
+  const title = () =>
+    [
+      props.review && 'Comment on this line; Shift-click to take in more',
+      props.open && `${ALT_KEY}-click or right-click to open it in your editor`,
+    ]
+      .filter(Boolean)
+      .join('\n') || undefined;
+  const onClick = (e: MouseEvent) => {
+    if (!e.altKey) props.review?.pick(props.side, props.line, e.shiftKey);
+    else props.open?.open();
+  };
   return (
-    <span
-      class="ln"
-      data-comment={mark()}
-      title={props.review ? 'Comment on this line; Shift-click to take in more' : undefined}
-      onClick={(e) => props.review?.pick(props.side, props.line, e.shiftKey)}
-    >
+    <span class="ln" data-comment={mark()} title={title()} onClick={onClick} onContextMenu={(e) => props.open?.menu(e)}>
       {props.shown}
     </span>
   );

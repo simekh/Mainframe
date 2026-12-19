@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
@@ -26,6 +27,7 @@ import { linuxRestriction, sandboxOff } from './linuxSandbox';
 import { loginShell, loginShellPath, runShell } from './loginShellPath';
 import { copyMenuItems, editMenuItems } from './contextMenu';
 import { DiffWindow } from './diff/diffWindow';
+import { openInEditor } from './editor';
 import { gitQueries } from './git';
 import { registerImageProtocol } from './images/imageProtocol';
 import { imagesOf, registerIpc, registerNotifyIpc, registerSettingsIpc, registerSetupIpc, registerTrelloIpc, registerUpdateIpc, type Project } from './ipc';
@@ -497,6 +499,21 @@ async function start(
       kill: (sessionId) => host.kill(sessionId),
       write: (sessionId, data) => host.write(sessionId, data),
       status: (sessionId) => host.status(sessionId),
+      openFile: (worktree, path, line) =>
+        openInEditor({
+          worktree,
+          path,
+          line,
+          editor: agents.gitSettings().editor,
+          lookup: lookupIn(programs.env),
+          launch: (file, args, cwd) => {
+            const child = spawn(file, args, { cwd, detached: true, stdio: 'ignore' });
+            // Without a listener, a program that can't be run would throw in main.
+            child.on('error', (err) => console.warn('[editor] could not start the editor', err));
+            child.unref();
+          },
+          openPath: (file) => shell.openPath(file),
+        }),
       onChange: (tasks) => {
         send(IPC.tasksChanged, { dir, tasks });
         // A put-back task's note goes once the task is anywhere else. No change comes before the project's to-do list is made.

@@ -136,6 +136,7 @@ function setup(gitOverrides: Partial<GitQueries> = {}, platform: NodeJS.Platform
       kill: (id) => killed.push(id),
       write: (id, data) => written.push([id, data]),
       status: (id) => statuses.get(id) ?? null,
+      openFile: async () => {},
       onChange: (tasks) => changes.push(tasks),
       onDiscarded: (task) => discarded.push(task),
       cardTools: (task) => cardTools.answer(task),

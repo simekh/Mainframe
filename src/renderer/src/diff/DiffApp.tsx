@@ -314,6 +314,10 @@ export default function DiffApp() {
       setSending(false);
     }
   };
+  const openFile = async (path: string, line: number | null) => {
+    const shown = view();
+    if (shown) await window.mainframe.openFile(shown.dir, shown.taskId, path, line);
+  };
   const discardDrafts = () => {
     setShownDrafts([]);
     setSendError(null);
@@ -462,6 +466,7 @@ export default function DiffApp() {
                       mark={markOf(file)}
                       onViewed={(on) => markViewed(file, on)}
                       review={reviewOf(file)}
+                      onOpen={(line) => openFile(file.path, line)}
                     />
                   )}
                 </For>
