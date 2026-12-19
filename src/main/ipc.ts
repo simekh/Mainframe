@@ -326,6 +326,10 @@ export function registerIpc(
     return view;
   });
   ipcMain.on(IPC.closeDiff, () => diff.close());
+  ipcMain.handle(IPC.sendReview, (_e, dir: string, taskId: string, text: unknown) => {
+    if (typeof text !== 'string') throw new Error("Those comments can't be sent");
+    tasksOf(dir).sendReview(taskId, text);
+  });
   ipcMain.on(IPC.closeTask, (_e, dir: string, taskId: string) => {
     try {
       tasksOf(dir).close(taskId);

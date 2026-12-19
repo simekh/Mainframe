@@ -11,6 +11,7 @@ import { clearImages } from '../images/imageLog';
 import type { AgentsInUse } from '../setup/agentsInUse';
 import type { SessionExit } from '../pty/sessionHost';
 import { fitsWindowsCommandLine } from '../pty/windowsCommandLine';
+import { reviewPaste } from './reviewPaste';
 import { continuePrompt, inTurn, putBackPrompt, resumePromptFor, TurnTracker } from './carryOn';
 import { MANAGER_SLUG, sessionName, slugify, uniqueSlug, WINDOWS_RESERVED_NAMES } from './naming';
 import { runSync } from '../todo/syncRun';
@@ -32,6 +33,9 @@ const WHERE: Record<TaskPlace | 'board', string> = { board: 'paused', putBack: '
 
 /** What a session in a turn is doing, as the manager is told it; any other session whose turn is not over is starting. */
 const IN_TURN: Partial<Record<ProgramState, string>> = { working: 'working', blocked: "waiting for the owner's answer" };
+
+/** How long a review's Enter follows its paste: Claude Code can take a CR read with the paste as part of it. */
+export const REVIEW_ENTER_MS = 100;
 
 /** How long a reopen, a Continue or a put back waits for the agent's model list before it runs on the task's pick. */
 const MODEL_CHECK_MS = 5000;
@@ -57,6 +61,8 @@ export interface TaskServiceDeps {
   platform: NodeJS.Platform;
   git: GitQueries;
   kill(sessionId: string): void;
+  /** Types into a running session's terminal, as the owner's keys do. */
+  write(sessionId: string, data: string): void;
   /** What a running session last reported, as the session host keeps it. */
   status(sessionId: string): ProgramStatus | null;
   onChange(tasks: TaskView[]): void;
@@ -798,6 +804,25 @@ export class TaskService {
     const closed = { title: task.title, msg: status?.msg ?? null, merged: this.merged.has(task.id) };
     this.close(taskId);
     return closed;
+  }
+
+  /**
+   * Pastes the diff window's review into the task's session and presses Enter, only once its turn is over, so it never
+   * lands in the middle of the agent's work. Throws, writing nothing, with a sentence the window shows.
+   */
+  sendReview(taskId: string, text: string): void {
+    const task = this.find(taskId);
+    if (!this.deps.agents.gitSettings().comments) throw new Error('Line comments are off in Settings');
+    this.refuseWhilePuttingBack(task);
+    const running = this.sessionOf(taskId);
+    if (!running) throw new Error(task.place === undefined ? 'Reopen the task first' : 'Continue the task first');
+    if (!running.turn.over(running.startedWithPrompt)) {
+      const status = this.deps.status(running.id);
+      const what = (status && IN_TURN[status.state]) ?? 'still starting';
+      throw new Error(`The session is ${what}; send again when it stops`);
+    }
+    this.deps.write(running.id, reviewPaste(text));
+    setTimeout(() => this.deps.write(running.id, '\r'), REVIEW_ENTER_MS);
   }
 
   /** The sessions it runs: one per open task. */

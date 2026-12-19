@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+New: Comment on lines in the diff window and send all your comments to the task's session in one message.
 New: The diff window refreshes as the task changes files, and you can mark files viewed; a file that changes again says so.
 New: The diff window colours code by language, shows 3 or 25 lines around each change or the whole file, and can show old and new side by side.
 New: The diff window can show all changes, only uncommitted ones, or one commit at a time.

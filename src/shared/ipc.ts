@@ -71,6 +71,7 @@ export const IPC = {
   getDiff: 'diff:get',
   diffRead: 'diff:read',
   closeDiff: 'diff:close',
+  sendReview: 'diff:send-review',
   diffChanged: 'diff:changed',
   tasksChanged: 'tasks:changed',
   getManager: 'manager:get',
@@ -210,6 +211,8 @@ export interface MainframeApi {
   diffRead(dir: string, taskId: string, req: DiffRequest, focus: string, seq: number): Promise<DiffView>;
   onDiff(cb: (view: DiffView) => void): () => void;
   closeDiff(): void;
+  /** Sends the window's comments to the task's session as one paste and an Enter; rejects with why it can't now. */
+  sendReview(dir: string, taskId: string, text: string): Promise<void>;
   /** Every change to a project's tasks, with its whole list. */
   onTasks(cb: (e: { dir: string; tasks: TaskView[] }) => void): () => void;
   getManager(dir: string): Promise<ManagerView>;

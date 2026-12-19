@@ -1,13 +1,30 @@
-import { createEffect, createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import type { DiffLine, FileDiff } from '../../../shared/types';
 import { theme } from '../theme/currentTheme';
 import { noteText } from './diffText';
 import { gitSettings } from './diffSettings';
 import { cachedHunk, highlightHunk, languageOf, type HunkTokens, type LangId, type Token } from './highlight';
 import LineCounts from './LineCounts';
+import { numberOn, placeOf, type CommentBox, type DraftComment } from './review';
 import { pairRows } from './sideBySide';
 
 const MARKER: Record<DiffLine['kind'], string> = { add: '+', remove: '−', context: ' ' };
+
+type Side = DraftComment['side'];
+
+/** A file's line comments, as the window keeps them: null while Line comments is off in Settings. */
+export interface FileReview {
+  /** This file's saved comments. */
+  drafts: DraftComment[];
+  /** The comment being written on this file, if any. */
+  box: CommentBox | null;
+  /** A click on a line's number: a new comment there, or with Shift the one being written stretched to it. */
+  pick(side: Side, line: number, extend: boolean): void;
+  setText(text: string): void;
+  save(): void;
+  cancel(): void;
+  remove(id: string): void;
+}
 
 /**
  * One file's heading and its hunks, in one column or side by side, or the note that stands in for them. With a `mark`
@@ -18,6 +35,7 @@ export default function DiffFile(props: {
   split: boolean;
   mark: 'viewed' | 'changed' | 'none' | null;
   onViewed: (viewed: boolean) => void;
+  review: FileReview | null;
 }) {
   return (
     <section class="diff-file" data-testid="diff-file" data-path={props.file.path} data-mark={props.mark ?? undefined}>
@@ -52,7 +70,7 @@ export default function DiffFile(props: {
                       <Show when={i() > 0}>
                         <div class="diff-sep" aria-hidden="true" />
                       </Show>
-                      <Hunk lines={hunk} lang={languageOf(props.file.path)} split={props.split} />
+                      <Hunk lines={hunk} lang={languageOf(props.file.path)} split={props.split} review={props.review} />
                     </>
                   )}
                 </For>
@@ -75,7 +93,7 @@ export default function DiffFile(props: {
  * A hunk's lines: plain at once, then in colour once Shiki has read them, while Colours is on and the language known.
  * Side by side, old lines sit on the left and new on the right, each in its own side's colours.
  */
-function Hunk(props: { lines: DiffLine[]; lang: LangId | null; split: boolean }) {
+function Hunk(props: { lines: DiffLine[]; lang: LangId | null; split: boolean; review: FileReview | null }) {
   const [tokens, setTokens] = createSignal<HunkTokens | null>(null);
   createEffect(() => {
     const { lines, lang } = props;
@@ -97,23 +115,43 @@ function Hunk(props: { lines: DiffLine[]; lang: LangId | null; split: boolean })
       when={props.split}
       fallback={
         <For each={props.lines}>
-          {(line) => (
-            <div class="diff-line" data-kind={line.kind}>
-              <span class="ln">{line.oldLine}</span>
-              <span class="ln">{line.newLine}</span>
-              <span class="mk">{MARKER[line.kind]}</span>
-              <Code line={line} tokens={tokensOf(line, line.kind === 'remove' ? 'old' : 'new')} />
-            </div>
-          )}
+          {(line) => {
+            // One column: a removed line is commented on as old, any other as new, whichever number is clicked.
+            const side: Side = line.kind === 'remove' ? 'old' : 'new';
+            const n = numberOn(line, side)!;
+            const lineNumber = (shown: number | null) => (
+              <LineNumber shown={shown} side={side} line={n} review={props.review} />
+            );
+            return (
+              <>
+                <div class="diff-line" data-kind={line.kind}>
+                  {lineNumber(line.oldLine)}
+                  {lineNumber(line.newLine)}
+                  <span class="mk">{MARKER[line.kind]}</span>
+                  <Code line={line} tokens={tokensOf(line, side)} />
+                </div>
+                <Notes review={props.review} at={[[side, n]]} />
+              </>
+            );
+          }}
         </For>
       }
     >
       <For each={pairRows(props.lines)}>
         {(row) => (
-          <div class="diff-pair">
-            <Half line={row.left} number={row.left?.oldLine} tokens={row.left && tokensOf(row.left, 'old')} />
-            <Half line={row.right} number={row.right?.newLine} tokens={row.right && tokensOf(row.right, 'new')} />
-          </div>
+          <>
+            <div class="diff-pair">
+              <Half line={row.left} side="old" tokens={row.left && tokensOf(row.left, 'old')} review={props.review} />
+              <Half line={row.right} side="new" tokens={row.right && tokensOf(row.right, 'new')} review={props.review} />
+            </div>
+            <Notes
+              review={props.review}
+              at={[
+                ['old', row.left?.oldLine ?? null],
+                ['new', row.right?.newLine ?? null],
+              ]}
+            />
+          </>
         )}
       </For>
     </Show>
@@ -121,12 +159,17 @@ function Hunk(props: { lines: DiffLine[]; lang: LangId | null; split: boolean })
 }
 
 /** One side of a side-by-side row: its line's number, marker and code, or an empty stretch where that side has none. */
-function Half(props: { line: DiffLine | null; number: number | null | undefined; tokens: Token[] | null | undefined }) {
+function Half(props: { line: DiffLine | null; side: Side; tokens: Token[] | null | undefined; review: FileReview | null }) {
   return (
     <Show when={props.line} fallback={<div class="diff-line" data-kind="empty" aria-hidden="true" />}>
       {(line) => (
         <div class="diff-line" data-kind={line().kind}>
-          <span class="ln">{props.number}</span>
+          <LineNumber
+            shown={numberOn(line(), props.side)}
+            side={props.side}
+            line={numberOn(line(), props.side)!}
+            review={props.review}
+          />
           <span class="mk">{MARKER[line().kind]}</span>
           <Code line={line()} tokens={props.tokens ?? undefined} />
         </div>
@@ -144,5 +187,103 @@ function Code(props: { line: DiffLine; tokens: Token[] | undefined }) {
         {(lineTokens) => <For each={lineTokens()}>{(t) => <span style={{ color: t.color }}>{t.text}</span>}</For>}
       </Show>
     </span>
+  );
+}
+
+/** Whether a comment, saved or being written, takes in the line. */
+const covers = (c: { side: Side; from: number; to: number }, side: Side, line: number) =>
+  c.side === side && c.from <= line && line <= c.to;
+
+/**
+ * A line's number, `shown` (none on the side a line doesn't have); while Line comments is on, a click comments on the
+ * line as `side`'s `line`, and it is marked while a comment takes the line in.
+ */
+function LineNumber(props: { shown: number | null; side: Side; line: number; review: FileReview | null }) {
+  const mark = () => {
+    const review = props.review;
+    if (!review) return undefined;
+    if (review.box && covers(review.box, props.side, props.line)) return 'writing';
+    return review.drafts.some((d) => covers(d, props.side, props.line)) ? 'saved' : undefined;
+  };
+  return (
+    <span
+      class="ln"
+      data-comment={mark()}
+      title={props.review ? 'Comment on this line; Shift-click to take in more' : undefined}
+      onClick={(e) => props.review?.pick(props.side, props.line, e.shiftKey)}
+    >
+      {props.shown}
+    </span>
+  );
+}
+
+/** Under a row: the saved comments, and the one being written, that end on one of its lines (`at`, a side's number). */
+function Notes(props: { review: FileReview | null; at: [Side, number | null][] }) {
+  const endsHere = (c: { side: Side; to: number }) => props.at.some(([side, n]) => c.side === side && c.to === n);
+  return (
+    <Show when={props.review}>
+      {(review) => (
+        <>
+          <For each={review().drafts.filter(endsHere)}>
+            {(draft) => (
+              <div class="diff-comment" data-testid="diff-comment">
+                <div class="diff-comment-head">
+                  <span>{`${placeOf(draft)} (${draft.side})`}</span>
+                  <button type="button" class="diff-comment-delete" data-testid="diff-comment-delete" onClick={() => review().remove(draft.id)}>
+                    Delete
+                  </button>
+                </div>
+                <p class="diff-comment-text">{draft.text}</p>
+              </div>
+            )}
+          </For>
+          <Show when={review().box && endsHere(review().box!) ? review().box : null}>
+            {(box) => <Box box={box()} review={review()} />}
+          </Show>
+        </>
+      )}
+    </Show>
+  );
+}
+
+/** The comment being written: its text, Save and Cancel. Esc cancels it without closing the window; Cmd/Ctrl+Enter saves. */
+function Box(props: { box: CommentBox; review: FileReview }) {
+  let area!: HTMLTextAreaElement;
+  onMount(() => area.focus());
+  const empty = () => props.box.text.trim() === '';
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      // The window's own Esc closes it.
+      e.stopPropagation();
+      props.review.cancel();
+    } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !empty()) {
+      e.preventDefault();
+      props.review.save();
+    }
+  };
+  return (
+    <div class="diff-comment diff-comment-box" data-testid="diff-comment-box">
+      <div class="diff-comment-head">
+        <span>{`Comment on ${placeOf(props.box)} (${props.box.side})`}</span>
+        <span class="diff-comment-hint">Shift-click a number to take in more lines</span>
+      </div>
+      <textarea
+        ref={area}
+        class="diff-comment-field"
+        rows={2}
+        placeholder="What should the agent change here?"
+        value={props.box.text}
+        onInput={(e) => props.review.setText(e.currentTarget.value)}
+        on:keydown={onKey}
+      />
+      <div class="diff-comment-actions">
+        <button type="button" class="btn" onClick={() => props.review.cancel()}>
+          Cancel
+        </button>
+        <button type="button" class="btn primary" data-testid="diff-comment-save" disabled={empty()} onClick={() => props.review.save()}>
+          Save
+        </button>
+      </div>
+    </div>
   );
 }

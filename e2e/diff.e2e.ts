@@ -2,7 +2,7 @@ import { existsSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { test, expect, type ElectronApplication, type Locator, type Page } from '@playwright/test';
 import { cleanUp, launchApp, pressWindowKey } from './launch';
-import { card, git, ids, repo, startTask } from './tasks';
+import { card, git, ids, report, repo, screen, sendLine, startTask } from './tasks';
 
 test.afterEach(cleanUp);
 
@@ -318,5 +318,30 @@ test('a file ticked viewed folds and counts, and says so when it changes again',
   await expect(b.getByTestId('diff-viewed')).not.toBeChecked();
   await expect(b.locator('.diff-line')).toHaveCount(2);
   await expect(diff.getByTestId('diff-viewed-count')).toHaveText('0 of 2 viewed');
+  await app.close();
+});
+
+test('a line comment sent from the diff window reaches the session as one paste and an Enter', async () => {
+  const { app, page, rows } = await withTask();
+  const [id] = await ids(page);
+  // Its turn over, then reading the terminal raw, as Claude Code does, showing an ESC as ^[ and a CR as ^M.
+  await sendLine(page, id, `${report('working')}; ${report('done')}`);
+  const [node, reader] = [process.execPath, join(__dirname, 'raw-reader.cjs')].map((p) => p.replace(/\\/g, '/'));
+  await sendLine(page, id, `'${node}' '${reader}'`);
+  await expect.poll(() => screen(page, id)).toMatch(/^raw-reader-ready$/m);
+
+  const diff = await openFrom(app, rows.first());
+  const a = diff.locator('[data-testid=diff-file][data-path="a.txt"]');
+  await a.locator('.diff-line').nth(2).locator('.ln').nth(1).click();
+  await a.getByTestId('diff-comment-box').locator('textarea').fill('Looks wrong');
+  await a.getByTestId('diff-comment-save').click();
+  await diff.getByTestId('diff-comments-send').click();
+
+  // Rows wrap, and a row's end may lose a space: compared with all whitespace removed on both sides.
+  const bare = (s: string) => s.replace(/\s/g, '');
+  await expect
+    .poll(async () => bare(await screen(page, id)))
+    .toContain(bare('^[[200~Review comments on your changes:^M^Ma.txt line 3 (new):^M> line 3^MLooks wrong^[[201~^M'));
+  await expect(diff.getByTestId('diff-comments-send')).toHaveCount(0);
   await app.close();
 });

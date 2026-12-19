@@ -376,3 +376,140 @@
   color: var(--fg-muted);
   text-align: center;
 }
+
+/* Line comments. A number takes a click while they are on; one a comment takes in is marked in the accent, the way
+   the file list marks its current row, filled while it is being written. */
+.diff-line .ln[title] {
+  cursor: pointer;
+}
+
+.diff-line .ln[title]:hover {
+  color: var(--accent);
+  opacity: 1;
+}
+
+.diff-line .ln[data-comment] {
+  color: var(--accent);
+  opacity: 1;
+  box-shadow: inset -2px 0 0 color-mix(in srgb, var(--accent) 60%, transparent);
+}
+
+.diff-line .ln[data-comment='writing'] {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+/* A comment sits under the line it ends on, as wide as the window and not the code: a note pinned to the gutter, in
+   the interface's type so it never reads as code. */
+.diff-comment {
+  position: sticky;
+  left: 0;
+  box-sizing: border-box;
+  width: min(100%, 720px);
+  max-width: calc(100vw - 300px);
+  margin: 4px 0 6px 7ch;
+  padding: 8px 12px 10px;
+  border: 1px solid var(--border-subtle);
+  border-left: 2px solid var(--accent);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--bg-elevated);
+  color: var(--fg);
+  font: 13px/19px var(--font-ui);
+  user-select: text;
+}
+
+.diff-comment-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  color: var(--fg-subtle);
+  font-size: 12px;
+}
+
+.diff-comment-hint {
+  margin-left: auto;
+  opacity: 0.8;
+}
+
+.diff-comment-text {
+  margin: 2px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.diff-comment-delete {
+  margin-left: auto;
+  color: var(--fg-subtle);
+  font: inherit;
+}
+
+.diff-comment-delete:hover {
+  color: var(--error);
+}
+
+.diff-comment-delete:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+.diff-comment-field {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 52px;
+  max-height: 240px;
+  margin-top: 6px;
+  padding: 6px 9px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--fg);
+  font: 13px/19px var(--font-ui);
+  caret-color: var(--accent);
+  field-sizing: content;
+  resize: none;
+}
+
+.diff-comment-field:focus-visible {
+  outline: none;
+  border-color: var(--border-focus);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.diff-comment-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/* The saved comments, under both columns: how many, why the last send was refused, and what to do with them. */
+.diff-review-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 14px;
+  min-height: 44px;
+  padding: 6px 14px;
+  background: var(--bg-elevated);
+  border-top: 1px solid var(--border-subtle);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--accent) 35%, transparent);
+  font: 13px var(--font-ui);
+}
+
+.diff-review-count {
+  flex: none;
+  color: var(--fg);
+  font-weight: 500;
+}
+
+.diff-review-error {
+  min-width: 0;
+  color: var(--error);
+}
+
+.diff-review-actions {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  margin-left: auto;
+}

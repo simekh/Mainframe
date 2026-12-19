@@ -495,6 +495,7 @@ async function start(
       platform: process.platform,
       git: gitQueries,
       kill: (sessionId) => host.kill(sessionId),
+      write: (sessionId, data) => host.write(sessionId, data),
       status: (sessionId) => host.status(sessionId),
       onChange: (tasks) => {
         send(IPC.tasksChanged, { dir, tasks });

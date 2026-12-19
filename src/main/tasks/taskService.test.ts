@@ -94,6 +94,8 @@ function setup(gitOverrides: Partial<GitQueries> = {}, platform: NodeJS.Platform
     ...gitOverrides,
   };
   const killed: string[] = [];
+  /** What was written to each session, in order. */
+  const written: [string, string][] = [];
   /** What the session host holds as each session's last report. */
   const statuses = new Map<string, ProgramStatus>();
   const changes: TaskView[][] = [];
@@ -132,6 +134,7 @@ function setup(gitOverrides: Partial<GitQueries> = {}, platform: NodeJS.Platform
       platform,
       git,
       kill: (id) => killed.push(id),
+      write: (id, data) => written.push([id, data]),
       status: (id) => statuses.get(id) ?? null,
       onChange: (tasks) => changes.push(tasks),
       onDiscarded: (task) => discarded.push(task),
@@ -149,7 +152,7 @@ function setup(gitOverrides: Partial<GitQueries> = {}, platform: NodeJS.Platform
     writeFileSync(join(taskDir(taskId), SESSION_START_FILE), JSON.stringify({ session_id: claudeSessionId, source: 'startup' }));
 
   return {
-    root, projectDir, dataDir, stateFile, make, service: make(), env, clock, cardTools, agents, killed, statuses, changes, discarded, warnings, namingRuns, readState, taskDir, sessionStarted,
+    root, projectDir, dataDir, stateFile, make, service: make(), env, clock, cardTools, agents, killed, written, statuses, changes, discarded, warnings, namingRuns, readState, taskDir, sessionStarted,
   };
 }
 
@@ -2943,6 +2946,55 @@ it('reports say whether a running task is marked merged', async () => {
   await t.service.checkRound();
 
   expect(t.service.reports().map((r) => [r.title, r.merged])).toEqual([['Merged', true], ['Not merged', false]]);
+});
+
+describe('sendReview', () => {
+  it('pastes the text into a session whose turn is over, then presses Enter', async () => {
+    const t = roundSetup();
+    const { view, sid } = await runningTask(t);
+    say(t, sid, 'working');
+    say(t, sid, 'done');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+    t.service.sendReview(view.id, 'Fix it');
+    vi.advanceTimersByTime(100);
+
+    expect(t.written).toEqual([[sid, '\x1b[200~Fix it\x1b[201~'], [sid, '\r']]);
+  });
+
+  it.each<[string, ProgramState[], string]>([
+    ['working', ['working'], 'The session is working; send again when it stops'],
+    ["waiting for the owner's answer", ['working', 'blocked'], "The session is waiting for the owner's answer; send again when it stops"],
+    ['still starting', [], 'The session is still starting; send again when it stops'],
+  ])('refuses a session that is %s, and writes nothing', async (_n, reports, error) => {
+    const t = roundSetup();
+    const { view, sid } = await runningTask(t);
+    for (const state of reports) say(t, sid, state);
+
+    expect(() => t.service.sendReview(view.id, 'Fix it')).toThrow(error);
+    expect(t.written).toEqual([]);
+  });
+
+  it.each<[string, (t: ReturnType<typeof roundSetup>) => Promise<string>, string]>([
+    ['a paused task', async (t) => (await pausedTask(t)).id, 'Reopen the task first'],
+    ['a put-back task', async (t) => {
+      const view = await pausedTask(t);
+      t.service.markPutBack(view.id);
+      return view.id;
+    }, 'Continue the task first'],
+    ['a running task with line comments off', async (t) => {
+      const { view, sid } = await runningTask(t);
+      say(t, sid, 'done');
+      t.agents.git.comments = false;
+      return view.id;
+    }, 'Line comments are off in Settings'],
+  ])('refuses %s, and writes nothing', async (_n, make, error) => {
+    const t = roundSetup();
+    const taskId = await make(t);
+
+    expect(() => t.service.sendReview(taskId, 'Fix it')).toThrow(error);
+    expect(t.written).toEqual([]);
+  });
 });
 
 describe('closeWhenTurnOver', () => {
