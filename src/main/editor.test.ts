@@ -46,15 +46,11 @@ it("editorArgv leaves a {line} in the file's own name as it is", () => {
   expect(editorArgv('ed -l {line} {file}', '/w/{line}.ts', 7)).toEqual(['ed', '-l', '7', '/w/{line}.ts']);
 });
 
-it.each<[string, string | (() => string)]>([
-  ['a parent path', '../outside.txt'],
-  ['an absolute path', () => outsideFile],
-  ...(posix ? [['a link out of the worktree', 'link-out'] as [string, string]] : []),
-])('fileInWorktree refuses %s', async (_n, path) => {
-  await expect(fileInWorktree(worktree, typeof path === 'function' ? path() : path)).rejects.toThrow("That file is not in the task's worktree");
-});
-
-it.each([
+const outside = "That file is not in the task's worktree";
+it.each<[string, string, string, string]>([
+  ['a parent path', worktree, '../outside.txt', outside],
+  ['an absolute path', worktree, outsideFile, outside],
+  ...(posix ? [['a link out of the worktree', worktree, 'link-out', outside] as [string, string, string, string]] : []),
   ['a missing file', worktree, 'missing.ts', 'That file is gone'],
   ['a folder', worktree, 'sub', 'That is not a file'],
   ['a gone worktree', join(root, 'gone'), 'a.ts', 'This task has no worktree'],

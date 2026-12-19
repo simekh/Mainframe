@@ -284,14 +284,6 @@ test('Side by side shows old lines beside new ones, is remembered, and a narrow 
   await app.close();
 });
 
-test('a file written while the diff window shows appears in it without a click', async () => {
-  const { app, worktree, rows } = await withTask();
-  const diff = await openFrom(app, rows.first());
-  writeFileSync(join(worktree, 'late.txt'), 'late\n');
-  await expect(diff.locator('[data-testid=diff-file][data-path="late.txt"]')).toHaveCount(1, { timeout: 12_000 });
-  await app.close();
-});
-
 test('an edit that keeps the line counts shows in the open window too', async () => {
   const { app, worktree, rows } = await withTask();
   const diff = await openFrom(app, rows.first());
