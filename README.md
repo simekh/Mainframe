@@ -207,7 +207,10 @@ npm run dev         # run with hot reload
 npm test            # unit tests
 npm run typecheck
 npm run test:e2e    # builds, then runs the end-to-end tests (Playwright + Electron)
+npm run demo:record # builds, then records the demo video into docs/
 ```
+
+`npm run demo:record` starts Mainframe on two throwaway projects, runs a short story in it and records the window: `docs/demo.mp4` (30 to 45 seconds, no sound) and a still, `docs/demo-poster.png`. Its sessions are real Claude Code sessions, so it needs Claude Code installed and logged in, uses your plan, and leaves the sessions' chats in Claude Code's own folder. It also needs `ffmpeg` and `ffprobe` on PATH. It stops without writing either file if your home folder, your user name or your git name or email showed on screen; look through the video yourself too before you publish it.
 
 DevTools open from the View menu on a Mac, and with Ctrl+Shift+I on Windows and Linux.
 

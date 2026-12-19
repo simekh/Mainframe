@@ -19,6 +19,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "electron-vite build && playwright test",
+    "demo:record": "electron-vite build && playwright test -c scripts/demo",
     "postinstall": "node scripts/fix-node-pty-spawn-helper.mjs"
   },
   "dependencies": {

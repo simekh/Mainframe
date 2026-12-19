@@ -7,7 +7,7 @@ const windows = process.platform === 'win32';
 
 export default defineConfig({
   test: {
-    include: ['src/**/*.test.ts', 'scripts/**/*.test.mjs'],
+    include: ['src/**/*.test.ts', 'scripts/**/*.test.mjs', 'scripts/**/*.test.ts'],
     ...(windows && { testTimeout: 20_000, hookTimeout: 30_000 }),
   },
 });

@@ -41,8 +41,8 @@ const termOf = (sessionId: string | null) => (sessionId ? getTerminal(sessionId)
 const terminalIdOf = (taskId: string) =>
   Object.keys(tasksStore.projects).map((dir) => terminalOf(dir, taskId)).find((id) => id !== null) ?? null;
 const terminalOfTask = (taskId: string) => termOf(terminalIdOf(taskId));
-/** The first open project's manager's terminal. */
-const managerTerminal = () => termOf(managerOf(projectsStore.projects[0]?.dir ?? '')?.managerTerminal ?? null);
+/** A project's manager's terminal: the first open project's, unless `dir` names another. */
+const managerTerminal = (dir = projectsStore.projects[0]?.dir ?? '') => termOf(managerOf(dir)?.managerTerminal ?? null);
 
 function textOf(term: Terminal | undefined): string {
   const buffer = term?.buffer.active;
@@ -65,7 +65,7 @@ function installE2eHooks(): void {
       return options ? { fontSize: options.fontSize, lineHeight: options.lineHeight, font: options.fontFamily } : null;
     },
     termTheme: (taskId) => terminalOfTask(taskId)?.options.theme?.background ?? null,
-    managerScreen: () => textOf(managerTerminal()),
+    managerScreen: (dir) => textOf(managerTerminal(dir)),
     managerTermSize: () => sizeOf(managerTerminal()),
     select: (taskId, column, row, length) => terminalOfTask(taskId)?.select(column, row, length),
     cell: (taskId, row, col) => {
