@@ -1034,6 +1034,23 @@ describe("a task's branch with two commits, a staged file and an untracked one",
   );
 });
 
+// ssh-keygen is not on Windows' PATH by default.
+it.skipIf(process.platform === 'win32')("taskCommits lists a signed commit as it is under log.showSignature, and no signature line as a commit", async () => {
+  const { main } = repo();
+  const { wt } = taskBranch(main);
+  const key = join(dirname(main), 'key');
+  execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-f', key], { stdio: 'pipe' });
+  git(main, 'config', 'gpg.format', 'ssh');
+  git(main, 'config', 'user.signingkey', key);
+  writeFileSync(join(wt, 'a.txt'), 'a\n');
+  git(wt, 'add', 'a.txt');
+  git(wt, 'commit', '-q', '-S', '-m', 'signed');
+  // With no allowed signers set, git prints a line about the signature before each commit.
+  git(main, 'config', 'log.showSignature', 'true');
+
+  expect(await taskCommits(main, wt)).toEqual([{ sha: out(wt, 'rev-parse', 'HEAD'), subject: 'signed' }]);
+});
+
 describe('the side panel git buttons', () => {
   it('commitAll commits everything in the worktree, untracked files too', async () => {
     const { main } = repo();

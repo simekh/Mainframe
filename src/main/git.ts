@@ -100,14 +100,12 @@ const diffOf = (path: string, flags: string[], revs: string[]) =>
 /** The commits since `base`, newest first; none when git can't list them. */
 async function commitsSince(worktreePath: string, base: string): Promise<TaskCommit[]> {
   try {
-    const out = await git(worktreePath, ['log', '--format=%H%x00%s', `${base}..HEAD`]);
-    return out
-      .split('\n')
-      .filter(Boolean)
-      .map((line) => {
-        const [sha, subject] = line.split('\0');
-        return { sha, subject };
-      });
+    // A user's log.showSignature would print gpg's lines among the commits; only a full sha starts a commit's line.
+    const out = await git(worktreePath, ['log', '--no-show-signature', '--format=%H%x00%s', `${base}..HEAD`]);
+    return out.split('\n').flatMap((line) => {
+      const [sha, subject] = line.split('\0');
+      return /^([0-9a-f]{40}|[0-9a-f]{64})$/.test(sha) && subject !== undefined ? [{ sha, subject }] : [];
+    });
   } catch {
     return [];
   }
