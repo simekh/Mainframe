@@ -184,10 +184,10 @@ export class AgentsInUse {
     return { ...GIT_SETTINGS_DEFAULT, ...this.deps.settings.git };
   }
 
-  /** Merges `patch` onto the saved git settings; an editor command with a control character is refused. */
+  /** Merges `patch` onto the saved git settings; an editor command with a control character other than a tab is refused. */
   setGit(patch: Partial<GitSettings>): void {
     const { editor } = patch;
-    if (editor !== undefined && /[\x00-\x1f\x7f]/.test(editor)) throw new Error('The editor command must be one line');
+    if (editor !== undefined && /[\x00-\x08\x0a-\x1f\x7f]/.test(editor)) throw new Error('The editor command must be one line');
     const git = { ...this.deps.settings.git, ...patch, ...(editor !== undefined && { editor: editor.trim() }) };
     this.save({ ...this.deps.settings, git });
   }

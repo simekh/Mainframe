@@ -138,10 +138,16 @@ describe('AgentsInUse', () => {
     expect(sent.at(-1)!.git).toEqual({ ...GIT_SETTINGS_DEFAULT, buttons: true, editor: 'ed {file}' });
   });
 
-  it.each([['a line break', 'ed\n{file}'], ['a tab', 'ed\t{file}']])('setGit refuses an editor command with %s', (_n, editor) => {
+  it.each([['a line break', 'ed\n{file}'], ['a carriage return', 'ed\r{file}']])('setGit refuses an editor command with %s', (_n, editor) => {
     const { a, saved } = onDisk({}, both);
     expect(() => a.setGit({ editor })).toThrow('The editor command must be one line');
     expect(saved()).toBeNull();
+  });
+
+  it('setGit keeps an editor command with a tab between its words', () => {
+    const { a, saved } = onDisk({}, both);
+    a.setGit({ editor: 'ed\t{file}' });
+    expect(saved()?.git).toEqual({ editor: 'ed\t{file}' });
   });
 
   it('Settings shows Ember until a theme is saved, and a saved theme is kept and sent', () => {

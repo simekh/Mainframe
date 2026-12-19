@@ -335,6 +335,9 @@ function GitSection(props: { git: GitSettings }) {
       <p class="settings-hint">
         Empty: your system's default app opens the file. Otherwise the command to run, with <code>{'{file}'}</code> and <code>{'{line}'}</code> where they go, e.g.{' '}
         <code>{'my-editor --line {line} {file}'}</code>
+        <Show when={window.mainframe.platform === 'win32'}>
+          {' '}On Windows, give the full path to the editor's <code>.exe</code>: a <code>.cmd</code> launcher isn't run.
+        </Show>
       </p>
       <Show when={error()}>
         {(message) => (

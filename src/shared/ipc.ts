@@ -333,7 +333,7 @@ export interface MainframeApi {
   setNotify(on: boolean): Promise<void>;
   /** Saves the colour theme; every window follows it. */
   setTheme(name: ThemeName): Promise<void>;
-  /** Only the values sent are changed; an editor command over more than one line is refused. */
+  /** Only the values sent are changed; an editor command over more than one line, or with another control character than a tab, is refused. */
   setGit(patch: Partial<GitSettings>): Promise<void>;
   /** Each change of theme, sent to every window, the diff window's too. */
   onTheme(cb: (name: ThemeName) => void): () => void;
