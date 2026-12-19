@@ -1181,11 +1181,16 @@ export class TaskService {
     await this.deps.git.updateFromBase(task.worktreePath, await this.baseOrThrow());
   }
 
-  /** The task a git button acts on: only while the buttons are on and its worktree is there (not a folder left behind). */
+  /**
+   * The task a git button acts on: only while the buttons are on, its worktree is there (not a folder left behind) and
+   * on the task's branch, which Push and Merge name.
+   */
   private async buttonTask(taskId: string): Promise<TaskRecord> {
     const task = this.find(taskId);
     if (!this.deps.agents.gitSettings().buttons) throw new Error('Git buttons are off in Settings');
     if (!(await this.deps.git.isWorktree(task.worktreePath))) throw new Error('This task has no worktree');
+    if (!(await this.deps.git.onBranch(task.worktreePath, task.branch)))
+      throw new Error(`The worktree is not on ${task.branch}; switch back to it first`);
     return task;
   }
 

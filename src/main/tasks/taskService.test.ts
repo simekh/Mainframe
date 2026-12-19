@@ -88,6 +88,7 @@ function setup(gitOverrides: Partial<GitQueries> = {}, platform: NodeJS.Platform
     taskDiff: async () => ({ files: [], listed: [], commits: [] }),
     cardBase: async () => 'base-sha',
     isWorktree: async (path) => existsSync(path),
+    onBranch: async () => true,
     addWorktree: async () => {},
     fetchBase: async () => {},
     taskGitState: async () => ({ branch: 'unmerged', tip: 'tip', uncommitted: [], elsewhere: false, unsaved: [] }),
@@ -3914,9 +3915,10 @@ describe('the side panel git buttons', () => {
     expect(t.ran).toEqual([['commitAll', t.view.worktreePath, 'Add file']]);
   });
 
-  it.each<[string, Partial<GitQueries>, boolean, string]>([
+  it.each<[string, Partial<GitQueries>, boolean, string | RegExp]>([
     ['its worktree is gone', {}, true, 'This task has no worktree'],
     ['its folder is no worktree', { isWorktree: async () => false }, false, 'This task has no worktree'],
+    ['its worktree is on another branch', { onBranch: async () => false }, false, /^The worktree is not on \S+; switch back to it first$/],
     ['the repository has no remote', { pushRemote: async () => null }, false, 'This repository has no remote to push to'],
   ])('pushTask is refused when %s, and pushes nothing', async (_n, git, removed, error) => {
     const t = await withWorktree(git);
@@ -3924,6 +3926,13 @@ describe('the side panel git buttons', () => {
     if (removed) rmSync(t.view.worktreePath, { recursive: true });
     await expect(t.service.pushTask(t.view.id)).rejects.toThrow(error);
     expect(t.ran).toEqual([]);
+  });
+
+  it("pushTask pushes the task's branch from its worktree to the remote it reads", async () => {
+    const t = await withWorktree({ pushRemote: async () => 'up' });
+    t.agents.git.buttons = true;
+    await t.service.pushTask(t.view.id);
+    expect(t.ran).toEqual([['pushBranch', t.view.worktreePath, 'up', t.view.branch]]);
   });
 
   it('mergeTask starts a check round', async () => {

@@ -655,34 +655,56 @@ export async function isWorktree(path: string): Promise<boolean> {
   return isWorktreeTop(path).catch(() => false);
 }
 
-/** Commits everything in the worktree, untracked files too; rejects with git's (or a hook's) words. */
-export async function commitAll(worktreePath: string, message: string): Promise<void> {
+/** Long enough for a hook (pre-commit, pre-push) that runs a project's tests or lint. */
+const BUTTON_TIMEOUT_MS = 10 * 60_000;
+
+/** Whether git was stopped for running past its time. */
+const stopped = (err: unknown) => Boolean((err as { killed?: unknown }).killed);
+
+/** A git button's words for git stopped after `timeoutMs`. */
+const tookTooLong = (what: string, timeoutMs: number) =>
+  new Error(`The ${what} took longer than ${Number((timeoutMs / 60_000).toPrecision(2))} minutes and was stopped`);
+
+/** Git's own words, or a button's when git was stopped after `timeoutMs`. */
+const buttonError = (what: string, timeoutMs: number) => (err: unknown): never => {
+  throw stopped(err) ? tookTooLong(what, timeoutMs) : gitError(err);
+};
+
+/** Whether the worktree has `branch` checked out: not when it is detached or on another branch. */
+export async function onBranch(worktreePath: string, branch: string): Promise<boolean> {
+  const checkedOut = await git(worktreePath, ['symbolic-ref', '-q', 'HEAD']).then((out) => out.trim(), () => null);
+  return checkedOut === `refs/heads/${branch}`;
+}
+
+/**
+ * Commits everything in the worktree, untracked files too; rejects with git's (or a hook's) words, leaving nothing
+ * staged, and stops after `timeoutMs`.
+ */
+export async function commitAll(worktreePath: string, message: string, timeoutMs = BUTTON_TIMEOUT_MS): Promise<void> {
   if (message.trim() === '') throw new Error('Write a commit message');
   if ((await uncommittedPaths(worktreePath)).length === 0) throw new Error('Nothing to commit');
   await git(worktreePath, ['add', '-A']).catch(withGitMessage);
-  await git(worktreePath, ['commit', '-m', message]).catch(withGitMessage);
+  await git(worktreePath, ['commit', '-m', message], { timeoutMs }).catch(async (err: unknown) => {
+    await git(worktreePath, ['reset', '-q']).catch(() => {});
+    buttonError('commit', timeoutMs)(err);
+  });
 }
 
-/** Where the branch is pushed: its upstream's remote, else the only remote, else `origin` when there is one; null otherwise. */
+/**
+ * Where the branch is pushed: its upstream's remote when it is one of the repository's, else the only remote, else
+ * `origin` when there is one; null otherwise.
+ */
 export async function pushRemote(projectDir: string, branch: string): Promise<string | null> {
-  const upstream = (await git(projectDir, ['config', '--get', `branch.${branch}.remote`]).catch(() => '')).trim();
-  if (upstream) return upstream;
   const remotes = (await git(projectDir, ['remote'])).split('\n').filter(Boolean);
+  const upstream = (await git(projectDir, ['config', '--get', `branch.${branch}.remote`]).catch(() => '')).trim();
+  if (remotes.includes(upstream)) return upstream;
   if (remotes.length === 1) return remotes[0];
   return remotes.includes('origin') ? 'origin' : null;
 }
 
-/** Long enough for a pre-push hook that runs a project's tests or lint. */
-const PUSH_TIMEOUT_MS = 10 * 60_000;
-
 /** Pushes the branch and makes the remote's its upstream; fails rather than asks for a sign-in, and stops after `timeoutMs`. */
-export async function pushBranch(worktreePath: string, remote: string, branch: string, timeoutMs = PUSH_TIMEOUT_MS): Promise<void> {
-  await askRemote(worktreePath, ['push', '-u', remote, `refs/heads/${branch}`], {}, timeoutMs).catch((err: unknown) => {
-    if ((err as { killed?: unknown }).killed) {
-      throw new Error(`The push took longer than ${Number((timeoutMs / 60_000).toPrecision(2))} minutes and was stopped`);
-    }
-    withGitMessage(err);
-  });
+export async function pushBranch(worktreePath: string, remote: string, branch: string, timeoutMs = BUTTON_TIMEOUT_MS): Promise<void> {
+  await askRemote(worktreePath, ['push', '-u', remote, `refs/heads/${branch}`], {}, timeoutMs).catch(buttonError('push', timeoutMs));
 }
 
 /** The local branch a task's work goes into: the one origin/HEAD names, else the main checkout's; null when detached. */
@@ -704,30 +726,34 @@ export async function behindBase(projectDir: string, branch: string, base: strin
 /**
  * Moves the base up to the branch, fast-forward only, so nothing on the base is ever merged or lost. In the main
  * checkout when the base is checked out there, only while it has no uncommitted changes; otherwise the ref alone,
- * which git refuses for a base checked out in another worktree.
+ * which git refuses for a base checked out in another worktree. Stops after `timeoutMs`.
  */
-export async function mergeIntoBase(projectDir: string, branch: string, base: string): Promise<void> {
+export async function mergeIntoBase(projectDir: string, branch: string, base: string, timeoutMs = BUTTON_TIMEOUT_MS): Promise<void> {
   if ((await branchTip(projectDir, base)) === null) throw new Error(`There is no local branch ${base}`);
   const checkedOut = (await git(projectDir, ['symbolic-ref', '-q', 'HEAD']).catch(() => '')).trim();
   if (checkedOut === `refs/heads/${base}`) {
     if (await trackedChanges(projectDir)) throw new Error('The main checkout has uncommitted changes');
-    await git(projectDir, ['merge', '--ff-only', `refs/heads/${branch}`]).catch(withGitMessage);
+    await git(projectDir, ['merge', '--ff-only', `refs/heads/${branch}`], { timeoutMs }).catch(buttonError('merge', timeoutMs));
     return;
   }
   // Not --quiet: that would leave a refused fast-forward without git's reason.
-  await git(projectDir, ['fetch', '--no-write-fetch-head', '.', `refs/heads/${branch}:refs/heads/${base}`]).catch(withGitMessage);
+  await git(projectDir, ['fetch', '--no-write-fetch-head', '.', `refs/heads/${branch}:refs/heads/${base}`], { timeoutMs }).catch(
+    buttonError('merge', timeoutMs),
+  );
 }
 
 /**
- * Merges the base into the task's worktree. A merge that fails is aborted, leaving the worktree as it was, and rejects
- * with git's words (a conflict's are on stdout). Refused with uncommitted changes, which an abort may not bring back.
+ * Merges the base into the task's worktree. A merge that fails or runs past `timeoutMs` is aborted, leaving the
+ * worktree as it was, and rejects with git's words (a conflict's are on stdout). Refused with uncommitted changes,
+ * which an abort may not bring back.
  */
-export async function updateFromBase(worktreePath: string, base: string): Promise<void> {
+export async function updateFromBase(worktreePath: string, base: string, timeoutMs = BUTTON_TIMEOUT_MS): Promise<void> {
   if (await trackedChanges(worktreePath)) throw new Error('Commit the uncommitted changes first');
   try {
-    await git(worktreePath, ['merge', '--no-edit', `refs/heads/${base}`]);
+    await git(worktreePath, ['merge', '--no-edit', `refs/heads/${base}`], { timeoutMs });
   } catch (err) {
     await git(worktreePath, ['merge', '--abort']).catch(() => {});
+    if (stopped(err)) throw new Error(`${tookTooLong('update', timeoutMs).message}; it was undone and the branch is unchanged`);
     const { stdout, stderr } = err as { stdout?: unknown; stderr?: unknown };
     const words = [stdout, stderr].map((s) => String(s ?? '').trim()).filter(Boolean);
     // git's last line says to fix the conflicts, but the merge has been undone.
@@ -750,6 +776,7 @@ export const gitQueries = {
   cardBase,
   cardGitFacts,
   isWorktree,
+  onBranch,
   commitAll,
   pushRemote,
   pushBranch,

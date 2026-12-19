@@ -30,6 +30,7 @@ import {
   fetchBase,
   FolderLeftError,
   mergeIntoBase,
+  onBranch,
   pushBranch,
   pushRemote,
   removeWorktree,
@@ -1038,6 +1039,37 @@ describe('the side panel git buttons', () => {
     chmodSync(hook, 0o755);
     writeFileSync(join(wt, 'new.txt'), 'new\n');
     await expect(commitAll(wt, 'Add file')).rejects.toThrow('refused by the hook');
+    // Nothing is left staged that the user didn't stage.
+    expect(out(wt, 'status', '--porcelain')).toBe('?? new.txt');
+  });
+
+  it.each([
+    ['commitAll', 'commit', (_main: string, wt: string) => writeFileSync(join(wt, 'new.txt'), 'new\n'),
+      (_main: string, wt: string) => commitAll(wt, 'Add file', 300)],
+    ['mergeIntoBase', 'merge', (_main: string, wt: string) => commitFile(wt, 'a.txt', 'a\n'),
+      (main: string, _wt: string, branch: string) => mergeIntoBase(main, branch, 'stage', 300)],
+    ['updateFromBase', 'update', (main: string) => commitFile(main, 'b.txt', 'b\n'),
+      (_main: string, wt: string) => updateFromBase(wt, 'stage', 300)],
+  ])('%s says so in plain words when a hook runs past the time allowed', async (_n, what, arrange, act) => {
+    const { main } = repo();
+    const { branch, wt } = taskBranch(main);
+    arrange(main, wt);
+    // Before a branch moves: commit, merge and fetch each move one.
+    const hook = join(main, '.git', 'hooks', 'reference-transaction');
+    writeFileSync(hook, '#!/bin/sh\n[ "$1" = prepared ] && grep -q " refs/heads/" && sleep 1\nexit 0\n');
+    chmodSync(hook, 0o755);
+    await expect(act(main, wt, branch)).rejects.toThrow(new RegExp(`^The ${what} took longer than .+ minutes and was stopped`));
+  });
+
+  it.each([
+    ['on its branch', () => {}, true],
+    ['detached', (wt: string) => git(wt, 'checkout', '-q', '--detach'), false],
+    ['switched to another branch', (wt: string) => git(wt, 'checkout', '-q', '-b', 'other'), false],
+  ])('onBranch with a worktree %s', async (_n, arrange, on) => {
+    const { main } = repo();
+    const { branch, wt } = taskBranch(main);
+    arrange(wt);
+    expect(await onBranch(wt, branch)).toBe(on);
   });
 
   it.each([
@@ -1109,6 +1141,8 @@ describe('the side panel git buttons', () => {
       git(main, 'remote', 'add', 'b', '../elsewhere.git');
     }, null],
     ['no remote', (main: string) => git(main, 'remote', 'remove', 'origin'), null],
+    ['an upstream of this repository itself', (main: string, branch: string) => git(main, 'config', `branch.${branch}.remote`, '.'), 'origin'],
+    ['an upstream that is no remote', (main: string, branch: string) => git(main, 'config', `branch.${branch}.remote`, '--upload-pack=x'), 'origin'],
   ])('pushRemote with %s', async (_n, arrange, remote) => {
     const { main } = repo();
     const { branch } = taskBranch(main);
