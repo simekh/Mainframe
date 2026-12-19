@@ -108,6 +108,9 @@ export default function DiffApp() {
     if (next.seq <= (view()?.seq ?? -Infinity)) return;
     // Another open: its files start afresh, keeping nothing of the last task's.
     requests.reset();
+    const shown = view();
+    // A box's lines are numbered in the scope it was started in.
+    if (shown && !sameScope(shown.scope, next.scope)) closeBox();
     batch(() => {
       setShownFiles('list', next.result.kind === 'files' ? next.result.files : []);
       setView(next);

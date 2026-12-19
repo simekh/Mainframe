@@ -386,6 +386,10 @@ test('a line comment written from the keyboard is kept when the window closes an
   await number.press('Shift+F10');
   await expect(a.getByTestId('diff-open-line')).toBeVisible();
   await a.getByTestId('diff-open-line').press('Escape');
+  // Space opens a box as Enter does.
+  await number.press('Space');
+  await a.getByTestId('diff-comment-box').locator('textarea').press('Escape');
+  await expect(a.getByTestId('diff-comment-box')).toHaveCount(0);
   await number.press('Enter');
   await a.getByTestId('diff-comment-box').locator('textarea').fill('Keep me');
   await a.getByTestId('diff-comment-box').locator('textarea').press('ControlOrMeta+Enter');
@@ -395,6 +399,21 @@ test('a line comment written from the keyboard is kept when the window closes an
   const again = await openFrom(app, rows.first());
   await expect(again.locator('[data-testid=diff-file][data-path="a.txt"]').getByTestId('diff-comment')).toContainText('Keep me');
   await expect(again.getByTestId('diff-review-bar')).toContainText('Comments (1)');
+  await app.close();
+});
+
+test('a comment box started in one scope closes when a panel click shows all changes', async () => {
+  const { app, rows } = await withTask();
+  const diff = await openFrom(app, rows.first());
+  await diff.getByTestId('diff-scope').selectOption('uncommitted');
+  const b = diff.locator('[data-testid=diff-file][data-path="b.txt"]');
+  await b.locator('.diff-line').first().locator('.ln').nth(1).click();
+  await expect(b.getByTestId('diff-comment-box')).toHaveCount(1);
+
+  await rows.first().click();
+  await expect(diff.getByTestId('diff-scope')).toHaveValue('all');
+  await expect(diff.getByTestId('diff-file')).toHaveCount(2);
+  await expect(diff.getByTestId('diff-comment-box')).toHaveCount(0);
   await app.close();
 });
 

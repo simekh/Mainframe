@@ -343,8 +343,8 @@ const covers = (c: { side: Side; from: number; to: number }, side: Side, line: n
 /**
  * A line's number on `side`, `shown` (none on the side a line doesn't have); while Line comments is on, a click comments
  * on the line `at` (its comment target), and it is marked while a comment takes the line in. With `open`, an Alt-click
- * or the right-click menu opens the file there. From the keyboard, the target side's number is a button: Enter
- * comments (Shift+Enter takes in more), and the Menu key or Shift+F10 shows the open menu.
+ * or the right-click menu opens the file there. From the keyboard, the target side's number is a button: Enter or Space
+ * comments (with Shift, takes in more), and the Menu key or Shift+F10 shows the open menu.
  */
 function LineNumber(props: {
   side: Side;
@@ -374,7 +374,8 @@ function LineNumber(props: {
   // One stop per line: the number its comment goes on.
   const focusable = () => props.review !== null && props.shown !== null && props.side === props.at.side;
   const onKey = (e: KeyboardEvent) => {
-    if (e.key === 'Enter') {
+    // As a button takes them; Space would otherwise scroll the page.
+    if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       props.review?.pick(props.at.side, props.at.n, e.shiftKey);
     } else if (props.open && (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey))) {
@@ -454,9 +455,10 @@ function Box(props: { box: CommentBox; review: FileReview }) {
   const review = props.review;
   onMount(() => {
     review.boxShown(true);
+    // Registered once counted, so a box gone before it was mounted takes nothing off.
+    onCleanup(() => review.boxShown(false));
     area.focus();
   });
-  onCleanup(() => review.boxShown(false));
   const empty = () => props.review.text.trim() === '';
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'Escape') {
