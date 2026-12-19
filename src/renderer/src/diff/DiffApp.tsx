@@ -5,13 +5,14 @@ import type { DiffContext, DiffRequest, DiffScope, DiffView, FileDiff } from '..
 import { errorMessage } from '../bridgeError';
 import { pollWhileVisible } from '../polling';
 import { shortcutLetter } from '../keys';
-import { takesRead } from './applyView';
+import { rereadRequests, takesRead } from './applyView';
 import { resultMessage } from './diffText';
 import DiffFile, { type FileReview } from './DiffFile';
 import { gitSettings } from './diffSettings';
 import FileRowContent from './FileRowContent';
-import { linesOn, reviewMessage, type CommentBox, type DraftComment } from './review';
-import { diffHash, markState, readMarks, sameListing, taskKey, writeMarks, type Marks } from './viewed';
+import { taskKey } from './perTask';
+import { draftPlace, linesOn, readDrafts, reviewMessage, sameScope, writeDrafts, type CommentBox, type DraftComment } from './review';
+import { diffHash, markState, readMarks, sameListing, writeMarks, type Marks } from './viewed';
 import '@fontsource/inter/400.css';
 import '@fontsource/inter/500.css';
 import '@fontsource/jetbrains-mono/400.css';
@@ -60,6 +61,9 @@ export default function DiffApp() {
   onCleanup(() => wideQuery.removeEventListener('change', onWidth));
   const split = () => layout() === 'split' && wide();
   let scroller: HTMLDivElement | undefined;
+  let scopeSelect: HTMLSelectElement | undefined;
+  // What the next re-read asks for: a pick on its way outranks the view a poll started from.
+  const requests = rereadRequests();
 
   const files = () => (view()?.result.kind === 'files' ? shownFiles.list : []);
   const message = () => {
@@ -103,6 +107,7 @@ export default function DiffApp() {
   const apply = (next: DiffView) => {
     if (next.seq <= (view()?.seq ?? -Infinity)) return;
     // Another open: its files start afresh, keeping nothing of the last task's.
+    requests.reset();
     batch(() => {
       setShownFiles('list', next.result.kind === 'files' ? next.result.files : []);
       setView(next);
@@ -131,17 +136,28 @@ export default function DiffApp() {
       .catch((err: unknown) => {
         console.warn('[diff] could not read the changes again', err);
         return false;
-      });
+      })
+      .finally(() => requests.done(req));
   };
 
   const pick = (value: string) => {
     const shown = view();
-    if (shown) reread({ scope: scopeOf(value), context: shown.context }, true);
+    if (!shown) return;
+    // Its lines are numbered in the scope it was opened in.
+    closeBox();
+    const req = requests.ask({ scope: scopeOf(value), context: requests.of(shown).context });
+    // The picker follows what shows: a pick that was dropped or failed goes back.
+    void reread(req, true).then(() => {
+      const now = view();
+      if (scopeSelect && now) scopeSelect.value = scopeValue(now.scope);
+    });
   };
 
   const showContext = (context: DiffContext) => {
     const shown = view();
-    if (shown && shown.context !== context) reread({ scope: shown.scope, context });
+    if (!shown) return;
+    const now = requests.of(shown);
+    if (now.context !== context) void reread(requests.ask({ scope: now.scope, context }));
   };
 
   const showLayout = (next: Layout) => {
@@ -173,11 +189,11 @@ export default function DiffApp() {
           const listing = await window.mainframe.changedFiles(dir, taskId, scope);
           // Null: no listing this time (the worktree may be gone); the window keeps what it shows.
           if (!current() || !listing || (last && sameListing(last, listing))) return;
-          // Not while a comment is being written: the files' rows would be made again under it, taking its focus.
+          // Not while a comment is being written: a re-read could move its line, or take it away with the box.
           if (writing()) return;
           const now = view();
           // Taken as seen only once its read shows, so a failed or dropped read is tried again at the next poll.
-          if (now && (await reread({ scope: now.scope, context: now.context }))) last = listing;
+          if (now && (await reread(requests.of(now)))) last = listing;
         } catch (err) {
           console.warn('[diff] could not list the changes', err);
         }
@@ -185,15 +201,15 @@ export default function DiffApp() {
     }),
   );
 
-  // Viewed marks, in All changes only (the branch's whole review). A file whose changes differ from when it was ticked
-  // loses its mark, and says so until it is ticked again.
+  // Viewed marks, in All changes only (the branch's whole review), while Live refresh is on. A file whose changes differ
+  // from when it was ticked loses its mark, and says so until it is ticked again.
   const [marks, setMarks] = createSignal<Marks>({});
   const [changedSince, setChangedSince] = createSignal<ReadonlySet<string>>(new Set());
   let marksTask = '';
-  const reviewing = () => view()?.scope.kind === 'all';
+  const reviewing = () => gitSettings().liveDiff && view()?.scope.kind === 'all';
   createEffect(() => {
     const shown = view();
-    if (!shown || shown.scope.kind !== 'all' || shown.result.kind !== 'files') return;
+    if (!shown || !reviewing() || shown.result.kind !== 'files') return;
     const task = taskKey(shown.dir, shown.taskId);
     const stored = readMarks(localStorage, shown.dir, shown.taskId);
     const changed = shown.result.files.filter((f) => markState(stored, f) === 'changed').map((f) => f.path);
@@ -226,10 +242,14 @@ export default function DiffApp() {
       section.scrollIntoView({ block: 'start' });
   };
 
-  // Line comments: saved ones per task, kept until sent or discarded, and the one being written. Here, not in the
-  // files' rows, which a new open makes again.
+  // Line comments: saved ones per task, kept until sent or discarded (in the page's storage, so a close keeps them), and
+  // the one being written. Here, not in the files' rows, which a new open makes again.
   const keyOf = (shown: DiffView) => taskKey(shown.dir, shown.taskId);
   const [drafts, setDrafts] = createSignal<Record<string, DraftComment[]>>({});
+  const putDrafts = (dir: string, taskId: string, list: DraftComment[]) => {
+    writeDrafts(localStorage, dir, taskId, list, Date.now());
+    setDrafts((all) => ({ ...all, [taskKey(dir, taskId)]: list }));
+  };
   // Where the comment being written is, the same until it moves, and apart from it its text: a keystroke re-marks no line.
   const [box, setBox] = createSignal<(CommentBox & { task: string }) | null>(null, {
     equals: (a, b) =>
@@ -240,32 +260,49 @@ export default function DiffApp() {
     setBox(null);
     setBoxText('');
   };
+  // How many comment boxes are on screen: one folded away, or whose line a re-read took, lets Live refresh go on.
+  const [boxesShown, setBoxesShown] = createSignal(0);
   const [sendError, setSendError] = createSignal<string | null>(null);
   const [sending, setSending] = createSignal(false);
-  const shownDrafts = () => {
+  /** The shown task's comments, every scope's: the bar counts and sends them all. */
+  const taskDrafts = () => {
     const shown = view();
     return shown ? (drafts()[keyOf(shown)] ?? []) : [];
   };
-  const setShownDrafts = (next: DraftComment[]) => {
+  /** Those written in the scope shown, whose lines are numbered as the files show them. */
+  const shownDrafts = createMemo(() => {
+    const scope = view()?.scope;
+    return scope ? taskDrafts().filter((d) => sameScope(d.scope, scope)) : [];
+  });
+  const setTaskDrafts = (next: DraftComment[]) => {
     const shown = view();
-    if (shown) setDrafts((all) => ({ ...all, [keyOf(shown)]: next }));
+    if (shown) putDrafts(shown.dir, shown.taskId, next);
   };
   const shownBox = () => {
     const shown = view();
     const current = box();
     return shown && current?.task === keyOf(shown) ? current : null;
   };
-  const writing = () => gitSettings().comments && shownBox() !== null;
+  const writing = () => gitSettings().comments && boxesShown() > 0;
   /** A file's comments; called once per file row, so its saved ones and its box are each worked out once per change. */
   const reviewOf = (file: FileDiff): FileReview => {
-    const mine = createMemo(() => shownDrafts().filter((d) => d.path === file.path));
+    const mine = createMemo(() =>
+      shownDrafts()
+        .filter((d) => d.path === file.path)
+        .map((draft) => ({ draft, place: draftPlace(draft, file.hunks) })),
+    );
+    const placed = createMemo(() => mine().flatMap((d) => (d.place === 'placed' ? [d.draft] : [])));
+    const aside = createMemo(() => mine().flatMap((d) => (d.place === 'placed' ? [] : [{ draft: d.draft, outdated: d.place === 'outdated' }])));
     const myBox = createMemo(() => {
       const current = shownBox();
       return current?.path === file.path ? current : null;
     });
     return {
       get drafts() {
-        return mine();
+        return placed();
+      },
+      get aside() {
+        return aside();
       },
       get box() {
         return myBox();
@@ -286,32 +323,34 @@ export default function DiffApp() {
         }
       },
       setText: setBoxText,
+      boxShown: (on) => setBoxesShown((n) => n + (on ? 1 : -1)),
       save() {
+        const shown = view();
         const current = shownBox();
         const text = boxText().trim();
-        if (!current || text === '') return;
+        if (!shown || !current || text === '') return;
         const { path, side, from, to } = current;
         // The file's lines as shown now: a re-read updates `file` in place.
         const quote = linesOn(file.hunks, side, from, to);
-        setShownDrafts([...shownDrafts(), { id: crypto.randomUUID(), path, side, from, to, quote, text }]);
+        setTaskDrafts([...taskDrafts(), { id: crypto.randomUUID(), path, scope: shown.scope, side, from, to, quote, text }]);
         closeBox();
       },
       cancel: closeBox,
       remove(id) {
-        setShownDrafts(shownDrafts().filter((d) => d.id !== id));
+        setTaskDrafts(taskDrafts().filter((d) => d.id !== id));
       },
     };
   };
   const sendDrafts = async () => {
     const shown = view();
-    const sent = shownDrafts();
+    const sent = taskDrafts();
     if (!shown || sent.length === 0 || sending()) return;
     setSending(true);
     setSendError(null);
     try {
       await window.mainframe.sendReview(shown.dir, shown.taskId, reviewMessage(sent));
       // Only those sent: one saved while it went stays.
-      setDrafts((all) => ({ ...all, [keyOf(shown)]: (all[keyOf(shown)] ?? []).filter((d) => !sent.includes(d)) }));
+      putDrafts(shown.dir, shown.taskId, (drafts()[keyOf(shown)] ?? []).filter((d) => !sent.includes(d)));
     } catch (err) {
       setSendError(errorMessage(err));
     } finally {
@@ -323,14 +362,21 @@ export default function DiffApp() {
     if (shown) await window.mainframe.openFile(shown.dir, shown.taskId, path, line);
   };
   const discardDrafts = () => {
-    setShownDrafts([]);
+    setTaskDrafts([]);
     setSendError(null);
   };
-  // A refusal is about the task it was sent for.
   const shownTask = createMemo(() => {
     const shown = view();
     return shown && keyOf(shown);
   });
+  // A task's stored comments, read once it shows.
+  createEffect(
+    on(shownTask, (key) => {
+      const shown = view();
+      if (key && shown && !(key in drafts())) setDrafts((all) => ({ ...all, [key]: readDrafts(localStorage, shown.dir, shown.taskId) }));
+    }),
+  );
+  // A refusal is about the task it was sent for.
   createEffect(on(shownTask, () => setSendError(null), { defer: true }));
 
   // With the picker switched off, the window shows all changes.
@@ -370,7 +416,7 @@ export default function DiffApp() {
             <Show when={gitSettings().commits}>
               <label class="diff-bar-field">
                 <span>Show</span>
-                <select class="diff-bar-select" data-testid="diff-scope" onChange={(e) => pick(e.currentTarget.value)}>
+                <select ref={scopeSelect} class="diff-bar-select" data-testid="diff-scope" onChange={(e) => pick(e.currentTarget.value)}>
                   <option value="all" selected={shown().scope.kind === 'all'}>
                     All changes
                   </option>
@@ -416,7 +462,7 @@ export default function DiffApp() {
                   <button
                     type="button"
                     role="radio"
-                    aria-checked={layout() === choice.value ? 'true' : 'false'}
+                    aria-checked={(choice.value === 'split') === split() ? 'true' : 'false'}
                     disabled={!wide()}
                     onClick={() => showLayout(choice.value)}
                   >
@@ -433,34 +479,36 @@ export default function DiffApp() {
           when={message()}
           fallback={
             <>
-              <ul class="file-list diff-list" aria-label="Changed files">
+              <div class="diff-list">
                 <Show when={reviewing()}>
-                  <li class="diff-progress" data-testid="diff-viewed-count">
+                  <div class="diff-progress" data-testid="diff-viewed-count">
                     {`${viewedCount()} of ${files().length} viewed`}
                     <span
                       class="diff-progress-bar"
                       style={{ '--done': `${(viewedCount() / Math.max(files().length, 1)) * 100}%` }}
                       aria-hidden="true"
                     />
-                  </li>
+                  </div>
                 </Show>
-                <For each={files()}>
-                  {(file) => (
-                    <li>
-                      <button
-                        class="file-row"
-                        data-testid="diff-list-row"
-                        data-path={file.path}
-                        data-viewed={markOf(file) === 'viewed' ? '' : undefined}
-                        aria-current={selected() === file.path ? 'true' : undefined}
-                        onClick={() => select(file.path)}
-                      >
-                        <FileRowContent file={file} />
-                      </button>
-                    </li>
-                  )}
-                </For>
-              </ul>
+                <ul class="file-list" aria-label="Changed files">
+                  <For each={files()}>
+                    {(file) => (
+                      <li>
+                        <button
+                          class="file-row"
+                          data-testid="diff-list-row"
+                          data-path={file.path}
+                          data-viewed={markOf(file) === 'viewed' ? '' : undefined}
+                          aria-current={selected() === file.path ? 'true' : undefined}
+                          onClick={() => select(file.path)}
+                        >
+                          <FileRowContent file={file} />
+                        </button>
+                      </li>
+                    )}
+                  </For>
+                </ul>
+              </div>
               <div class="diff-files" ref={scroller}>
                 <For each={files()}>
                   {(file) => {
@@ -488,9 +536,9 @@ export default function DiffApp() {
           )}
         </Show>
       </div>
-      <Show when={gitSettings().comments && shownDrafts().length > 0}>
+      <Show when={gitSettings().comments && taskDrafts().length > 0}>
         <footer class="diff-review-bar" data-testid="diff-review-bar">
-          <span class="diff-review-count">{`Comments (${shownDrafts().length})`}</span>
+          <span class="diff-review-count">{`Comments (${taskDrafts().length})`}</span>
           <Show when={sendError()}>
             {(error) => (
               <span class="diff-review-error" role="alert" data-testid="diff-comments-error">

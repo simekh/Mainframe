@@ -101,13 +101,19 @@
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
-/* The panel's .file-list rows (app.css: .file-row, status colours, paths cut from the start), as a full-height column. */
+/* The left column: the review's progress over the panel's .file-list rows (app.css: .file-row, status colours, paths
+   cut from the start), the list at full height. */
 .diff-list {
-  max-height: none;
   padding: 8px 0;
   overflow-y: auto;
   background: var(--bg-input);
   border-right: 1px solid var(--border-subtle);
+}
+
+.diff-list .file-list {
+  max-height: none;
+  padding: 0;
+  overflow: visible;
 }
 
 .diff-list button {
@@ -440,6 +446,40 @@
 
 .diff-line .ln[data-comment='writing'] {
   background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.diff-line .ln:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: -2px;
+  color: var(--accent);
+  opacity: 1;
+}
+
+/* A comment whose lines don't show under it waits at the top of its file; one whose lines changed since steps back, its
+   quote showing what it was written on. */
+.diff-comment-aside {
+  position: static;
+  margin: 6px 0 6px 7ch;
+}
+
+.diff-comment-aside .diff-comment-delete {
+  margin-left: 0;
+}
+
+.diff-comment-aside[data-outdated] {
+  border-left-color: var(--fg-subtle);
+}
+
+.diff-comment-quote {
+  margin: 4px 0 0;
+  padding: 4px 8px;
+  max-height: 100px;
+  overflow: auto;
+  background: var(--bg-input);
+  border-radius: var(--radius-sm);
+  color: var(--fg-muted);
+  font: 12px/18px var(--font-mono);
+  white-space: pre;
 }
 
 /* A comment sits under the line it ends on, as wide as the window and not the code: a note pinned to the gutter, in

@@ -376,3 +376,47 @@ test("Open with an editor that can't be found says so on the file's heading", as
   );
   await app.close();
 });
+
+test('a line comment written from the keyboard is kept when the window closes and opens again', async () => {
+  const { app, rows } = await withTask();
+  const diff = await openFrom(app, rows.first());
+  const a = diff.locator('[data-testid=diff-file][data-path="a.txt"]');
+  const number = a.getByRole('button', { name: 'Comment on line 3 (new)' });
+
+  await number.press('Shift+F10');
+  await expect(a.getByTestId('diff-open-line')).toBeVisible();
+  await a.getByTestId('diff-open-line').press('Escape');
+  await number.press('Enter');
+  await a.getByTestId('diff-comment-box').locator('textarea').fill('Keep me');
+  await a.getByTestId('diff-comment-box').locator('textarea').press('ControlOrMeta+Enter');
+  await expect(a.getByTestId('diff-comment')).toContainText('Keep me');
+
+  await closeWith(app, diff, 'Escape');
+  const again = await openFrom(app, rows.first());
+  await expect(again.locator('[data-testid=diff-file][data-path="a.txt"]').getByTestId('diff-comment')).toContainText('Keep me');
+  await expect(again.getByTestId('diff-review-bar')).toContainText('Comments (1)');
+  await app.close();
+});
+
+test('a comment box folded away with its file lets Live refresh go on', async () => {
+  const { app, worktree, rows } = await withTask();
+  const diff = await openFrom(app, rows.first());
+  const b = diff.locator('[data-testid=diff-file][data-path="b.txt"]');
+  await b.locator('.diff-line').first().locator('.ln').nth(1).click();
+  await expect(b.getByTestId('diff-comment-box')).toHaveCount(1);
+  await b.getByTestId('diff-viewed').check();
+  await expect(b.getByTestId('diff-comment-box')).toHaveCount(0);
+
+  writeFileSync(join(worktree, 'c.txt'), 'c\n');
+  await expect(diff.getByTestId('diff-file')).toHaveCount(3, { timeout: 12_000 });
+  await app.close();
+});
+
+test('with Live refresh off, files have no Viewed box and nothing counts them', async () => {
+  const { app, rows } = await withTask({ welcomeSeen: true, git: { liveDiff: false } });
+  const diff = await openFrom(app, rows.first());
+  await expect(diff.getByTestId('diff-file')).toHaveCount(2);
+  await expect(diff.getByTestId('diff-viewed')).toHaveCount(0);
+  await expect(diff.getByTestId('diff-viewed-count')).toHaveCount(0);
+  await app.close();
+});

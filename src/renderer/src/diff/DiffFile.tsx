@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, createUniqueId, For, onCleanup, onMount, Show } from 'solid-js';
 import type { DiffLine, FileDiff } from '../../../shared/types';
 import { errorMessage } from '../bridgeError';
 import { theme } from '../theme/currentTheme';
@@ -14,10 +14,10 @@ const MARKER: Record<DiffLine['kind'], string> = { add: '+', remove: '−', cont
 
 type Side = DraftComment['side'];
 
-/** What a line's number does to open the file there: at once, or from the right-click menu it shows. */
+/** What a line's number does to open the file there: at once, or from the menu it shows at a point in the window. */
 interface LineOpen {
   open(): void;
-  menu(e: MouseEvent): void;
+  menu(at: { x: number; y: number }): void;
 }
 
 /** How long a refused open says why on the heading. */
@@ -28,14 +28,18 @@ const ALT_KEY = window.mainframe.platform === 'darwin' ? 'Option' : 'Alt';
 
 /** A file's line comments, as the window keeps them: null while Line comments is off in Settings. */
 export interface FileReview {
-  /** This file's saved comments. */
+  /** This file's saved comments that show under their lines. */
   drafts: DraftComment[];
+  /** Those whose lines changed since (`outdated`) or are not all shown: they show at the top of the file. */
+  aside: { draft: DraftComment; outdated: boolean }[];
   /** The comment being written on this file, if any, and what is written in it. */
   box: CommentBox | null;
   text: string;
   /** A click on a line's number: a new comment there, or with Shift the one being written stretched to it. */
   pick(side: Side, line: number, extend: boolean): void;
   setText(text: string): void;
+  /** The box is on screen, or gone from it (folded, or its line no longer shown). */
+  boxShown(shown: boolean): void;
   save(): void;
   cancel(): void;
   remove(id: string): void;
@@ -75,11 +79,10 @@ export default function DiffFile(props: {
       ? null
       : {
           open: () => open(at()),
-          menu: (e) => {
-            e.preventDefault();
+          menu: (point) => {
             menuLine = at();
-            menu.style.left = `${e.clientX}px`;
-            menu.style.top = `${e.clientY}px`;
+            menu.style.left = `${point.x}px`;
+            menu.style.top = `${point.y}px`;
             menu.showPopover();
             menu.querySelector('button')?.focus();
           },
@@ -105,6 +108,7 @@ export default function DiffFile(props: {
           data-testid="diff-open"
           disabled={deleted()}
           title={deleted() ? 'The file is deleted' : 'Open in your editor'}
+          aria-label={`Open ${props.file.path} in your editor`}
           onClick={() => open(null)}
         >
           Open
@@ -122,6 +126,25 @@ export default function DiffFile(props: {
         </Show>
       </h2>
       <Show when={props.mark !== 'viewed'}>
+        <Show when={props.review}>
+          {(review) => (
+            <For each={review().aside}>
+              {(item) => (
+                <div class="diff-comment diff-comment-aside" data-testid="diff-comment" data-outdated={item.outdated ? '' : undefined}>
+                  <div class="diff-comment-head">
+                    <span>{`${placeOf(item.draft)} (${item.draft.side})`}</span>
+                    <span class="diff-comment-hint">{item.outdated ? 'Outdated: these lines have changed' : 'Its lines are not shown here'}</span>
+                    <DeleteComment draft={item.draft} review={review()} />
+                  </div>
+                  <Show when={item.outdated}>
+                    <pre class="diff-comment-quote">{item.draft.quote.join('\n')}</pre>
+                  </Show>
+                  <p class="diff-comment-text">{item.draft.text}</p>
+                </div>
+              )}
+            </For>
+          )}
+        </Show>
         <Show
           when={noteText(props.file)}
           fallback={
@@ -214,14 +237,14 @@ function Hunk(props: {
         <For each={props.lines}>
           {(line) => {
             const target = () => commentTarget(line);
-            const lineNumber = (shown: number | null) => (
-              <LineNumber shown={shown} at={target()} review={props.review} open={opener(line)} />
+            const lineNumber = (side: Side, shown: number | null) => (
+              <LineNumber side={side} shown={shown} at={target()} review={props.review} open={opener(line)} />
             );
             return (
               <>
                 <div class="diff-line" data-kind={line.kind}>
-                  {lineNumber(line.oldLine)}
-                  {lineNumber(line.newLine)}
+                  {lineNumber('old', line.oldLine)}
+                  {lineNumber('new', line.newLine)}
                   <span class="mk">{MARKER[line.kind]}</span>
                   <Code line={line} tokens={tokensOf(line, target().side)} />
                 </div>
@@ -277,7 +300,13 @@ function Half(props: {
     <Show when={props.line} fallback={<div class="diff-line" data-kind="empty" aria-hidden="true" />}>
       {(line) => (
         <div class="diff-line" data-kind={line().kind}>
-          <LineNumber shown={numberOn(line(), props.side)} at={commentTarget(line())} review={props.review} open={props.open} />
+          <LineNumber
+            side={props.side}
+            shown={numberOn(line(), props.side)}
+            at={commentTarget(line())}
+            review={props.review}
+            open={props.open}
+          />
           <span class="mk">{MARKER[line().kind]}</span>
           <Code line={line()} tokens={props.tokens ?? undefined} />
         </div>
@@ -312,11 +341,18 @@ const covers = (c: { side: Side; from: number; to: number }, side: Side, line: n
   c.side === side && c.from <= line && line <= c.to;
 
 /**
- * A line's number, `shown` (none on the side a line doesn't have); while Line comments is on, a click comments on the
- * line `at` (its comment target), and it is marked while a comment takes the line in. With `open`, an Alt-click or the
- * right-click menu opens the file there.
+ * A line's number on `side`, `shown` (none on the side a line doesn't have); while Line comments is on, a click comments
+ * on the line `at` (its comment target), and it is marked while a comment takes the line in. With `open`, an Alt-click
+ * or the right-click menu opens the file there. From the keyboard, the target side's number is a button: Enter
+ * comments (Shift+Enter takes in more), and the Menu key or Shift+F10 shows the open menu.
  */
-function LineNumber(props: { shown: number | null; at: { side: Side; n: number }; review: FileReview | null; open: LineOpen | null }) {
+function LineNumber(props: {
+  side: Side;
+  shown: number | null;
+  at: { side: Side; n: number };
+  review: FileReview | null;
+  open: LineOpen | null;
+}) {
   const mark = () => {
     const review = props.review;
     if (!review) return undefined;
@@ -335,10 +371,51 @@ function LineNumber(props: { shown: number | null; at: { side: Side; n: number }
     if (!e.altKey) props.review?.pick(props.at.side, props.at.n, e.shiftKey);
     else props.open?.open();
   };
+  // One stop per line: the number its comment goes on.
+  const focusable = () => props.review !== null && props.shown !== null && props.side === props.at.side;
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      props.review?.pick(props.at.side, props.at.n, e.shiftKey);
+    } else if (props.open && (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey))) {
+      e.preventDefault();
+      const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+      props.open.menu({ x: rect.left, y: rect.bottom });
+    }
+  };
   return (
-    <span class="ln" data-comment={mark()} title={title()} onClick={onClick} onContextMenu={(e) => props.open?.menu(e)}>
+    <span
+      class="ln"
+      data-comment={mark()}
+      title={title()}
+      role={focusable() ? 'button' : undefined}
+      tabindex={focusable() ? 0 : undefined}
+      aria-label={focusable() ? `Comment on line ${props.at.n} (${props.at.side})` : undefined}
+      onClick={onClick}
+      onKeyDown={(e) => focusable() && onKey(e)}
+      onContextMenu={(e) => {
+        if (!props.open) return;
+        e.preventDefault();
+        props.open.menu({ x: e.clientX, y: e.clientY });
+      }}
+    >
       {props.shown}
     </span>
+  );
+}
+
+/** A saved comment's Delete, naming the lines it is on for a screen reader. */
+function DeleteComment(props: { draft: DraftComment; review: FileReview }) {
+  return (
+    <button
+      type="button"
+      class="diff-comment-delete"
+      data-testid="diff-comment-delete"
+      aria-label={`Delete the comment on ${placeOf(props.draft)}`}
+      onClick={() => props.review.remove(props.draft.id)}
+    >
+      Delete
+    </button>
   );
 }
 
@@ -354,9 +431,7 @@ function Notes(props: { review: FileReview | null; at: [Side, number | null][] }
               <div class="diff-comment" data-testid="diff-comment">
                 <div class="diff-comment-head">
                   <span>{`${placeOf(draft)} (${draft.side})`}</span>
-                  <button type="button" class="diff-comment-delete" data-testid="diff-comment-delete" onClick={() => review().remove(draft.id)}>
-                    Delete
-                  </button>
+                  <DeleteComment draft={draft} review={review()} />
                 </div>
                 <p class="diff-comment-text">{draft.text}</p>
               </div>
@@ -374,7 +449,14 @@ function Notes(props: { review: FileReview | null; at: [Side, number | null][] }
 /** The comment being written: its text, Save and Cancel. Esc in it cancels it without closing the window; Cmd/Ctrl+Enter saves. */
 function Box(props: { box: CommentBox; review: FileReview }) {
   let area!: HTMLTextAreaElement;
-  onMount(() => area.focus());
+  const heading = createUniqueId();
+  // Held from the start: the props may be gone by the time the box is.
+  const review = props.review;
+  onMount(() => {
+    review.boxShown(true);
+    area.focus();
+  });
+  onCleanup(() => review.boxShown(false));
   const empty = () => props.review.text.trim() === '';
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'Escape') {
@@ -389,12 +471,13 @@ function Box(props: { box: CommentBox; review: FileReview }) {
   return (
     <div class="diff-comment diff-comment-box" data-testid="diff-comment-box" on:keydown={onKey}>
       <div class="diff-comment-head">
-        <span>{`Comment on ${placeOf(props.box)} (${props.box.side})`}</span>
+        <span id={heading}>{`Comment on ${placeOf(props.box)} (${props.box.side})`}</span>
         <span class="diff-comment-hint">Shift-click a number to take in more lines</span>
       </div>
       <textarea
         ref={area}
         class="diff-comment-field"
+        aria-labelledby={heading}
         rows={2}
         placeholder="What should the agent change here?"
         value={props.review.text}

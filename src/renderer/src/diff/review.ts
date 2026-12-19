@@ -1,9 +1,12 @@
-import type { DiffLine } from '../../../shared/types';
+import type { DiffLine, DiffScope } from '../../../shared/types';
+import { readPerTask, writePerTask } from './perTask';
 
-/** A comment on a run of lines on one side of a file's diff, kept in the window until it is sent. */
+/** A comment on a run of lines on one side of a file's diff, kept for its task until it is sent or discarded. */
 export interface DraftComment {
   id: string;
   path: string;
+  /** What the window showed when it was written: its lines are numbered there. */
+  scope: DiffScope;
   /** Old for a removed line (the left side by side), new for an added or unchanged one. */
   side: 'old' | 'new';
   from: number;
@@ -32,6 +35,35 @@ export function linesOn(hunks: DiffLine[][], side: DraftComment['side'], from: n
   });
 }
 
+/** Whether two scopes are the same: the same kind, and for a commit the same one. */
+export const sameScope = (a: DiffScope, b: DiffScope) =>
+  a.kind === b.kind && (a.kind !== 'commit' || (b.kind === 'commit' && a.sha === b.sha));
+
+/**
+ * Where a saved comment shows in its file's lines as read now: under its last line when its lines read as they did
+ * (`placed`), apart when they changed since (`outdated`) or are not all shown (`hidden`, with less Context, say).
+ */
+export function draftPlace(draft: DraftComment, hunks: DiffLine[][]): 'placed' | 'outdated' | 'hidden' {
+  const now = linesOn(hunks, draft.side, draft.from, draft.to);
+  if (now.length !== draft.to - draft.from + 1) return 'hidden';
+  return now.every((line, i) => line === draft.quote[i]) ? 'placed' : 'outdated';
+}
+
+const DRAFTS_KEY = 'mainframe.drafts';
+
+/** The task's unsent comments, kept over a close of the window; none when it has no stored ones. */
+export const readDrafts = (storage: Pick<Storage, 'getItem'>, dir: string, taskId: string): DraftComment[] =>
+  readPerTask<DraftComment[]>(storage, DRAFTS_KEY, dir, taskId) ?? [];
+
+/** Stores the task's unsent comments, keeping only the tasks written last. */
+export const writeDrafts = (
+  storage: Pick<Storage, 'getItem' | 'setItem'>,
+  dir: string,
+  taskId: string,
+  drafts: DraftComment[],
+  now: number,
+) => writePerTask(storage, DRAFTS_KEY, dir, taskId, drafts, now);
+
 /** "line 4", or "lines 12–18". */
 export const placeOf = (c: { from: number; to: number }) => (c.from === c.to ? `line ${c.from}` : `lines ${c.from}–${c.to}`);
 
@@ -39,12 +71,15 @@ export const placeOf = (c: { from: number; to: number }) => (c.from === c.to ? `
 const QUOTE_LINES = 5;
 const QUOTE_CHARS = 200;
 
-/** The comments as one message to the task's agent: each under its file, lines and side, with what it quotes. */
+/**
+ * The comments as one message to the task's agent: each under its file, lines and side (and the commit, for one made
+ * on a commit), with what it quotes.
+ */
 export function reviewMessage(drafts: DraftComment[]): string {
   const sorted = [...drafts].sort((a, b) => (a.path === b.path ? a.from - b.from : a.path < b.path ? -1 : 1));
   const parts = sorted.map((d) =>
     [
-      `${d.path} ${placeOf(d)} (${d.side}):`,
+      `${d.path} ${placeOf(d)} (${d.side})${d.scope.kind === 'commit' ? ` in commit ${d.scope.sha.slice(0, 7)}` : ''}:`,
       ...d.quote.slice(0, QUOTE_LINES).map((line) => `> ${line.slice(0, QUOTE_CHARS)}`),
       d.text,
     ].join('\n'),
