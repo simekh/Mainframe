@@ -1,6 +1,7 @@
 import { createEffect, on, onCleanup } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
 import type { CardGitStatus } from '../../../shared/types';
+import { pollWhileVisible } from '../polling';
 import type { ProjectScope } from '../projects/projectContext';
 import { settingsView } from '../settings/settingsStore';
 
@@ -20,32 +21,18 @@ export function pollCardGit(project: ProjectScope): void {
   // Only the switch is tracked: the reads below, the pane's showing among them, start nothing over.
   createEffect(on(() => settingsView()?.git.cardStatus, (enabled) => {
     if (!enabled) return;
-    // Set once it is switched off or the board goes: a slow answer then shows nothing.
-    let cancelled = false;
-    let inFlight = false;
-    const refresh = () => {
-      if (inFlight || document.visibilityState !== 'visible' || !project.shown()) return;
-      inFlight = true;
-      window.mainframe
-        .cardGitStatus(project.dir)
-        .then((status) => {
-          if (!cancelled) setStore(project.dir, reconcile(status));
-        })
-        .catch((err: unknown) => console.warn(`[git] could not read the cards' git of ${project.dir}`, err))
-        .finally(() => {
-          inFlight = false;
-        });
-    };
-    // At once when the pane comes on screen, rather than at the next tick.
-    createEffect(on(project.shown, (shown) => shown && refresh(), { defer: true }));
-    const timer = setInterval(refresh, POLL_MS);
-    document.addEventListener('visibilitychange', refresh);
-    refresh();
-    onCleanup(() => {
-      cancelled = true;
-      clearInterval(timer);
-      document.removeEventListener('visibilitychange', refresh);
-      setStore(project.dir, undefined);
-    });
+    // Once it is switched off or the board goes, a slow answer shows nothing.
+    pollWhileVisible(
+      POLL_MS,
+      (current) =>
+        window.mainframe
+          .cardGitStatus(project.dir)
+          .then((status) => {
+            if (current()) setStore(project.dir, reconcile(status));
+          })
+          .catch((err: unknown) => console.warn(`[git] could not read the cards' git of ${project.dir}`, err)),
+      project.shown,
+    );
+    onCleanup(() => setStore(project.dir, undefined));
   }));
 }

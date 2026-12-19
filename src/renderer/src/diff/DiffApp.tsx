@@ -1,7 +1,8 @@
 import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show } from 'solid-js';
 import { pressed, SHORTCUTS, systemOf } from '../../../shared/shortcuts';
-import type { ChangedFile, DiffContext, DiffRequest, DiffScope, DiffView, FileDiff } from '../../../shared/types';
+import type { DiffContext, DiffRequest, DiffScope, DiffView, FileDiff } from '../../../shared/types';
 import { errorMessage } from '../bridgeError';
+import { pollWhileVisible } from '../polling';
 import { shortcutLetter } from '../keys';
 import { takesRead } from './applyView';
 import { resultMessage } from './diffText';
@@ -39,15 +40,6 @@ const LAYOUT_KEY = 'mainframe.diffLayout';
 const SPLIT_WIDTH = '(min-width: 900px)';
 /** How often the window asks git whether the task's files changed, while Live refresh is on. */
 const POLL_MS = 5000;
-
-/**
- * The shown files as git lists them, an untracked file without counts. Only the first poll after a view compares with
- * this, so a file written while the view was on its way isn't missed; later polls compare with the poll before.
- */
-const listingOf = (files: FileDiff[]): ChangedFile[] =>
-  files.map(({ path, status, added, removed, stamp }) =>
-    status === '?' ? { path, status, added: null, removed: null, stamp } : { path, status, added, removed, stamp },
-  );
 
 /**
  * The diff window's page: a bar with the scope picker, the Context choice and the layout over the task's changed files
@@ -164,33 +156,23 @@ export default function DiffApp() {
     on(pollKey, (key) => {
       const shown = view();
       if (!key || !shown) return;
-      let last = shown.result.kind === 'files' ? listingOf(shown.result.files) : null;
-      let cancelled = false;
-      let inFlight = false;
-      const poll = async () => {
-        const listing = await window.mainframe.changedFiles(shown.dir, shown.taskId, shown.scope);
-        // Null: no listing this time (the worktree may be gone); the window keeps what it shows.
-        if (cancelled || !listing || (last && sameListing(last, listing))) return;
-        // Not while a comment is being written: the files' rows would be made again under it, taking its focus.
-        if (writing()) return;
-        const current = view();
-        // Taken as seen only once its read shows, so a failed or dropped read is tried again at the next poll.
-        if (current && (await reread({ scope: current.scope, context: current.context }))) last = listing;
-      };
-      const pollIfVisible = () => {
-        if (inFlight || document.visibilityState !== 'visible') return;
-        inFlight = true;
-        poll()
-          .catch((err: unknown) => console.warn('[diff] could not list the changes', err))
-          .finally(() => (inFlight = false));
-      };
-      const timer = setInterval(pollIfVisible, POLL_MS);
-      document.addEventListener('visibilitychange', pollIfVisible);
-      pollIfVisible();
-      onCleanup(() => {
-        cancelled = true;
-        clearInterval(timer);
-        document.removeEventListener('visibilitychange', pollIfVisible);
+      const { dir, taskId, scope, result } = shown;
+      // The first poll compares with the listing the view was read with, so a file written while the view was on its
+      // way isn't missed; later polls compare with the poll before.
+      let last = result.kind === 'files' ? result.listed : null;
+      pollWhileVisible(POLL_MS, async (current) => {
+        try {
+          const listing = await window.mainframe.changedFiles(dir, taskId, scope);
+          // Null: no listing this time (the worktree may be gone); the window keeps what it shows.
+          if (!current() || !listing || (last && sameListing(last, listing))) return;
+          // Not while a comment is being written: the files' rows would be made again under it, taking its focus.
+          if (writing()) return;
+          const now = view();
+          // Taken as seen only once its read shows, so a failed or dropped read is tried again at the next poll.
+          if (now && (await reread({ scope: now.scope, context: now.context }))) last = listing;
+        } catch (err) {
+          console.warn('[diff] could not list the changes', err);
+        }
       });
     }),
   );

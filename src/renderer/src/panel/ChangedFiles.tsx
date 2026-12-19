@@ -1,8 +1,9 @@
 // Adapted from Parallel Code (MIT): src/components/ChangedFilesList.tsx (its polling) at 97c3558. See THIRD_PARTY_NOTICES.md.
-import { createEffect, createSignal, Index, on, onCleanup } from 'solid-js';
+import { createEffect, createSignal, Index, on } from 'solid-js';
 import type { ChangedFile } from '../../../shared/types';
 import FileRowContent from '../diff/FileRowContent';
 import LineCounts from '../diff/LineCounts';
+import { pollWhileVisible } from '../polling';
 import { useProject } from '../projects/projectContext';
 
 const POLL_MS = 5_000;
@@ -31,37 +32,22 @@ export default function ChangedFiles(props: {
       () => props.taskId,
       (taskId) => {
         if (!taskId) return;
-        // Set once the task is no longer selected: a slow answer then never shows under another.
-        let cancelled = false;
-        let inFlight = false;
-        const refresh = () => {
-          if (inFlight) return;
-          inFlight = true;
-          window.mainframe
-            .changedFiles(project.dir, taskId)
-            .then((files) => {
-              if (cancelled) return;
-              setKnown((all) => ({ ...all, [taskId]: files }));
-              props.onListed?.(taskId, files !== null);
-              if (files !== null && !seen().has(taskId)) setSeen((all) => new Set(all).add(taskId));
-            })
-            .catch((err: unknown) => console.warn(`[files] could not list the changes of task ${taskId}`, err))
-            .finally(() => {
-              inFlight = false;
-            });
-        };
-        // Every 5 s while the window and the project's pane show, and at once when the window shows again.
-        const refreshIfVisible = () => {
-          if (document.visibilityState === 'visible' && project.shown()) refresh();
-        };
-        const timer = setInterval(refreshIfVisible, POLL_MS);
-        document.addEventListener('visibilitychange', refreshIfVisible);
-        refresh();
-        onCleanup(() => {
-          cancelled = true;
-          clearInterval(timer);
-          document.removeEventListener('visibilitychange', refreshIfVisible);
-        });
+        // Every 5 s while the window and the project's pane show; a slow answer for a task no longer selected never
+        // shows under another.
+        pollWhileVisible(
+          POLL_MS,
+          (current) =>
+            window.mainframe
+              .changedFiles(project.dir, taskId)
+              .then((files) => {
+                if (!current()) return;
+                setKnown((all) => ({ ...all, [taskId]: files }));
+                props.onListed?.(taskId, files !== null);
+                if (files !== null && !seen().has(taskId)) setSeen((all) => new Set(all).add(taskId));
+              })
+              .catch((err: unknown) => console.warn(`[files] could not list the changes of task ${taskId}`, err)),
+          project.shown,
+        );
       },
     ),
   );
