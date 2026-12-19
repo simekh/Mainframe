@@ -2,22 +2,22 @@
 //
 // It starts Mainframe as the e2e tests do (e2e/launch.ts: a data folder of its own, a window that stays hidden on the
 // Mac) on two throwaway projects, with the real Claude Code, so the sessions' output is real, and plays the story
-// below while Playwright records the window. It needs Claude Code installed and logged in, and ffmpeg and ffprobe on
-// PATH. The sessions run with the user's own Claude Code settings, and leave their chats in Claude Code's own folder.
+// below while Playwright records the window. It needs a Mac, Claude Code installed and logged in, and ffmpeg and
+// ffprobe on PATH. The sessions run with the user's own Claude Code settings; Claude Code keeps their chats, and that
+// it trusts the two demo folders.
 import { copyFileSync, cpSync, mkdirSync, realpathSync, rmSync } from 'node:fs';
-import os from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { cleanUp, launchApp, removeAfterTest, setWindowWidth } from '../../e2e/launch';
 import { card, cardIn, git, ids, managerScreen, projectPane, railRow, rowButton, screen } from '../../e2e/tasks';
-import { cut, type Take } from './cut';
+import { cut, FLASH, type Take } from './cut';
 import { leaksIn, privateWords } from './leaks';
 
 const SIZE = { width: 1440, height: 900 };
 const repoRoot = join(__dirname, '..', '..');
 
 // Not os.tmpdir(): on a Mac that is a per-user folder with a long random name, which the sessions' paths would show.
-const DEMO_DIR = join(process.platform === 'win32' ? os.tmpdir() : '/tmp', 'mainframe-demo');
+const DEMO_DIR = '/tmp/mainframe-demo';
 
 /** Claude Code's own switches for a recording: no email or organisation in its header, no folder in its logo, no survey. */
 const SESSION_ENV = {
@@ -91,6 +91,20 @@ async function trustFolder(page: Page, dir: string): Promise<void> {
   await expect(state).toHaveText('Waiting for you', { timeout: 90_000 });
 }
 
+/** Turns the whole window FLASH for a moment, for the cut to find; resolves with when on the clock it turned. */
+const flash = (page: Page) =>
+  page.evaluate(async (colour) => {
+    const sheet = document.createElement('div');
+    sheet.style.cssText = `position: fixed; inset: 0; z-index: 2147483647; background: ${colour}`;
+    document.body.append(sheet);
+    // Two frames on, the window has drawn it.
+    await new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn)));
+    const turned = Date.now();
+    await new Promise((done) => setTimeout(done, 400));
+    sheet.remove();
+    return turned;
+  }, FLASH);
+
 /** Starts a task from the New Task box, typed at a pace a viewer can read; its id. */
 async function newTask(page: Page, pane: Locator, brief: string): Promise<string> {
   const before = await ids(page);
@@ -107,6 +121,8 @@ async function newTask(page: Page, pane: Locator, brief: string): Promise<string
 test.afterEach(cleanUp);
 
 test('records the demo', async () => {
+  // Elsewhere the window's 900 px include its title bar, and Windows keeps its temp folder inside the home folder.
+  expect(process.platform, 'npm run demo:record needs a Mac').toBe('darwin');
   const out = test.info().outputDir;
   rmSync(DEMO_DIR, { recursive: true, force: true });
   removeAfterTest(DEMO_DIR);
@@ -127,6 +143,7 @@ test('records the demo', async () => {
   }
   const pane = projectPane(page, trails);
   await pane.getByTestId('manager-fold').click();
+  const flashed = await flash(page);
   await pause(1500);
 
   const start = Date.now();
@@ -142,7 +159,9 @@ test('records the demo', async () => {
   const scan = async () => {
     for (const word of leaksIn(await shownText(page, [trails, recipes]), forbidden)) leaks.add(word);
   };
-  const watch = setInterval(() => void scan().catch(() => {}), 500);
+  // Five times a second: what a session shows more briefly than that can pass unseen, so the film is looked through too.
+  let missed = 0;
+  const watch = setInterval(() => void scan().catch(() => missed++), 200);
 
   // 1. The project, open, with nothing running.
   await pause(1500);
@@ -187,8 +206,9 @@ test('records the demo', async () => {
   await app.close();
 
   expect([...leaks], 'private words that were on screen').toEqual([]);
+  expect(missed, 'checks of the screen for private words that failed').toBe(0);
   const [mp4, still] = [join(out, 'demo.mp4'), join(out, 'demo-poster.png')];
-  const film = cut({ raw: await video.path(), take: { start, end, waits, poster }, mp4, poster: still });
+  const film = cut({ raw: await video.path(), take: { flash: flashed, start, end, waits, poster }, mp4, poster: still });
   console.log(`The film runs ${film.seconds.toFixed(1)} s and is ${(film.bytes / 1e6).toFixed(1)} MB.`);
   expect(film.seconds).toBeGreaterThanOrEqual(30);
   expect(film.seconds).toBeLessThanOrEqual(45);

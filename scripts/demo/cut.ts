@@ -1,8 +1,16 @@
 import { execFileSync } from 'node:child_process';
 import { statSync } from 'node:fs';
 
+/**
+ * The colour the take flashes the window in before the story, by its name in CSS and in ffmpeg: nothing else is all
+ * this colour. The recording shows it paler, as the display's colour profile makes it, so near it counts too.
+ */
+export const FLASH = 'magenta';
+
 /** What the story notes while it plays, each a time on the clock in ms. */
 export interface Take {
+  /** The moment the window turned FLASH: where that shows in the recording says when the recording began. */
+  flash: number;
   /** The story's first and last moment: the film is what lies between. */
   start: number;
   end: number;
@@ -46,23 +54,35 @@ function filterGraph(parts: Segment[]): string {
 
 const ffmpeg = (...args: string[]) => void execFileSync('ffmpeg', ['-y', '-v', 'error', ...args], { stdio: ['ignore', 'inherit', 'inherit'] });
 
-const probe = (file: string, entry: string) =>
-  execFileSync('ffprobe', ['-v', 'error', '-show_entries', entry, '-of', 'default=nw=1:nk=1', file], { encoding: 'utf8' }).trim();
+/**
+ * When on the clock the recording's first frame was shown. Playwright doesn't say, and the first frame comes a moment
+ * after the recording starts, so it is counted back from where the take's flash shows.
+ */
+function recordingStart(raw: string, flash: number): number {
+  const allFlash = `format=rgba,colorkey=${FLASH}:0.4:0,alphaextract,blackdetect=d=0.1:pic_th=0.99`;
+  const found = execFileSync(
+    'ffmpeg',
+    ['-v', 'error', '-i', raw, '-vf', `${allFlash},metadata=print:key=lavfi.black_start:file=-`, '-an', '-f', 'null', '-'],
+    { encoding: 'utf8' },
+  );
+  const shown = /lavfi\.black_start=([\d.]+)/.exec(found);
+  if (!shown) throw new Error(`${raw} doesn't show the flash its take began with`);
+  return flash - Number(shown[1]) * 1000;
+}
 
 /**
  * Cuts the recording `raw` (Playwright's WebM) into the film `mp4` (H.264, no sound, under 10 MB) and the still
  * `poster`, with the ffmpeg and ffprobe on PATH; resolves with the film's length and size.
  */
 export function cut(o: { raw: string; take: Take; mp4: string; poster: string }): { seconds: number; bytes: number } {
-  // Playwright stamps the WebM with the time on the clock its first frame stands for.
-  const recordingStart = Date.parse(probe(o.raw, 'format_tags=creation_time'));
-  if (Number.isNaN(recordingStart)) throw new Error(`${o.raw} doesn't say when its recording began`);
+  const began = recordingStart(o.raw, o.take.flash);
   ffmpeg(
-    '-i', o.raw, '-filter_complex', filterGraph(segments(o.take, recordingStart)), '-map', '[film]', '-an',
+    '-i', o.raw, '-filter_complex', filterGraph(segments(o.take, began)), '-map', '[film]', '-an',
     '-c:v', 'libx264', '-preset', 'slow', '-crf', '20', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', o.mp4,
   );
   const bytes = statSync(o.mp4).size;
   if (bytes >= MAX_BYTES) throw new Error(`${o.mp4} is over 10 MB: shorten the story`);
-  ffmpeg('-ss', String((o.take.poster - recordingStart) / 1000), '-i', o.raw, '-frames:v', '1', o.poster);
-  return { seconds: Number(probe(o.mp4, 'format=duration')), bytes };
+  ffmpeg('-ss', String((o.take.poster - began) / 1000), '-i', o.raw, '-frames:v', '1', o.poster);
+  const seconds = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', o.mp4], { encoding: 'utf8' });
+  return { seconds: Number(seconds), bytes };
 }

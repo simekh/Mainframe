@@ -8,7 +8,7 @@ import os from 'node:os';
 export function privateWords(): string[] {
   const gitGlobal = (key: string) => {
     try {
-      return execFileSync('git', ['config', '--global', key], { encoding: 'utf8' }).trim();
+      return execFileSync('git', ['config', '--global', '--includes', key], { encoding: 'utf8' }).trim();
     } catch {
       return '';
     }
@@ -20,11 +20,16 @@ export function privateWords(): string[] {
     gitGlobal('user.email'),
     ...gitGlobal('user.name').split(/\s+/),
   ];
-  return [...new Set(words.filter((word) => word.length > 2))];
+  // An initial names nobody, and would be found everywhere.
+  return [...new Set(words.filter((word) => word.length > 1))];
 }
 
-/** The words the text shows, whatever their capitals. A word inside a longer one doesn't count: "jan" in "January". */
+/**
+ * The words the text shows, whatever their capitals. A word inside a longer one doesn't count ("jan" in "January"),
+ * and one a terminal broke across two rows does.
+ */
 export function leaksIn(text: string, words: string[]): string[] {
+  const rowsJoined = text.replace(/\s*\n\s*/g, '');
   const alone = (word: string) => `(?<![\\p{L}\\p{N}])${word.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}(?![\\p{L}\\p{N}])`;
-  return words.filter((word) => new RegExp(alone(word), 'iu').test(text));
+  return words.filter((word) => [text, rowsJoined].some((shown) => new RegExp(alone(word), 'iu').test(shown)));
 }

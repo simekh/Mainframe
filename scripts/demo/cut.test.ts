@@ -3,7 +3,7 @@ import { segments, type Take } from './cut';
 
 // The recording began at 4 s on the clock; the story ran from 10 s to 38 s.
 const RECORDING_START = 4_000;
-const take = (waits: Take['waits']): Take => ({ start: 10_000, end: 38_000, waits, poster: 20_000 });
+const take = (waits: Take['waits']): Take => ({ flash: 5_000, start: 10_000, end: 38_000, waits, poster: 20_000 });
 
 describe('segments', () => {
   test.each([
