@@ -3,6 +3,8 @@ import {
   AGENT_NAMES,
   AGENT_ORDER,
   type AgentName,
+  GIT_FLAGS,
+  type GitFlag,
   type GitSettings,
   type SettingsView,
   type SyncModel,
@@ -260,16 +262,14 @@ function NotificationsSection(props: { on: boolean }) {
   );
 }
 
-type GitFlag = Exclude<keyof GitSettings, 'editor'>;
-
-const GIT_FLAG_LABELS: [GitFlag, string][] = [
-  ['colours', 'Colours in the diff window'],
-  ['liveDiff', 'Refresh the diff window, and viewed marks'],
-  ['comments', 'Line comments sent to the session'],
-  ['commits', 'Commit picker in the diff window'],
-  ['cardStatus', 'Git status on cards'],
-  ['buttons', 'Commit, push and merge buttons'],
-];
+const GIT_FLAG_LABELS: Record<GitFlag, string> = {
+  colours: 'Colours in the diff window',
+  liveDiff: 'Refresh the diff window, and viewed marks',
+  comments: 'Line comments sent to the session',
+  commits: 'Commit picker in the diff window',
+  cardStatus: 'Git status on cards',
+  buttons: 'Commit, push and merge buttons',
+};
 
 /** Each code-review and git feature's switch, and the command a file opens with. */
 function GitSection(props: { git: GitSettings }) {
@@ -283,8 +283,8 @@ function GitSection(props: { git: GitSettings }) {
       <h3 id="settings-git" class="settings-title">
         Git
       </h3>
-      <For each={GIT_FLAG_LABELS}>
-        {([field, label]) => (
+      <For each={GIT_FLAGS}>
+        {(field) => (
           <>
             <div class="settings-row">
               <label class="settings-agent-name">
@@ -300,7 +300,7 @@ function GitSection(props: { git: GitSettings }) {
                     save({ [field]: on });
                   }}
                 />
-                {label}
+                {GIT_FLAG_LABELS[field]}
               </label>
             </div>
             <Show when={field === 'buttons'}>

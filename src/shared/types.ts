@@ -159,18 +159,15 @@ export interface TerminalText { fontSize: number; lineHeight: number; font: Term
 export const TERMINAL_TEXT_DEFAULT: TerminalText = { fontSize: 13, lineHeight: 1.5, font: 'jetbrains-mono' };
 export const TERMINAL_TEXT_LIMITS = { fontSize: { min: 10, max: 20, step: 1 }, lineHeight: { min: 1, max: 1.6, step: 0.1 } } as const;
 
-/** Settings → Git: each code-review and git feature's switch, and the command files open in. */
-export interface GitSettings {
-  colours: boolean;
-  liveDiff: boolean;
-  comments: boolean;
-  commits: boolean;
-  cardStatus: boolean;
-  /** Off by default: these run git outside the agent. */
-  buttons: boolean;
-  /** Empty: the system's default app. Otherwise a command with `{file}` and `{line}` in it. */
-  editor: string;
-}
+/** Settings → Git's switches, in the order Settings lists them. */
+export const GIT_FLAGS = ['colours', 'liveDiff', 'comments', 'commits', 'cardStatus', 'buttons'] as const;
+export type GitFlag = (typeof GIT_FLAGS)[number];
+
+/**
+ * Settings → Git: each code-review and git feature's switch (`buttons` off by default: they run git outside the agent),
+ * and `editor`, the command files open in: empty for the system's default app, otherwise one with `{file}` and `{line}`.
+ */
+export type GitSettings = Record<GitFlag, boolean> & { editor: string };
 
 export const GIT_SETTINGS_DEFAULT: GitSettings = { colours: true, liveDiff: true, comments: true, commits: true, cardStatus: true, buttons: false, editor: '' };
 

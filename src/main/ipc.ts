@@ -4,7 +4,7 @@ import { ipcMain, shell } from 'electron';
 import { IPC } from '../shared/ipc';
 import { isImageFile } from '../shared/imageLabels';
 import { isThemeName } from '../shared/theme';
-import { isAgentName, type AgentChoice, type AgentName, type DiffRequest, type DiffScope, type DiffView, isDiffContext, type GitIdentity, type GitSettings, type ImageEntry, type Ping, type RendererConfig, type TaskAttachment, type TodoItemRef, type TerminalFont, type TerminalText, type TodoNoteDraft } from '../shared/types';
+import { isAgentName, type AgentChoice, type AgentName, type DiffRequest, type DiffScope, type DiffView, isDiffContext, type GitIdentity, type ImageEntry, type Ping, type RendererConfig, type TaskAttachment, type TodoItemRef, type TerminalFont, type TerminalText, type TodoNoteDraft } from '../shared/types';
 import { resolveClipboardPaste, type ClipboardReader } from './clipboard';
 import { readImages, recordImages, unchanged } from './images/imageLog';
 import { openLink } from './links';
@@ -14,6 +14,7 @@ import type { ProjectRegistry, RegisteredProject } from './projectRegistry';
 import type { SessionExit, SessionHost } from './pty/sessionHost';
 import type { AgentSettingPatch, AgentsInUse } from './setup/agentsInUse';
 import type { SetupFlow } from './setup/setupFlow';
+import { gitSettings } from './setup/settings';
 import type { TaskService } from './tasks/taskService';
 import { CARD_EDIT, NEW_CARD, TRELLO_PICK } from './todo/todoSchema';
 import type { TodoService } from './todo/todoService';
@@ -21,9 +22,6 @@ import type { TrelloApi } from './todo/trello/trelloApi';
 import type { TrelloAuth } from './todo/trello/trelloAuth';
 import { boardChoices, listBoards } from './todo/trello/trelloSource';
 import type { Updates } from './updates/updates';
-
-/** Settings → Git's switches: the page may send only these, each a boolean. */
-const GIT_FLAGS = ['colours', 'liveDiff', 'comments', 'commits', 'cardStatus', 'buttons'] as const;
 
 /** A scope the page sent: All, Uncommitted, or a commit named by a string; anything else is refused. git.ts checks the commit. */
 function diffScopeOf(raw: unknown): DiffScope {
@@ -202,11 +200,8 @@ export function registerSettingsIpc(agents: AgentsInUse, pickAgent: (name: Agent
     agents.setTheme(name);
   });
   ipcMain.handle(IPC.setGit, (_e, raw: unknown) => {
-    const fields = (raw ?? {}) as Record<string, unknown>;
-    const patch: Partial<GitSettings> = {};
-    for (const key of GIT_FLAGS) if (typeof fields[key] === 'boolean') patch[key] = fields[key];
-    if (typeof fields.editor === 'string') patch.editor = fields.editor;
-    agents.setGit(patch);
+    // Only the switches, each a boolean, and the editor as a string: anything else the page sends is dropped.
+    agents.setGit(gitSettings.parse(raw) ?? {});
   });
   ipcMain.handle(IPC.opencodeChoices, () => agents.opencodeChoices());
   ipcMain.handle(IPC.taskModelChoices, (_e, agent: unknown) => agents.taskModelChoices(agentOf(agent)));
