@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-Fixed: On a Mac, banners that still showed Electron's icon show Mainframe's; the Mac app can't update itself to this version, so download it once from its release page and allow its notifications again.
+Fixed: On a Mac, banners that still showed Electron's icon show Mainframe's; on a Mac, don't use Install for this version (it ends your sessions, then fails), but download it from its release page, then allow its notifications again and click Always Allow if macOS asks about Mainframe's stored sign-in.
 
 ## 0.5.0 · 18 Dec 2026
 
