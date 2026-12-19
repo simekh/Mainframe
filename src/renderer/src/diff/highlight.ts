@@ -1,0 +1,139 @@
+import type { HighlighterCore } from 'shiki/core';
+import type { ThemeName } from '../../../shared/theme';
+import type { DiffLine } from '../../../shared/types';
+
+/**
+ * Colours by language for the diff window, with Shiki. Nothing here loads Shiki until the first hunk is coloured, so a
+ * window with Colours off loads none of it; then each language and theme loads once, on first use.
+ */
+
+// One literal import per id: Vite can't bundle a computed path.
+const LANGS = {
+  typescript: () => import('@shikijs/langs/typescript'),
+  tsx: () => import('@shikijs/langs/tsx'),
+  javascript: () => import('@shikijs/langs/javascript'),
+  jsx: () => import('@shikijs/langs/jsx'),
+  json: () => import('@shikijs/langs/json'),
+  jsonc: () => import('@shikijs/langs/jsonc'),
+  markdown: () => import('@shikijs/langs/markdown'),
+  css: () => import('@shikijs/langs/css'),
+  scss: () => import('@shikijs/langs/scss'),
+  less: () => import('@shikijs/langs/less'),
+  html: () => import('@shikijs/langs/html'),
+  vue: () => import('@shikijs/langs/vue'),
+  svelte: () => import('@shikijs/langs/svelte'),
+  python: () => import('@shikijs/langs/python'),
+  ruby: () => import('@shikijs/langs/ruby'),
+  go: () => import('@shikijs/langs/go'),
+  rust: () => import('@shikijs/langs/rust'),
+  java: () => import('@shikijs/langs/java'),
+  kotlin: () => import('@shikijs/langs/kotlin'),
+  swift: () => import('@shikijs/langs/swift'),
+  c: () => import('@shikijs/langs/c'),
+  cpp: () => import('@shikijs/langs/cpp'),
+  csharp: () => import('@shikijs/langs/csharp'),
+  php: () => import('@shikijs/langs/php'),
+  shellscript: () => import('@shikijs/langs/shellscript'),
+  powershell: () => import('@shikijs/langs/powershell'),
+  yaml: () => import('@shikijs/langs/yaml'),
+  toml: () => import('@shikijs/langs/toml'),
+  xml: () => import('@shikijs/langs/xml'),
+  sql: () => import('@shikijs/langs/sql'),
+  dart: () => import('@shikijs/langs/dart'),
+  lua: () => import('@shikijs/langs/lua'),
+  r: () => import('@shikijs/langs/r'),
+  scala: () => import('@shikijs/langs/scala'),
+  elixir: () => import('@shikijs/langs/elixir'),
+  erlang: () => import('@shikijs/langs/erlang'),
+  haskell: () => import('@shikijs/langs/haskell'),
+  clojure: () => import('@shikijs/langs/clojure'),
+  groovy: () => import('@shikijs/langs/groovy'),
+  terraform: () => import('@shikijs/langs/terraform'),
+  graphql: () => import('@shikijs/langs/graphql'),
+  proto: () => import('@shikijs/langs/proto'),
+  docker: () => import('@shikijs/langs/docker'),
+  make: () => import('@shikijs/langs/make'),
+};
+
+export type LangId = keyof typeof LANGS;
+
+const BY_EXTENSION: Record<string, LangId> = {
+  ts: 'typescript', mts: 'typescript', cts: 'typescript', tsx: 'tsx',
+  js: 'javascript', mjs: 'javascript', cjs: 'javascript', jsx: 'jsx',
+  json: 'json', jsonc: 'jsonc', md: 'markdown',
+  css: 'css', scss: 'scss', less: 'less', html: 'html', htm: 'html', vue: 'vue', svelte: 'svelte',
+  py: 'python', rb: 'ruby', go: 'go', rs: 'rust', java: 'java', kt: 'kotlin', kts: 'kotlin', swift: 'swift',
+  c: 'c', h: 'c', cc: 'cpp', cpp: 'cpp', cxx: 'cpp', hpp: 'cpp', hh: 'cpp', cs: 'csharp', php: 'php',
+  sh: 'shellscript', bash: 'shellscript', zsh: 'shellscript', ps1: 'powershell',
+  yaml: 'yaml', yml: 'yaml', toml: 'toml', xml: 'xml', sql: 'sql', dart: 'dart', lua: 'lua', r: 'r',
+  scala: 'scala', ex: 'elixir', exs: 'elixir', erl: 'erlang', hs: 'haskell', clj: 'clojure',
+  groovy: 'groovy', gradle: 'groovy', tf: 'terraform', graphql: 'graphql', gql: 'graphql', proto: 'proto',
+};
+
+const BY_NAME: Record<string, LangId> = { Dockerfile: 'docker', Makefile: 'make' };
+
+/** The language a file's path names, by its extension and then its name, or null when it is none of these. */
+export function languageOf(path: string): LangId | null {
+  const name = path.slice(path.lastIndexOf('/') + 1);
+  const dot = name.lastIndexOf('.');
+  const extension = dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
+  return Object.hasOwn(BY_EXTENSION, extension) ? BY_EXTENSION[extension] : (BY_NAME[name] ?? null);
+}
+
+/** The Shiki theme under each of Mainframe's. */
+export const SHIKI_THEME: Record<ThemeName, string> = { ember: 'vitesse-black', midnight: 'github-dark-default' };
+
+const THEMES = {
+  ember: () => import('@shikijs/themes/vitesse-black'),
+  midnight: () => import('@shikijs/themes/github-dark-default'),
+} satisfies Record<ThemeName, unknown>;
+
+export interface Token {
+  text: string;
+  color?: string;
+}
+
+let highlighter: Promise<HighlighterCore> | null = null;
+const loaded = new Map<string, Promise<void>>();
+
+function highlighterFor(lang: LangId, theme: ThemeName): Promise<HighlighterCore> {
+  highlighter ??= Promise.all([import('shiki/core'), import('shiki/engine/javascript')]).then(
+    ([{ createHighlighterCore }, { createJavaScriptRegexEngine }]) =>
+      createHighlighterCore({ themes: [], langs: [], engine: createJavaScriptRegexEngine({ forgiving: true }) }),
+  );
+  const once = (key: string, load: (h: HighlighterCore) => Promise<void>) =>
+    highlighter!.then((h) => {
+      if (!loaded.has(key)) loaded.set(key, load(h));
+      return loaded.get(key)!.then(() => h);
+    });
+  return Promise.all([
+    once(`lang:${lang}`, (h) => h.loadLanguage(LANGS[lang]())),
+    once(`theme:${theme}`, (h) => h.loadTheme(THEMES[theme]())),
+  ]).then(([h]) => h);
+}
+
+/**
+ * The hunk's lines as coloured tokens, one list per line in hunk order. Each side (old, new) is read as one piece of
+ * code, so a string or comment spanning lines colours right: a removed line takes its old side's tokens, an added or
+ * context line its new side's.
+ */
+export async function highlightHunk(hunk: DiffLine[], lang: LangId, theme: ThemeName): Promise<Token[][]> {
+  const h = await highlighterFor(lang, theme);
+  const tokenize = (side: number[]) =>
+    h
+      .codeToTokensBase(side.map((i) => hunk[i].text).join('\n'), {
+        lang,
+        theme: SHIKI_THEME[theme],
+        tokenizeMaxLineLength: 1000,
+        tokenizeTimeLimit: 500,
+      })
+      .map((line) => line.map((t): Token => ({ text: t.content, color: t.color })));
+  const oldSide = hunk.flatMap((l, i) => (l.kind === 'add' ? [] : [i]));
+  const newSide = hunk.flatMap((l, i) => (l.kind === 'remove' ? [] : [i]));
+  const oldTokens = tokenize(oldSide);
+  const newTokens = tokenize(newSide);
+  const result: Token[][] = [];
+  oldSide.forEach((line, n) => (result[line] = oldTokens[n] ?? []));
+  newSide.forEach((line, n) => (result[line] = newTokens[n] ?? []));
+  return result;
+}

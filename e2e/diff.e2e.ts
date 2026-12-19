@@ -203,3 +203,19 @@ test("closing Mainframe's window with the diff window open ends the app", async 
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.getParentWindow() === null)!.close());
   await ended;
 });
+
+test('code shows in colour, and turning Colours off in Settings takes it away in the open window', async () => {
+  const { app, page, worktree, rows } = await withTask();
+  writeFileSync(join(worktree, 'c.ts'), 'const x = 1;\n');
+  await expect(rows).toHaveCount(3, { timeout: 12_000 });
+  const diff = await openFrom(app, rows.first());
+  const coloured = diff.locator('[data-path="c.ts"] .code span[style*="color"]');
+  await expect(coloured.first()).toBeVisible();
+
+  await page.getByTestId('settings-open').first().click();
+  await page.getByTestId('settings-git-colours').uncheck();
+  await expect(page.getByTestId('settings-git-colours')).not.toBeChecked();
+  await expect(coloured).toHaveCount(0);
+  await expect(diff.locator('[data-path="c.ts"] .code')).toHaveText('const x = 1;');
+  await app.close();
+});

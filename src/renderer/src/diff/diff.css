@@ -170,13 +170,16 @@
   user-select: text;
 }
 
+/* The tint and an edge in the gutter mark a line as added or removed, so they still read once its code is in colour. */
 .diff-line[data-kind='add'] {
   background: color-mix(in srgb, var(--success) 12%, transparent);
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--success) 70%, transparent);
   color: var(--success);
 }
 
 .diff-line[data-kind='remove'] {
   background: color-mix(in srgb, var(--error) 12%, transparent);
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--error) 70%, transparent);
   color: var(--error);
 }
 
