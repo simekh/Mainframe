@@ -543,9 +543,8 @@ export function computer(o: { git?: boolean; identity?: boolean } = {}) {
     USERPROFILE: home,
     APPDATA: home,
     // Agents' installers (WinGet's links, Codex's) put them under LOCALAPPDATA: the empty home, so none of the
-    // developer's is found. Without git, Git for Windows' own folders, which Mainframe also looks in, are there too.
+    // developer's is found.
     ...(process.platform === 'win32' && { LOCALAPPDATA: home }),
-    ...(o.git === false && process.platform === 'win32' && { ProgramFiles: home }),
     // Git's global settings are in the empty home alone, whatever the developer's XDG_CONFIG_HOME.
     XDG_CONFIG_HOME: join(home, '.config'),
     // Git's name and email, so a first start doesn't ask for them; `identity: false` leaves git without.
