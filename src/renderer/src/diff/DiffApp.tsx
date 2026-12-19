@@ -201,9 +201,10 @@ export default function DiffApp() {
     const changed = shown.result.files.filter((f) => markState(stored, f) === 'changed').map((f) => f.path);
     for (const path of changed) delete stored[path];
     if (changed.length > 0) writeMarks(localStorage, shown.dir, shown.taskId, stored, Date.now());
-    const before = task === marksTask ? [...changedSince()] : [];
+    // Through the setter, so the effect doesn't depend on what it sets.
+    const same = task === marksTask;
+    setChangedSince((before) => new Set([...(same ? before : []), ...changed]));
     marksTask = task;
-    setChangedSince(new Set([...before, ...changed]));
     setMarks(stored);
   });
   const markOf = (file: FileDiff) => {
