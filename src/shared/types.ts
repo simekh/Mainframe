@@ -159,7 +159,6 @@ export interface TerminalText { fontSize: number; lineHeight: number; font: Term
 export const TERMINAL_TEXT_DEFAULT: TerminalText = { fontSize: 13, lineHeight: 1.5, font: 'jetbrains-mono' };
 export const TERMINAL_TEXT_LIMITS = { fontSize: { min: 10, max: 20, step: 1 }, lineHeight: { min: 1, max: 1.6, step: 0.1 } } as const;
 
-/** What the Settings dialog shows, for the whole app. */
 /** Settings → Git: each code-review and git feature's switch, and the command files open in. */
 export interface GitSettings {
   colours: boolean;
@@ -175,6 +174,7 @@ export interface GitSettings {
 
 export const GIT_SETTINGS_DEFAULT: GitSettings = { colours: true, liveDiff: true, comments: true, commits: true, cardStatus: true, buttons: false, editor: '' };
 
+/** What the Settings dialog shows, for the whole app. */
 export interface SettingsView {
   agents: Record<AgentName, AgentView>;
   /** The saved default, which the choice shows. */ defaultAgent: AgentName;

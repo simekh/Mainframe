@@ -12,8 +12,11 @@ window.mainframe.onSettings((view) => {
   setGitSettings(view.git);
 });
 // A change sent while this was asked for is newer than the answer.
-void window.mainframe.getSettings().then((view) => {
-  if (!changed) setGitSettings(view.git);
-});
+window.mainframe
+  .getSettings()
+  .then((view) => {
+    if (!changed) setGitSettings(view.git);
+  })
+  .catch((err: unknown) => console.warn('[diff] could not get the settings', err));
 
 export { gitSettings };
