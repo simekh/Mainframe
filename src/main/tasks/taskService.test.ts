@@ -87,6 +87,7 @@ function setup(gitOverrides: Partial<GitQueries> = {}, platform: NodeJS.Platform
     taskCommits: async () => [],
     taskDiff: async () => ({ files: [], listed: [], commits: [] }),
     cardBase: async () => 'base-sha',
+    isWorktree: async (path) => existsSync(path),
     addWorktree: async () => {},
     fetchBase: async () => {},
     taskGitState: async () => ({ branch: 'unmerged', tip: 'tip', uncommitted: [], elsewhere: false, unsaved: [] }),
@@ -3915,6 +3916,7 @@ describe('the side panel git buttons', () => {
 
   it.each<[string, Partial<GitQueries>, boolean, string]>([
     ['its worktree is gone', {}, true, 'This task has no worktree'],
+    ['its folder is no worktree', { isWorktree: async () => false }, false, 'This task has no worktree'],
     ['the repository has no remote', { pushRemote: async () => null }, false, 'This repository has no remote to push to'],
   ])('pushTask is refused when %s, and pushes nothing', async (_n, git, removed, error) => {
     const t = await withWorktree(git);

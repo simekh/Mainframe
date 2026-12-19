@@ -1148,7 +1148,7 @@ export class TaskService {
 
   /** What the side panel's git buttons would act on for the task. */
   async gitActions(taskId: string): Promise<GitActions> {
-    const task = this.buttonTask(taskId);
+    const task = await this.buttonTask(taskId);
     const [remote, base] = await Promise.all([this.deps.git.pushRemote(this.deps.projectDir, task.branch), this.deps.git.baseBranch(this.deps.projectDir)]);
     const behind = base === null ? 0 : await this.deps.git.behindBase(this.deps.projectDir, task.branch, base);
     return { remote, base, behind };
@@ -1156,13 +1156,13 @@ export class TaskService {
 
   /** Commits everything in the task's worktree, once its session's turn is over. */
   async commitTask(taskId: string, message: string): Promise<void> {
-    const task = this.buttonTask(taskId);
+    const task = await this.buttonTask(taskId);
     this.refuseWhileWorking(taskId, 'commit');
     await this.deps.git.commitAll(task.worktreePath, message);
   }
 
   async pushTask(taskId: string): Promise<void> {
-    const task = this.buttonTask(taskId);
+    const task = await this.buttonTask(taskId);
     const remote = await this.deps.git.pushRemote(this.deps.projectDir, task.branch);
     if (remote === null) throw new Error('This repository has no remote to push to');
     await this.deps.git.pushBranch(task.worktreePath, remote, task.branch);
@@ -1170,23 +1170,23 @@ export class TaskService {
 
   /** Fast-forwards the base to the task's branch, then checks the round, which may find the task merged. */
   async mergeTask(taskId: string): Promise<void> {
-    const task = this.buttonTask(taskId);
+    const task = await this.buttonTask(taskId);
     await this.deps.git.mergeIntoBase(this.deps.projectDir, task.branch, await this.baseOrThrow());
     void this.checkRound();
   }
 
   /** Merges the base into the task's worktree, once its session's turn is over. */
   async updateTask(taskId: string): Promise<void> {
-    const task = this.buttonTask(taskId);
+    const task = await this.buttonTask(taskId);
     this.refuseWhileWorking(taskId, 'update');
     await this.deps.git.updateFromBase(task.worktreePath, await this.baseOrThrow());
   }
 
-  /** The task a git button acts on: only while the buttons are on and its worktree is there. */
-  private buttonTask(taskId: string): TaskRecord {
+  /** The task a git button acts on: only while the buttons are on and its worktree is there (not a folder left behind). */
+  private async buttonTask(taskId: string): Promise<TaskRecord> {
     const task = this.find(taskId);
     if (!this.deps.agents.gitSettings().buttons) throw new Error('Git buttons are off in Settings');
-    if (!existsSync(task.worktreePath)) throw new Error('This task has no worktree');
+    if (!(await this.deps.git.isWorktree(task.worktreePath))) throw new Error('This task has no worktree');
     return task;
   }
 

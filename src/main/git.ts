@@ -637,15 +637,17 @@ async function trackedChanges(dir: string): Promise<boolean> {
   return (await git(dir, [...NO_INDEX_REFRESH, 'status', '--porcelain', '--untracked-files=no'])).trim() !== '';
 }
 
-/** A folder left behind inside the main checkout is no worktree: git run there would act on the main checkout. */
-async function refuseNoWorktree(worktreePath: string): Promise<void> {
-  if (!(await isWorktreeTop(worktreePath).catch(() => false))) throw new Error('This task has no worktree');
+/**
+ * Whether the path is a work tree's top. A missing folder is not, nor is one left behind inside the main checkout:
+ * git run there would act on the main checkout.
+ */
+export async function isWorktree(path: string): Promise<boolean> {
+  return isWorktreeTop(path).catch(() => false);
 }
 
 /** Commits everything in the worktree, untracked files too; rejects with git's (or a hook's) words. */
 export async function commitAll(worktreePath: string, message: string): Promise<void> {
   if (message.trim() === '') throw new Error('Write a commit message');
-  await refuseNoWorktree(worktreePath);
   if ((await uncommittedPaths(worktreePath)).length === 0) throw new Error('Nothing to commit');
   await git(worktreePath, ['add', '-A']).catch(withGitMessage);
   await git(worktreePath, ['commit', '-m', message]).catch(withGitMessage);
@@ -711,7 +713,6 @@ export async function mergeIntoBase(projectDir: string, branch: string, base: st
  * with git's words (a conflict's are on stdout). Refused with uncommitted changes, which an abort may not bring back.
  */
 export async function updateFromBase(worktreePath: string, base: string): Promise<void> {
-  await refuseNoWorktree(worktreePath);
   if (await trackedChanges(worktreePath)) throw new Error('Commit the uncommitted changes first');
   try {
     await git(worktreePath, ['merge', '--no-edit', `refs/heads/${base}`]);
@@ -738,6 +739,7 @@ export const gitQueries = {
   deleteBranch,
   cardBase,
   cardGitFacts,
+  isWorktree,
   commitAll,
   pushRemote,
   pushBranch,
