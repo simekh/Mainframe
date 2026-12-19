@@ -80,18 +80,17 @@ async function isWorktreeTop(path: string): Promise<boolean> {
   return (await realpath(top)) === (await realpath(path));
 }
 
+/** Where the worktree's branch left `from` (the project's `cardBase`); its own HEAD when they share no commit. */
+const leftFrom = (worktreePath: string, from: string) =>
+  git(worktreePath, ['merge-base', 'HEAD', from]).then((out) => out.trim(), () => 'HEAD');
+
 /**
- * Where the task's branch left the base: origin/HEAD, or without one the main checkout's HEAD (the first worktree git
- * lists), as the cards count from; the worktree's own HEAD only when neither can be read.
+ * Where the task's branch left the project's base, the one the cards count from; the worktree's own HEAD when the base
+ * can't be read.
  */
-async function diffBase(path: string): Promise<string> {
-  const mergeBase = (other: string) => git(path, ['merge-base', 'HEAD', other]).then((out) => out.trim());
-  try {
-    return await mergeBase('origin/HEAD');
-  } catch {
-    const mainHead = (await git(path, ['worktree', 'list', '--porcelain']).catch(() => '')).match(/^HEAD ([0-9a-f]+)$/m)?.[1];
-    return mainHead ? mergeBase(mainHead).catch(() => 'HEAD') : 'HEAD';
-  }
+async function diffBase(projectDir: string, worktreePath: string): Promise<string> {
+  const from = await cardBase(projectDir).catch(() => null);
+  return from === null ? 'HEAD' : leftFrom(worktreePath, from);
 }
 
 /** A `git diff` that leaves the index alone, with renames as a deletion and an addition. */
@@ -115,10 +114,10 @@ async function commitsSince(worktreePath: string, base: string): Promise<TaskCom
 }
 
 /** The branch's commits since the base, newest first; none for a path that is not a work tree's top. */
-export async function taskCommits(worktreePath: string): Promise<TaskCommit[]> {
+export async function taskCommits(projectDir: string, worktreePath: string): Promise<TaskCommit[]> {
   try {
     if (!(await isWorktreeTop(worktreePath))) return [];
-    return await commitsSince(worktreePath, await diffBase(worktreePath));
+    return await commitsSince(worktreePath, await diffBase(projectDir, worktreePath));
   } catch {
     return [];
   }
@@ -137,8 +136,13 @@ interface Range {
  * git's arguments. A merge commit is compared with its first parent. `known`: the base and the branch's commits when
  * the caller has read them already.
  */
-async function rangeOf(worktreePath: string, scope: DiffScope, known: { base?: string; commits?: TaskCommit[] } = {}): Promise<Range> {
-  const base = async () => known.base ?? (await diffBase(worktreePath));
+async function rangeOf(
+  projectDir: string,
+  worktreePath: string,
+  scope: DiffScope,
+  known: { base?: string; commits?: TaskCommit[] } = {},
+): Promise<Range> {
+  const base = async () => known.base ?? (await diffBase(projectDir, worktreePath));
   switch (scope.kind) {
     case 'all':
       return { revs: [await base()], untracked: true, inWorktree: true };
@@ -205,10 +209,14 @@ async function listChanges(path: string, range: Range): Promise<ChangedFile[]> {
  * Null when the path is not a work tree's top (a missing folder, or a plain one inside the main checkout), or the
  * scope's commit is not the branch's.
  */
-export async function changedFiles(worktreePath: string, scope: DiffScope = { kind: 'all' }): Promise<ChangedFile[] | null> {
+export async function changedFiles(
+  projectDir: string,
+  worktreePath: string,
+  scope: DiffScope = { kind: 'all' },
+): Promise<ChangedFile[] | null> {
   try {
     if (!(await isWorktreeTop(worktreePath))) return null;
-    return await listChanges(worktreePath, await rangeOf(worktreePath, scope));
+    return await listChanges(worktreePath, await rangeOf(projectDir, worktreePath, scope));
   } catch {
     return null;
   }
@@ -286,6 +294,7 @@ const FILE_CONTEXT = 100_000;
  * The flags make the patch the same under any user's diff settings, which parsePatch relies on.
  */
 export async function taskDiff(
+  projectDir: string,
   worktreePath: string,
   focus: string,
   req: DiffRequest,
@@ -298,9 +307,9 @@ export async function taskDiff(
     throw err;
   }
   if (!(await isWorktreeTop(worktreePath).catch(withGitMessage))) return null;
-  const base = await diffBase(worktreePath);
+  const base = await diffBase(projectDir, worktreePath);
   const commits = withCommits || req.scope.kind === 'commit' ? await commitsSince(worktreePath, base) : [];
-  const range = await rangeOf(worktreePath, req.scope, { base, commits });
+  const range = await rangeOf(projectDir, worktreePath, req.scope, { base, commits });
   const [listed, patch] = await Promise.all([
     listChanges(worktreePath, range),
     git(
@@ -373,7 +382,7 @@ export async function cardGitFacts(
     // changed, which a diff against the files would list) is not taken for a change; the rest as git status sees them.
     const [counts, committed, status] = await Promise.all([
       git(worktreePath, ['rev-list', '--left-right', '--count', `${from}...HEAD`]),
-      diffBase(worktreePath).then((since) => diffOf(worktreePath, ['--name-only'], [since, 'HEAD'])),
+      leftFrom(worktreePath, from).then((since) => diffOf(worktreePath, ['--name-only'], [since, 'HEAD'])),
       statusRecords(worktreePath),
     ]);
     const [behind, ahead] = counts.trim().split(/\s+/).map(Number);

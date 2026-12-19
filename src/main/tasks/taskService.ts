@@ -1097,7 +1097,7 @@ export class TaskService {
 
   async changedFiles(taskId: string, scope?: DiffScope): Promise<ChangedFile[] | null> {
     const task = this.mine().find((t) => t.id === taskId);
-    return task ? this.deps.git.changedFiles(task.worktreePath, scope) : null;
+    return task ? this.deps.git.changedFiles(this.deps.projectDir, task.worktreePath, scope) : null;
   }
 
   /**
@@ -1135,12 +1135,12 @@ export class TaskService {
     // No commits listed for the picker while it is switched off.
     const withCommits = this.deps.agents.gitSettings().commits;
     try {
-      const read = await this.deps.git.taskDiff(task.worktreePath, focus, req, withCommits);
+      const read = await this.deps.git.taskDiff(this.deps.projectDir, task.worktreePath, focus, req, withCommits);
       const result: DiffResult = read ? { kind: 'files', files: read.files, listed: read.listed } : { kind: 'noWorktree' };
       return { taskTitle: task.title, result, commits: read?.commits ?? [] };
     } catch (err) {
       // The picker still lists the commits, so another can be picked.
-      const commits = withCommits ? await this.deps.git.taskCommits(task.worktreePath) : [];
+      const commits = withCommits ? await this.deps.git.taskCommits(this.deps.projectDir, task.worktreePath) : [];
       return { taskTitle: task.title, result: { kind: 'failed', message: err instanceof Error ? err.message : String(err) }, commits };
     }
   }

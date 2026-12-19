@@ -1317,12 +1317,12 @@ it('codexClaudeMdNote asks the agents about the project', async () => {
 
 it("changedFiles asks git about the task's worktree", async () => {
   const files: ChangedFile[] = [{ path: 'src/a.ts', status: 'M', added: 3, removed: 1, stamp: null }];
-  const asked: string[] = [];
-  const { service } = setup({ changedFiles: async (dir) => (asked.push(dir), files) });
+  const asked: string[][] = [];
+  const { service, projectDir } = setup({ changedFiles: async (project, dir) => (asked.push([project, dir]), files) });
   const view = await service.start(NEW_TASK);
 
   expect(await service.changedFiles(view.id)).toEqual(files);
-  expect(asked).toEqual([view.worktreePath]);
+  expect(asked).toEqual([[projectDir, view.worktreePath]]);
 });
 
 it("cardGitStatus says which other tasks change the same files, and only this project's", async () => {
@@ -1381,15 +1381,15 @@ it("diff asks git for the task's worktree, the clicked file and the branch's com
   ];
   const listed: ChangedFile[] = [{ path: 'src/a.ts', status: 'M', added: 1, removed: 1, stamp: null }];
   const commits = [{ sha: 'a'.repeat(40), subject: 'Fix it' }];
-  const asked: [string, string, DiffRequest, boolean | undefined][] = [];
-  const { service } = setup({
-    taskDiff: async (dir, focus, req, withCommits) => (asked.push([dir, focus, req, withCommits]), { files, listed, commits }),
+  const asked: [string, string, string, DiffRequest, boolean | undefined][] = [];
+  const { service, projectDir } = setup({
+    taskDiff: async (project, dir, focus, req, withCommits) => (asked.push([project, dir, focus, req, withCommits]), { files, listed, commits }),
   });
   const view = await service.start(NEW_TASK);
   const req: DiffRequest = { scope: { kind: 'all' }, context: 25 };
 
   expect(await service.diff(view.id, 'src/a.ts', req)).toEqual({ taskTitle: view.title, result: { kind: 'files', files, listed }, commits });
-  expect(asked).toEqual([[view.worktreePath, 'src/a.ts', { scope: { kind: 'all' }, context: 25 }, true]]);
+  expect(asked).toEqual([[projectDir, view.worktreePath, 'src/a.ts', { scope: { kind: 'all' }, context: 25 }, true]]);
 });
 
 it('diff reads no commits while the commit picker is off', async () => {
@@ -1399,7 +1399,7 @@ it('diff reads no commits while the commit picker is off', async () => {
   let asked = false;
   const { service } = setup(
     {
-      taskDiff: async (_dir, _focus, _req, w) => ((withCommits = w), null),
+      taskDiff: async (_project, _dir, _focus, _req, w) => ((withCommits = w), null),
       taskCommits: async () => ((asked = true), []),
     },
     'darwin',

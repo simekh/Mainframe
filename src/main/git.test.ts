@@ -132,7 +132,7 @@ it('changedFiles lists committed, uncommitted and untracked changes since the br
   commitFile(worktree, 'a.txt', 'a\n');
   writeFileSync(join(worktree, 'README.md'), 'bye\n');
   writeFileSync(join(worktree, 'u.txt'), 'u\n');
-  expect(await changedFiles(worktree)).toMatchObject([
+  expect(await changedFiles(main, worktree)).toMatchObject([
     { path: 'README.md', status: 'M', added: 1, removed: 1 },
     { path: 'a.txt', status: 'A', added: 1, removed: 0 },
     { path: 'u.txt', status: '?', added: null, removed: null },
@@ -147,7 +147,7 @@ it.each([
   const worktree = worktreeOf(main);
   writeFileSync(join(worktree, 'README.md'), 'bye\n');
   writeFileSync(join(worktree, 'u.txt'), 'u\n');
-  const stampOf = async () => (await changedFiles(worktree))!.find((f) => f.path === path)!.stamp;
+  const stampOf = async () => (await changedFiles(main, worktree))!.find((f) => f.path === path)!.stamp;
   const before = await stampOf();
   writeFileSync(join(worktree, path), text);
   // Later than the first write, as an edit seconds after it is.
@@ -161,7 +161,7 @@ it('changedFiles gives binary files no line counts', async () => {
   const worktree = join(main, '.claude', 'worktrees', 'x');
   git(main, 'worktree', 'add', '-b', 'worktree-x', worktree, 'origin/stage');
   commitFile(worktree, 'b.bin', Buffer.from([0x62, 0x00, 0x01, 0xff]));
-  expect(await changedFiles(worktree)).toMatchObject([{ path: 'b.bin', status: 'A', added: null, removed: null }]);
+  expect(await changedFiles(main, worktree)).toMatchObject([{ path: 'b.bin', status: 'A', added: null, removed: null }]);
 });
 
 it("changedFiles is null for a plain folder where the task's worktree goes, inside the main checkout", async () => {
@@ -170,13 +170,13 @@ it("changedFiles is null for a plain folder where the task's worktree goes, insi
   mkdirSync(folder, { recursive: true });
   // A change in the main checkout, which must not be read as the task's.
   writeFileSync(join(main, 'README.md'), 'bye\n');
-  expect(await changedFiles(folder)).toBeNull();
+  expect(await changedFiles(main, folder)).toBeNull();
 });
 
 it('changedFiles is null for a folder that is not a work tree', async () => {
   const bare = mkdtempSync(join(tmpdir(), 'mainframe-norepo-'));
   cleanup.push(bare);
-  expect(await changedFiles(bare)).toBeNull();
+  expect(await changedFiles(bare, bare)).toBeNull();
 });
 
 /** A worktree on origin/stage, as the task's own. */
@@ -193,13 +193,13 @@ it('taskDiff shows committed, uncommitted and untracked changes, matching change
   writeFileSync(join(wt, 'README.md'), 'bye\n');
   writeFileSync(join(wt, 'u.txt'), 'u1\nu2\n');
 
-  const files = (await taskDiff(wt, 'a.txt', ALL))!;
+  const files = (await taskDiff(main, wt, 'a.txt', ALL))!;
   expect(files.map((f) => [f.path, f.hunks])).toEqual([
     ['README.md', [[rem('hi', 1), add('bye', 1)]]],
     ['a.txt', [[add('a', 1)]]],
     ['u.txt', [[add('u1', 1), add('u2', 2)]]],
   ]);
-  const listed = (await changedFiles(wt))!;
+  const listed = (await changedFiles(main, wt))!;
   const summary = (f: { path: string; status: string; added: number | null; removed: number | null }) =>
     f.status === '?' ? { path: f.path, status: f.status } : { path: f.path, status: f.status, added: f.added, removed: f.removed };
   expect(files.map(summary)).toEqual(listed.map(summary));
@@ -212,7 +212,7 @@ it('taskDiff notes binary, empty and mode-only files', async () => {
   commitFile(wt, 'b.bin', Buffer.from([0x62, 0x00, 0x01, 0xff]));
   commitFile(wt, 'e.txt', '');
   writeFileSync(join(wt, 'ub.bin'), Buffer.from([0x62, 0x00, 0x01, 0xff]));
-  const notes = Object.fromEntries((await taskDiff(wt, '', ALL))!.map((f) => [f.path, f.note]));
+  const notes = Object.fromEntries((await taskDiff(main, wt, '', ALL))!.map((f) => [f.path, f.note]));
   expect(notes).toEqual({ 'b.bin': 'binary', 'e.txt': 'empty', 'ub.bin': 'binary' });
 });
 
@@ -220,7 +220,7 @@ it.skipIf(process.platform === 'win32')('taskDiff notes a mode-only change', asy
   const { main } = repo();
   const wt = worktreeOf(main);
   chmodSync(join(wt, 'README.md'), 0o755);
-  expect((await taskDiff(wt, '', ALL))!.map((f) => [f.path, f.note])).toEqual([['README.md', 'modeOnly']]);
+  expect((await taskDiff(main, wt, '', ALL))!.map((f) => [f.path, f.note])).toEqual([['README.md', 'modeOnly']]);
 });
 
 it('taskDiff shows a deleted file with every line removed', async () => {
@@ -230,7 +230,7 @@ it('taskDiff shows a deleted file with every line removed', async () => {
   const wt = worktreeOf(main);
   git(wt, 'rm', 'gone.txt');
   git(wt, 'commit', '-m', 'remove gone.txt');
-  expect((await taskDiff(wt, 'gone.txt', ALL))!.map((f) => [f.path, f.status, f.hunks])).toEqual([
+  expect((await taskDiff(main, wt, 'gone.txt', ALL))!.map((f) => [f.path, f.status, f.hunks])).toEqual([
     ['gone.txt', 'D', [[rem('one', 1), rem('two', 2)]]],
   ]);
 });
@@ -248,7 +248,7 @@ it.each([
   lines[200] = 'changed';
   writeFileSync(join(wt, 'a.txt'), `${lines.join('\n')}\n`);
 
-  const files = await taskDiff(wt, 'a.txt', { scope: { kind: 'all' }, context });
+  const files = await taskDiff(main, wt, 'a.txt', { scope: { kind: 'all' }, context });
   const shown = files![0].hunks.flat();
   expect(shown.filter((l) => l.kind === 'context')).toHaveLength(2 * around);
 });
@@ -257,7 +257,7 @@ it("taskDiff fails with git's message when git fails after finding the worktree"
   const { main } = repo();
   const wt = worktreeOf(main);
   writeFileSync(join(main, '.git', 'worktrees', 'x', 'index'), 'not an index');
-  const failure = taskDiff(wt, '', ALL);
+  const failure = taskDiff(main, wt, '', ALL);
   await expect(failure).rejects.toThrow(/index/);
   await expect(failure).rejects.not.toThrow(/Command failed/);
 });
@@ -267,7 +267,7 @@ it('taskDiff keeps paths with spaces and non-ASCII letters', async () => {
   const wt = worktreeOf(main);
   commitFile(wt, 'a b.txt', 'x\n');
   commitFile(wt, 'ö.txt', 'y\n');
-  expect((await taskDiff(wt, '', ALL))!.map((f) => f.path)).toEqual(['a b.txt', 'ö.txt']);
+  expect((await taskDiff(main, wt, '', ALL))!.map((f) => f.path)).toEqual(['a b.txt', 'ö.txt']);
 });
 
 it("taskDiff ignores the user's diff settings", async () => {
@@ -291,7 +291,7 @@ it("taskDiff ignores the user's diff settings", async () => {
   ]) {
     git(wt, 'config', key, value);
   }
-  const files = (await taskDiff(wt, '', ALL))!;
+  const files = (await taskDiff(main, wt, '', ALL))!;
   const changed = files.find((f) => f.path === 'ten.txt')!;
   expect(changed.hunks).toHaveLength(1);
   expect(changed.hunks[0]).toHaveLength(8);
@@ -305,7 +305,7 @@ it('taskDiff marks untracked files over the limits too large', async () => {
   const wt = worktreeOf(main);
   writeFileSync(join(wt, 'lines.txt'), 'x\n'.repeat(3001));
   writeFileSync(join(wt, 'wide.txt'), 'x'.repeat(1_100_000));
-  const files = (await taskDiff(wt, '', ALL))!;
+  const files = (await taskDiff(main, wt, '', ALL))!;
   expect(files.find((f) => f.path === 'lines.txt')).toMatchObject({ note: 'tooLarge', added: 3001 });
   expect(files.find((f) => f.path === 'wide.txt')).toMatchObject({ note: 'tooLarge', added: null });
 });
@@ -315,7 +315,7 @@ it("taskDiff marks tracked files over the limits too large, with the listing's c
   const wt = worktreeOf(main);
   commitFile(wt, 'lines.txt', 'x\n'.repeat(3001));
   commitFile(wt, 'wide.txt', 'x'.repeat(1_100_000) + '\n');
-  const files = (await taskDiff(wt, '', ALL))!;
+  const files = (await taskDiff(main, wt, '', ALL))!;
   expect(files.find((f) => f.path === 'lines.txt')).toMatchObject({ note: 'tooLarge', hunks: [], added: 3001, removed: 0 });
   expect(files.find((f) => f.path === 'wide.txt')).toMatchObject({ note: 'tooLarge', hunks: [], added: 1, removed: 0 });
 });
@@ -323,7 +323,7 @@ it("taskDiff marks tracked files over the limits too large, with the listing's c
 it('taskDiff is null for a folder that is gone', async () => {
   const bare = mkdtempSync(join(tmpdir(), 'mainframe-norepo-'));
   cleanup.push(bare);
-  expect(await taskDiff(join(bare, 'missing'), '', ALL)).toBeNull();
+  expect(await taskDiff(bare, join(bare, 'missing'), '', ALL)).toBeNull();
 });
 
 it("taskDiff fails with git's message for a folder in no repository, where the worktree check fails", async () => {
@@ -331,7 +331,7 @@ it("taskDiff fails with git's message for a folder in no repository, where the w
   cleanup.push(bare);
   // git looks no higher than the temp folder, whatever repository may hold it.
   vi.stubEnv('GIT_CEILING_DIRECTORIES', dirname(bare));
-  const failure = taskDiff(bare, '', ALL);
+  const failure = taskDiff(bare, bare, '', ALL);
   await expect(failure).rejects.toThrow(/not a git repository/);
   await expect(failure).rejects.not.toThrow(/Command failed/);
 });
@@ -340,14 +340,14 @@ it.skipIf(process.platform === 'win32')('taskDiff shows an untracked link as one
   const { main } = repo();
   const wt = worktreeOf(main);
   symlinkSync('README.md', join(wt, 'link'));
-  expect((await taskDiff(wt, '', ALL))!.map((f) => [f.path, f.note, f.hunks])).toEqual([['link', null, [[add('README.md', 1)]]]]);
+  expect((await taskDiff(main, wt, '', ALL))!.map((f) => [f.path, f.note, f.hunks])).toEqual([['link', null, [[add('README.md', 1)]]]]);
 });
 
 it('taskDiff notes an untracked nested repository', async () => {
   const { main } = repo();
   const wt = worktreeOf(main);
   git(wt, 'init', '--quiet', 'nested');
-  expect((await taskDiff(wt, '', ALL))!.map((f) => [f.path, f.note])).toEqual([['nested/', 'repository']]);
+  expect((await taskDiff(main, wt, '', ALL))!.map((f) => [f.path, f.note])).toEqual([['nested/', 'repository']]);
 });
 
 it('taskDiff reads untracked files within a budget, the clicked file first, and one too large is so past it', async () => {
@@ -358,7 +358,7 @@ it('taskDiff reads untracked files within a budget, the clicked file first, and 
   for (const name of names) writeFileSync(join(wt, name), '\0' + 'x'.repeat(999_999));
   // After the budget is spent: clicking it would not show it either.
   writeFileSync(join(wt, 'g.txt'), 'x'.repeat(1_100_000));
-  const files = (await taskDiff(wt, 'f17.txt', ALL))!;
+  const files = (await taskDiff(main, wt, 'f17.txt', ALL))!;
   expect(files.find((f) => f.path === 'f17.txt')!.note).toBe('binary');
   expect(files.filter((f) => f.note === 'notShown').map((f) => f.path)).toEqual(['f16.txt']);
   expect(files.find((f) => f.path === 'g.txt')!.note).toBe('tooLarge');
@@ -707,9 +707,40 @@ it("without a remote, the branch's committed files show in All, the picker and t
   git(main, 'remote', 'remove', 'origin');
   commitFile(main, 'm.txt', 'm\n');
 
-  expect((await changedFiles(wt))!.map((f) => f.path)).toEqual(['a.txt']);
-  expect((await taskCommits(wt)).map((c) => c.subject)).toEqual(['add a.txt']);
+  expect((await changedFiles(main, wt))!.map((f) => f.path)).toEqual(['a.txt']);
+  expect((await taskCommits(main, wt)).map((c) => c.subject)).toEqual(['add a.txt']);
   expect((await cardGitFacts(wt, await cardBase(main)))!.paths).toEqual(['a.txt']);
+});
+
+it.each([
+  // A bare clone has no origin/HEAD, and its own record in `git worktree list` has no HEAD line.
+  ['a bare clone whose task is its only worktree', (main: string) => {
+    const project = join(dirname(main), 'project.git');
+    execFileSync('git', ['clone', '--bare', '-q', main, project], { stdio: 'pipe' });
+    return project;
+  }],
+  // The project is a linked worktree; the main checkout is on another branch, from an older commit.
+  ['a linked worktree while the main checkout is on another branch', (main: string) => {
+    commitFile(main, 's.txt', 's\n');
+    git(main, 'remote', 'set-head', 'origin', '--delete');
+    git(main, 'checkout', '-q', '-b', 'other', 'HEAD~1');
+    const project = join(dirname(main), 'project');
+    git(main, 'worktree', 'add', '-q', project, 'stage');
+    return project;
+  }],
+])("the panel, the picker and the card's paths count from the project's base with %s", async (_n, arrange) => {
+  const { main } = repo();
+  const project = arrange(main);
+  const wt = join(dirname(main), 'wt-task');
+  git(project, 'worktree', 'add', '-q', '-b', 'worktree-task', wt, 'HEAD');
+  git(wt, 'config', 'user.name', 'Test');
+  git(wt, 'config', 'user.email', 'test@example.com');
+  commitFile(wt, 'a.txt', 'a\n');
+
+  expect((await changedFiles(project, wt))!.map((f) => f.path)).toEqual(['a.txt']);
+  expect((await taskCommits(project, wt)).map((c) => c.subject)).toEqual(['add a.txt']);
+  expect((await taskDiff(project, wt, '', ALL))!.map((f) => f.path)).toEqual(['a.txt']);
+  expect((await cardGitFacts(wt, await cardBase(project)))!.paths).toEqual(['a.txt']);
 });
 
 it('cardGitFacts lists the files a task changed, not one only touched, and both sides of a staged rename', async () => {
@@ -953,13 +984,14 @@ it('taskGitState rejects when it cannot read the worktree, rather than reporting
 
 describe("a task's branch with two commits, a staged file and an untracked one", () => {
   let worktree: string;
+  let main: string;
   let baseSha: string;
   const shas = new Map<string, string>();
   const shaOf = (subject: string) => shas.get(subject)!;
   const head = (dir: string) => execFileSync('git', ['-C', dir, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
 
   beforeEach(() => {
-    const { main } = repo();
+    ({ main } = repo());
     worktree = worktreeOf(main);
     baseSha = head(worktree);
     for (const subject of ['first', 'second']) {
@@ -975,7 +1007,7 @@ describe("a task's branch with two commits, a staged file and an untracked one",
   });
 
   it("taskCommits lists the branch's commits since the base, newest first", async () => {
-    expect((await taskCommits(worktree)).map((c) => c.subject)).toEqual(['second', 'first']);
+    expect((await taskCommits(main, worktree)).map((c) => c.subject)).toEqual(['second', 'first']);
   });
 
   it.each([
@@ -984,8 +1016,8 @@ describe("a task's branch with two commits, a staged file and an untracked one",
     ['one commit', 'second', ['second.txt']],
   ] as const)('taskDiff and changedFiles show the same files for scope %s', async (_n, scope, paths) => {
     const s: DiffScope = typeof scope === 'string' ? { kind: 'commit', sha: shaOf(scope) } : scope;
-    const listed = await changedFiles(worktree, s);
-    const diffed = await readDiff(worktree, '', { scope: s, context: 3 }, true);
+    const listed = await changedFiles(main, worktree, s);
+    const diffed = await readDiff(main, worktree, '', { scope: s, context: 3 }, true);
     expect(listed!.map((f) => f.path).sort()).toEqual([...paths].sort());
     expect(diffed!.files.map((f) => f.path)).toEqual(listed!.map((f) => f.path));
     expect(diffed!.listed).toEqual(listed);
@@ -995,7 +1027,7 @@ describe("a task's branch with two commits, a staged file and an untracked one",
   it.each([['a commit of the base', () => baseSha], ['an option', () => '--output=x'], ['a revision', () => 'HEAD~1']])(
     'taskDiff refuses %s as a commit, before git runs it',
     async (_n, sha) => {
-      await expect(taskDiff(worktree, '', { scope: { kind: 'commit', sha: sha() }, context: 3 })).rejects.toThrow(
+      await expect(taskDiff(main, worktree, '', { scope: { kind: 'commit', sha: sha() }, context: 3 })).rejects.toThrow(
         "That commit is not on this task's branch",
       );
     },
