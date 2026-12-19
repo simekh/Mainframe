@@ -61,13 +61,21 @@ export async function fileInWorktree(worktree: string, path: string): Promise<st
   return file;
 }
 
-/** What Windows runs when PATHEXT is unset. */
+/** What Windows runs by its standard PATHEXT; an env's own PATHEXT adds to it. */
 const WINDOWS_PATHEXT = '.COM;.EXE;.BAT;.CMD;.VBS;.VBE;.JS;.JSE;.WSF;.WSH;.MSC';
 
 /** Kinds of file the system's default app runs, or installs, rather than shows, beyond Windows' PATHEXT. */
 const RUN_ON_OPEN: Partial<Record<NodeJS.Platform, string[]>> = {
-  win32: ['.lnk', '.url', '.hta', '.scr', '.msi', '.msc', '.reg', '.jar', '.cpl', '.py', '.pyw'],
-  darwin: ['.app', '.command', '.tool', '.terminal', '.workflow', '.action', '.pkg', '.mpkg', '.fileloc', '.webloc', '.inetloc', '.prefpane'],
+  win32: [
+    '.lnk', '.url', '.hta', '.scr', '.msi', '.msc', '.reg', '.jar', '.cpl', '.py', '.pyw', '.pif', '.application', '.appref-ms',
+    '.msp', '.appx', '.msix', '.appinstaller', '.settingcontent-ms', '.chm',
+  ],
+  darwin: [
+    '.app', '.command', '.tool', '.terminal', '.workflow', '.action', '.pkg', '.mpkg', '.fileloc', '.webloc', '.inetloc', '.prefpane',
+    '.jar', '.py', '.pyw',
+  ],
+  // xdg-open hands a file to the app registered for its type: Wine runs Windows programs, Java a .jar.
+  linux: ['.desktop', '.jar', '.exe', '.com', '.msi', '.bat', '.cmd', '.lnk'],
 };
 
 /** Whether the system's default app would run `file` (a real file) instead of showing it. */
@@ -75,7 +83,7 @@ async function runsWhenOpened(file: string, lookup: ExecutableLookup): Promise<b
   const extension = extname(file).toLowerCase();
   if (lookup.platform === 'win32') {
     const key = Object.keys(lookup.env).find((k) => k.toUpperCase() === 'PATHEXT');
-    const pathext = (key ? lookup.env[key] : WINDOWS_PATHEXT).toLowerCase().split(';');
+    const pathext = `${WINDOWS_PATHEXT};${key ? lookup.env[key] : ''}`.toLowerCase().split(';');
     return extension !== '' && (pathext.includes(extension) || RUN_ON_OPEN.win32!.includes(extension));
   }
   if (RUN_ON_OPEN[lookup.platform]?.includes(extension)) return true;

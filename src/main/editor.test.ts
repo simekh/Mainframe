@@ -18,7 +18,7 @@ const posix = process.platform !== 'win32';
 if (posix) symlinkSync(outsideFile, join(worktree, 'link-out'));
 mkdirSync(join(worktree, 'sub'));
 writeFileSync(join(worktree, '..notes'), 'x\n');
-for (const name of ['run.bat', 'tool.js', 'go.command', 'Go.CMD']) writeFileSync(join(worktree, name), 'x\n');
+for (const name of ['run.bat', 'tool.js', 'go.command', 'Go.CMD', 'old.pif', 'app.jar', 'launch.desktop']) writeFileSync(join(worktree, name), 'x\n');
 writeFileSync(join(worktree, 'script'), '#!/bin/sh\n');
 chmodSync(join(worktree, 'script'), 0o755);
 
@@ -78,7 +78,11 @@ it.each<[string, string, ExecutableLookup]>([
   ['win32 .bat', 'run.bat', winLookup({ Path: 'C:\\bin', PATHEXT: '.COM;.EXE;.BAT;.CMD' })],
   ['win32 PATHEXT in any case', 'Go.CMD', winLookup({ Path: 'C:\\bin', PATHEXT: '.com;.exe;.bat;.cmd' })],
   ['win32 .js, with no PATHEXT', 'tool.js', winLookup({ Path: 'C:\\bin' })],
+  ['win32 .js, with a PATHEXT that leaves it out', 'tool.js', winLookup({ Path: 'C:\\bin', PATHEXT: '.EXE' })],
+  ['win32 .pif', 'old.pif', winLookup({ Path: 'C:\\bin' })],
   ['darwin .command', 'go.command', mac({ PATH: '/bin' })],
+  ['darwin .jar', 'app.jar', mac({ PATH: '/bin' })],
+  ['linux .desktop', 'launch.desktop', linux({ PATH: '/bin' })],
   ...(posix ? [['a POSIX file with an exec bit', 'script', linux({ PATH: '/bin' })] as [string, string, ExecutableLookup]] : []),
 ])('with no editor set, %s is shown in its folder, never opened', async (_n, path, lookup) => {
   const opened: string[] = [];
