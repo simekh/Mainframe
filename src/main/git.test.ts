@@ -989,6 +989,20 @@ describe('the side panel git buttons', () => {
     expect(out(wt, 'rev-parse', 'HEAD')).toBe(before);
   });
 
+  it.each([
+    ['commitAll', (folder: string) => commitAll(folder, 'x')],
+    ['updateFromBase', (folder: string) => updateFromBase(folder, 'stage')],
+  ])('%s refuses a folder left behind that is no worktree, leaving the main checkout alone', async (_n, act) => {
+    const { main } = repo();
+    const folder = join(main, 'left-behind');
+    mkdirSync(folder);
+    writeFileSync(join(folder, 'x.txt'), 'x\n');
+    const before = out(main, 'rev-parse', 'HEAD');
+    await expect(act(folder)).rejects.toThrow('This task has no worktree');
+    expect(out(main, 'rev-parse', 'HEAD')).toBe(before);
+    expect(out(main, 'diff', '--cached', '--name-only')).toBe('');
+  });
+
   it("commitAll rejects with a hook's words when the commit hook refuses", async () => {
     const { main } = repo();
     const { wt } = taskBranch(main);
