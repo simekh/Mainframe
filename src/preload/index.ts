@@ -33,6 +33,7 @@ const api: MainframeApi = {
   discardTask: (dir, taskId) => ipcRenderer.invoke(IPC.discardTask, dir, taskId),
   continueTask: (dir, taskId) => ipcRenderer.invoke(IPC.continueTask, dir, taskId),
   changedFiles: (dir, taskId, scope) => ipcRenderer.invoke(IPC.changedFiles, dir, taskId, scope),
+  cardGitStatus: (dir) => ipcRenderer.invoke(IPC.cardGitStatus, dir),
   openDiff: (dir, taskId, path) => ipcRenderer.invoke(IPC.openDiff, dir, taskId, path),
   getDiff: () => ipcRenderer.invoke(IPC.getDiff),
   diffRead: (dir, taskId, req, focus, seq) => ipcRenderer.invoke(IPC.diffRead, dir, taskId, req, focus, seq),

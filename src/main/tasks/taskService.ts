@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { copyFile, mkdir, rm, stat } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
-import { AGENT_NAMES, isEnded, MIN_AGENT_VERSION, type AgentName, type ChangedFile, type DiffRequest, type DiffResult, type DiffScope, type ModelChoice, type DiscardPreview, type ProgramState, type ProgramStatus, type StartCheck, type TaskAttachment, type TaskCardRef, type TaskCommit, type TaskGitState, type TaskPlace, type TaskView } from '../../shared/types';
+import { AGENT_NAMES, isEnded, MIN_AGENT_VERSION, type AgentName, type CardGitStatus, type ChangedFile, type DiffRequest, type DiffResult, type DiffScope, type ModelChoice, type DiscardPreview, type ProgramState, type ProgramStatus, type StartCheck, type TaskAttachment, type TaskCardRef, type TaskCommit, type TaskGitState, type TaskPlace, type TaskView } from '../../shared/types';
 import { sameCard } from '../../shared/cardKey';
 import { ADAPTERS } from '../agents/adapters';
 import type { LaunchArgs, ModelPick, TaskMcp, TrustStep } from '../agents/agent';
@@ -1097,6 +1097,28 @@ export class TaskService {
   async changedFiles(taskId: string, scope?: DiffScope): Promise<ChangedFile[] | null> {
     const task = this.mine().find((t) => t.id === taskId);
     return task ? this.deps.git.changedFiles(task.worktreePath, scope) : null;
+  }
+
+  /**
+   * The git of this project's tasks on the board, by task; a task git can't read is left out. Nothing is asked while
+   * the cards' git status is off.
+   */
+  async cardGitStatus(): Promise<Record<string, CardGitStatus>> {
+    if (!this.deps.agents.gitSettings().cardStatus) return {};
+    const tasks = this.shown().filter((t) => t.place === undefined);
+    const facts = await Promise.all(tasks.map((t) => this.deps.git.cardGitFacts(this.deps.projectDir, t.worktreePath)));
+    const status: Record<string, CardGitStatus> = {};
+    tasks.forEach((task, i) => {
+      const own = facts[i];
+      if (!own) return;
+      const mine = new Set(own.paths);
+      const overlaps = tasks.flatMap((other, j) => {
+        const paths = j === i ? [] : (facts[j]?.paths.filter((p) => mine.has(p)) ?? []);
+        return paths.length > 0 ? [{ taskId: other.id, title: other.title, paths }] : [];
+      });
+      status[task.id] = { ahead: own.ahead, behind: own.behind, dirty: own.dirty, overlaps };
+    });
+    return status;
   }
 
   async diff(taskId: string, focus: string, req: DiffRequest): Promise<{ taskTitle: string; result: DiffResult; commits: TaskCommit[] }> {

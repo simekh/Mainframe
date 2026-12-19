@@ -6,6 +6,8 @@ import { focusFirstItem, moveInMenu } from '../menu';
 import type { SessionState } from '../taskModel';
 import { useProject } from '../projects/projectContext';
 import { closeTask, isSuggesting, putBackTask, reopenErrorOf, reopenTask, select, tasksOf } from '../tasksStore';
+import { cardGitLine, overlapNote } from './cardGit';
+import { cardGitOf } from './cardGitStore';
 import { focusCardWhenShown } from './cardMoves';
 import { cardActivity, cardAge, cardAsk, glyphOf, problemBeside, stateLabel, type Lane } from './lanes';
 import StatusGlyph from './StatusGlyph';
@@ -31,6 +33,7 @@ export default function TaskCard(props: {
   const selected = () => props.task.id === tasksOf(project.dir).selectedId;
   const suggesting = () => isSuggesting(props.task);
   const reopenError = () => reopenErrorOf(project.dir, props.task.id, 'card');
+  const git = () => cardGitOf(project.dir, props.task.id);
   // Not awaited: a card's task runs its agent a whole turn first, and shows in Working meanwhile.
   const putBack = () => {
     menu.hidePopover();
@@ -95,6 +98,24 @@ export default function TaskCard(props: {
           <span class="agent-mark" data-testid="task-agent">
             {AGENT_NAMES[props.task.agent]}
           </span>
+        </Show>
+        <Show when={git() && cardGitLine(git()!)}>
+          {(line) => (
+            <span class="card-git" data-testid="card-git">
+              {line()}
+            </span>
+          )}
+        </Show>
+        <Show when={git() && overlapNote(git()!)}>
+          {(note) => (
+            <span class="card-overlap" data-testid="card-overlap" title={note()} role="img" aria-label={note()}>
+              <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true">
+                <path d="M6 1.5 11 10.5H1Z" />
+                <path d="M6 5v2.4" stroke-linecap="round" />
+                <circle cx="6" cy="8.9" r=".2" fill="currentColor" />
+              </svg>
+            </span>
+          )}
         </Show>
         <span class="card-age" data-testid="task-age">
           {cardAge(props.task, props.session, props.now)}

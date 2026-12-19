@@ -308,6 +308,7 @@ export function registerIpc(
   ipcMain.handle(IPC.changedFiles, (_e, dir: string, taskId: string, scope: unknown) =>
     tasksOf(dir).changedFiles(taskId, scope === undefined ? undefined : diffScopeOf(scope)),
   );
+  ipcMain.handle(IPC.cardGitStatus, (_e, dir: string) => tasksOf(dir).cardGitStatus());
   ipcMain.handle(IPC.openDiff, async (_e, dir: string, taskId: string, path: string) => {
     const seq = diff.nextSeq();
     // A click keeps the context the window shows.

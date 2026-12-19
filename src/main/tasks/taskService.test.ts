@@ -91,6 +91,7 @@ function setup(gitOverrides: Partial<GitQueries> = {}, platform: NodeJS.Platform
     taskGitState: async () => ({ branch: 'unmerged', tip: 'tip', uncommitted: [], elsewhere: false, unsaved: [] }),
     removeWorktree: async () => {},
     deleteBranch: async () => {},
+    cardGitFacts: async () => null,
     ...gitOverrides,
   };
   const killed: string[] = [];
@@ -1312,6 +1313,37 @@ it("changedFiles asks git about the task's worktree", async () => {
 
   expect(await service.changedFiles(view.id)).toEqual(files);
   expect(asked).toEqual([view.worktreePath]);
+});
+
+it("cardGitStatus says which other tasks change the same files, and only this project's", async () => {
+  const paths: Record<string, string[]> = {};
+  const { root, stateFile, make } = setup({
+    cardGitFacts: async (_dir, worktree) => (paths[worktree] ? { ahead: 1, behind: 0, dirty: false, paths: paths[worktree] } : null),
+  });
+  const records = new TaskRecords(stateFile, 1000, () => {});
+  const service = make(records);
+  const a = await service.start({ ...NEW_TASK, title: 'A' });
+  const b = await service.start({ ...NEW_TASK, title: 'B' });
+  const c = await make(records, join(root, 'Globex')).start({ ...NEW_TASK, title: 'C' });
+  paths[a.worktreePath] = ['x', 'y'];
+  paths[b.worktreePath] = ['y'];
+  paths[c.worktreePath] = ['x'];
+
+  const status = await service.cardGitStatus();
+  expect(Object.keys(status).sort()).toEqual([a.id, b.id].sort());
+  expect(status[a.id]).toEqual({ ahead: 1, behind: 0, dirty: false, overlaps: [{ taskId: b.id, title: 'B', paths: ['y'] }] });
+  expect(status[b.id].overlaps).toEqual([{ taskId: a.id, title: 'A', paths: ['y'] }]);
+});
+
+it('cardGitStatus asks git nothing while Git status on cards is off', async () => {
+  const agents = fakeAgents();
+  agents.git.cardStatus = false;
+  let asked = false;
+  const { service } = setup({ cardGitFacts: async () => ((asked = true), null) }, 'darwin', agents);
+  await service.start(NEW_TASK);
+
+  expect(await service.cardGitStatus()).toEqual({});
+  expect(asked).toBe(false);
 });
 
 const ALL: DiffRequest = { scope: { kind: 'all' }, context: 3 };

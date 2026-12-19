@@ -2,6 +2,8 @@ import { For, Show } from 'solid-js';
 import { httpUrl } from '../../../shared/httpUrl';
 import { AGENT_NAMES, type RendererConfig, type TaskView } from '../../../shared/types';
 import { now } from '../board/ageClock';
+import { cardGitWords, overlapNote } from '../board/cardGit';
+import { cardGitOf } from '../board/cardGitStore';
 import { cardAge, glyphOf, stateLabel } from '../board/lanes';
 import StatusGlyph from '../board/StatusGlyph';
 import { openLinkLogged } from '../openLink';
@@ -25,6 +27,8 @@ export default function SessionPanel(props: { task: TaskView | undefined; config
   // None while the project's pane is off screen: its terminals keep their size and let go of WebGL.
   const shownTerminal = () => (props.task && project.shown() ? terminalOf(project.dir, props.task.id) : null);
   const reopenError = () => (props.task ? reopenErrorOf(project.dir, props.task.id, 'panel') : null);
+  // The board reads it for the cards; the panel says the same in words.
+  const git = () => (props.task ? cardGitOf(project.dir, props.task.id) : undefined);
 
   return (
     <div class="session" hidden={!props.task}>
@@ -102,6 +106,13 @@ export default function SessionPanel(props: { task: TaskView | undefined; config
                   </svg>
                   <span data-testid="panel-branch">{task().branch}</span>
                 </span>
+                <Show when={git() && cardGitWords(git()!)}>
+                  {(words) => (
+                    <span class="p-git" data-testid="panel-git">
+                      {words()}
+                    </span>
+                  )}
+                </Show>
                 <Show when={task().card}>
                   {(card) => (
                     <Show when={httpUrl(card().url)}>
@@ -128,6 +139,13 @@ export default function SessionPanel(props: { task: TaskView | undefined; config
             )}
           </Show>
         </div>
+        <Show when={git() && overlapNote(git()!)}>
+          {(note) => (
+            <p class="p-overlap" data-testid="panel-overlap">
+              {note()}
+            </p>
+          )}
+        </Show>
         <Show when={reopenError()}>
           {(why) => (
             <p class="p-error" data-testid="panel-reopen-error" role="alert">

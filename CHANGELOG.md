@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+New: Cards show commits ahead and behind, uncommitted changes, and a warning when two tasks change the same files.
 New: Open a changed file in your editor from the diff window, at the line you clicked; choose the editor in Settings › Git.
 New: Comment on lines in the diff window and send all your comments to the task's session in one message.
 New: The diff window refreshes as the task changes files, and you can mark files viewed; a file that changes again says so.

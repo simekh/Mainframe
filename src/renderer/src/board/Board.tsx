@@ -5,6 +5,7 @@ import { useProject } from '../projects/projectContext';
 import { discardTask, focusTerminalOf, sessionOf, tasksOf, tasksStore } from '../tasksStore';
 import DiscardDialog from './DiscardDialog';
 import { now } from './ageClock';
+import { pollCardGit } from './cardGitStore';
 import { playCardMoves, snapshotCards, type CardSpot } from './cardMoves';
 import { laneOrder, type Lane } from './lanes';
 import TaskCard from './TaskCard';
@@ -22,6 +23,7 @@ const LANES: Array<{ lane: Lane; name: string; empty?: string }> = [
 /** The lanes of task cards. Cards that change place move there rather than jump. */
 export default function Board() {
   const project = useProject();
+  pollCardGit(project);
   let root!: HTMLDivElement;
   const order = createMemo(() => laneOrder(tasksOf(project.dir).tasks, tasksStore.sessions, todoOf(project.dir)?.cards));
   const shownLanes = createMemo(() => LANES.filter(({ lane }) => lane !== 'done' || order().done.length > 0));

@@ -317,6 +317,30 @@ async function base(projectDir: string): Promise<string> {
 }
 
 /**
+ * What a board card shows of a task's worktree: commits ahead of and behind the base, whether anything is uncommitted,
+ * and the files it changes since it left the base. Null when the path is not a work tree's top, or git can't read it.
+ */
+export async function cardGitFacts(
+  projectDir: string,
+  worktreePath: string,
+): Promise<{ ahead: number; behind: number; dirty: boolean; paths: string[] } | null> {
+  try {
+    const files = await changedFiles(worktreePath);
+    if (files === null) return null;
+    // A sha, resolved in the main checkout: a bare HEAD in the worktree would be its own.
+    const from = (await git(projectDir, ['rev-parse', '--verify', `${await base(projectDir)}^{commit}`])).trim();
+    const [counts, uncommitted] = await Promise.all([
+      git(worktreePath, ['rev-list', '--left-right', '--count', `${from}...HEAD`]),
+      uncommittedPaths(worktreePath),
+    ]);
+    const [behind, ahead] = counts.trim().split(/\s+/).map(Number);
+    return { ahead, behind, dirty: uncommitted.length > 0, paths: files.map((f) => f.path) };
+  } catch {
+    return null;
+  }
+}
+
+/**
  * What keeps a background fetch from asking anyone anything: it fails instead. Each only turns prompting off, so the
  * user's own credentials, helpers and ssh command still sign in as they would. With `credential.interactive=false`
  * (git, and helpers that read it), these say: no prompt on a terminal; an empty askpass program, so git runs none,
@@ -575,5 +599,6 @@ export const gitQueries = {
   taskGitState,
   removeWorktree,
   deleteBranch,
+  cardGitFacts,
 };
 export type GitQueries = typeof gitQueries;

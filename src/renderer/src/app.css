@@ -2775,6 +2775,26 @@ kbd {
   line-height: 16px;
 }
 
+/* Commits ahead and behind the base, and a dot for uncommitted work: figures, so the branch's font. */
+.card-git {
+  flex: none;
+  font: 12px/16px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-muted);
+}
+
+/* Another task changes the same files: the mark's title names them. */
+.card-overlap {
+  flex: none;
+  display: inline-flex;
+  color: var(--warning);
+}
+
+.card-overlap svg {
+  width: 12px;
+  height: 12px;
+}
+
 .card-age {
   flex: none;
   margin-left: auto;
@@ -3479,9 +3499,24 @@ kbd {
 
 /* Why a Reopen clicked here failed, under the header's divider. It may name a folder by its full path. */
 .session .p-error,
-.session .p-trust {
+.session .p-trust,
+.session .p-overlap {
   margin: 8px 16px 0;
   overflow-wrap: anywhere;
+}
+
+/* One task per line. */
+.p-overlap {
+  white-space: pre-line;
+}
+
+/* The branch's commits and uncommitted work, in words, beside the branch they are on. */
+.p-git {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--fg-subtle);
+  font-size: 13px;
 }
 
 .p-state {
@@ -4235,6 +4270,7 @@ kbd {
 
 .nt-warn,
 .p-trust,
+.p-overlap,
 .nt-error,
 .manager-error,
 .p-error,
@@ -4246,7 +4282,8 @@ kbd {
 }
 
 .nt-warn,
-.p-trust {
+.p-trust,
+.p-overlap {
   background: color-mix(in srgb, var(--warning) 9%, transparent);
   color: var(--fg-muted);
 }

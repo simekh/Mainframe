@@ -19,6 +19,7 @@ import type { DiffLine, DiffRequest, DiffScope } from '../shared/types';
 import {
   addWorktree,
   branchExists,
+  cardGitFacts,
   changedFiles,
   deleteBranch,
   fetchBase,
@@ -661,6 +662,22 @@ it('taskGitState uses HEAD as the base when there is no origin/HEAD', async () =
   expect((await taskGitState(main, branch, wt)).branch).toBe('unmerged');
   git(main, 'merge', '--ff-only', branch);
   expect((await taskGitState(main, branch, wt)).branch).toBe('merged');
+});
+
+it('cardGitFacts counts commits ahead and behind the base, and whether anything is uncommitted', async () => {
+  const { origin, main } = repo();
+  const { wt } = taskBranch(main);
+  commitFile(wt, 'a.txt', 'a\n');
+  commitFile(wt, 'b.txt', 'b\n');
+  const other = join(dirname(main), 'other');
+  cloneRepo(origin, other);
+  commitFile(other, 'c.txt', 'c\n');
+  git(other, 'push', 'origin', 'stage');
+  git(main, 'fetch', 'origin');
+  writeFileSync(join(wt, 'a.txt'), 'edited\n');
+
+  expect(await cardGitFacts(main, wt)).toEqual({ ahead: 2, behind: 1, dirty: true, paths: ['a.txt', 'b.txt'] });
+  expect(await cardGitFacts(main, join(dirname(main), 'missing'))).toBeNull();
 });
 
 it('fetchBase brings in a merge pushed from another clone, and resolves without a remote', async () => {

@@ -325,6 +325,17 @@ export interface ChangedFile {
   stamp: string | null;
 }
 
+/** A board task's git, as its card shows it. */
+export interface CardGitStatus {
+  /** Commits on its branch the base lacks, and on the base it lacks. */
+  ahead: number;
+  behind: number;
+  /** Whether its worktree has changes not committed. */
+  dirty: boolean;
+  /** Each other task on the board changing a file it changes too, with those files. */
+  overlaps: { taskId: string; title: string; paths: string[] }[];
+}
+
 /** One line of a file's diff: a removed line has no new number, an added one no old number. */
 export interface DiffLine {
   kind: 'add' | 'remove' | 'context';
