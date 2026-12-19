@@ -37,8 +37,6 @@ export function segments(take: Take, recordingStart: number): Segment[] {
   return parts.filter((part) => part.to > part.from);
 }
 
-export const filmSeconds = (parts: Segment[]): number => parts.reduce((sum, part) => sum + (part.to - part.from) / part.speed, 0);
-
 /** ffmpeg's filter graph that cuts the parts out of input 0 and joins them as `[film]`. */
 function filterGraph(parts: Segment[]): string {
   const cuts = parts.map((part, i) => `[0:v]trim=start=${part.from}:end=${part.to},setpts=(PTS-STARTPTS)/${part.speed}[part${i}]`);
