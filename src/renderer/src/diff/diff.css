@@ -1,9 +1,56 @@
-/* The diff window: the changed files on the left, every file's changes in one scroll on the right.
+/* The diff window: a bar over the changed files on the left and every file's changes in one scroll on the right.
    Each column scrolls on its own; the page itself never does (app.css: body { overflow: hidden }). */
 .diff-page {
-  display: grid;
-  grid-template-columns: 260px minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   height: 100%;
+}
+
+.diff-panes {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 260px minmax(0, 1fr);
+  min-height: 0;
+}
+
+/* What the window shows, above both columns: the scope picker, in the Settings selects' look at the bar's size. */
+.diff-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  height: 40px;
+  padding: 0 14px;
+  background: var(--bg-elevated);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.diff-bar-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--fg-subtle);
+  font: 13px var(--font-ui);
+}
+
+.diff-bar-select {
+  min-width: 0;
+  max-width: 420px;
+  height: 26px;
+  padding: 0 6px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--fg);
+  font: 13px var(--font-ui);
+  accent-color: var(--accent);
+}
+
+.diff-bar-select:focus-visible {
+  outline: none;
+  border-color: var(--border-focus);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
 /* The panel's .file-list rows (app.css: .file-row, status colours, paths cut from the start), as a full-height column. */

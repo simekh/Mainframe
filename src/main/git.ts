@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process';
 import { lstat, open, readlink, realpath, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import type { ChangedFile, DiffRequest, FileDiff, StartCheck, TaskGitState } from '../shared/types';
+import type { ChangedFile, DiffRequest, DiffScope, FileDiff, StartCheck, TaskCommit, TaskGitState } from '../shared/types';
 import { assembleDiff, DIFF_LIMITS, focusFirst, type UntrackedContent } from './diff/assembleDiff';
 import { parsePatch } from './diff/parsePatch';
 
@@ -84,13 +84,56 @@ async function diffBase(path: string): Promise<string> {
   return (await git(path, ['merge-base', 'HEAD', 'origin/HEAD']).catch(() => 'HEAD')).trim();
 }
 
-/** The panel's listing: the files changed since `base` with their counts, and the untracked ones. */
-async function listChanges(path: string, base: string): Promise<ChangedFile[]> {
+/** The branch's commits since the base, newest first; none for a path that is not a work tree's top. */
+export async function taskCommits(worktreePath: string): Promise<TaskCommit[]> {
+  try {
+    if (!(await isWorktreeTop(worktreePath))) return [];
+    const out = await git(worktreePath, ['log', '--format=%H%x00%s', `${await diffBase(worktreePath)}..HEAD`]);
+    return out
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => {
+        const [sha, subject] = line.split('\0');
+        return { sha, subject };
+      });
+  } catch {
+    return [];
+  }
+}
+
+/** What `git diff` compares for a scope, and whether the untracked files count. */
+interface Range {
+  revs: string[];
+  untracked: boolean;
+}
+
+/**
+ * A commit is taken only as plain hex (SHA-1 or SHA-256) that is one of the branch's own, so nothing else the window
+ * sends reaches git's arguments. A merge commit is compared with its first parent.
+ */
+async function rangeOf(worktreePath: string, scope: DiffScope): Promise<Range> {
+  switch (scope.kind) {
+    case 'all':
+      return { revs: [await diffBase(worktreePath)], untracked: true };
+    case 'uncommitted':
+      return { revs: ['HEAD'], untracked: true };
+    case 'commit': {
+      const { sha } = scope;
+      if (!/^([0-9a-f]{40}|[0-9a-f]{64})$/.test(sha) || !(await taskCommits(worktreePath)).some((c) => c.sha === sha)) {
+        throw new Error("That commit is not on this task's branch");
+      }
+      return { revs: [`${sha}^`, sha], untracked: false };
+    }
+  }
+}
+
+/** The panel's listing: the files changed in `range` with their counts, and the untracked ones when it counts them. */
+async function listChanges(path: string, range: Range): Promise<ChangedFile[]> {
   const diff = ['diff', '--no-renames', '-z'];
   const [nameStatus, numstat, untracked] = await Promise.all([
-    git(path, [...NO_INDEX_REFRESH, ...diff, '--name-status', base, '--']),
-    git(path, [...NO_INDEX_REFRESH, ...diff, '--numstat', base, '--']),
-    git(path, ['ls-files', '--others', '--exclude-standard', '-z']),
+    git(path, [...NO_INDEX_REFRESH, ...diff, '--name-status', ...range.revs, '--']),
+    git(path, [...NO_INDEX_REFRESH, ...diff, '--numstat', ...range.revs, '--']),
+    range.untracked ? git(path, ['ls-files', '--others', '--exclude-standard', '-z']) : '',
   ]);
 
   const counts = new Map<string, { added: number | null; removed: number | null }>();
@@ -115,11 +158,14 @@ async function listChanges(path: string, base: string): Promise<ChangedFile[]> {
   return files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 }
 
-/** Null when the path is not a work tree's top: a missing folder, or a plain one inside the main checkout. */
-export async function changedFiles(worktreePath: string): Promise<ChangedFile[] | null> {
+/**
+ * Null when the path is not a work tree's top (a missing folder, or a plain one inside the main checkout), or the
+ * scope's commit is not the branch's.
+ */
+export async function changedFiles(worktreePath: string, scope: DiffScope = { kind: 'all' }): Promise<ChangedFile[] | null> {
   try {
     if (!(await isWorktreeTop(worktreePath))) return null;
-    return await listChanges(worktreePath, await diffBase(worktreePath));
+    return await listChanges(worktreePath, await rangeOf(worktreePath, scope));
   } catch {
     return null;
   }
@@ -192,7 +238,7 @@ const FILE_CONTEXT = 100_000;
 /**
  * What the diff window shows: the changed-files listing joined with the patch and the untracked files' contents.
  * Null when the folder is gone, or is a plain one inside another checkout; any other failure throws, so a
- * broken git is not shown as a removed worktree.
+ * broken git is not shown as a removed worktree, as does a commit that is not the branch's.
  * The flags make the patch the same under any user's diff settings, which parsePatch relies on.
  */
 export async function taskDiff(worktreePath: string, focus: string, req: DiffRequest): Promise<FileDiff[] | null> {
@@ -203,9 +249,9 @@ export async function taskDiff(worktreePath: string, focus: string, req: DiffReq
     throw err;
   }
   if (!(await isWorktreeTop(worktreePath).catch(withGitMessage))) return null;
-  const base = await diffBase(worktreePath);
+  const range = await rangeOf(worktreePath, req.scope);
   const [listed, patch] = await Promise.all([
-    listChanges(worktreePath, base),
+    listChanges(worktreePath, range),
     git(
       worktreePath,
       [
@@ -213,7 +259,7 @@ export async function taskDiff(worktreePath: string, focus: string, req: DiffReq
         '-c', 'diff.suppressBlankEmpty=false',
         ...NO_INDEX_REFRESH,
         'diff', '--no-color', '--no-ext-diff', '--no-textconv', '--no-relative', '--no-renames',
-        '--submodule=short', '--src-prefix=a/', '--dst-prefix=b/', `-U${req.context === 'file' ? FILE_CONTEXT : req.context}`, base, '--',
+        '--submodule=short', '--src-prefix=a/', '--dst-prefix=b/', `-U${req.context === 'file' ? FILE_CONTEXT : req.context}`, ...range.revs, '--',
       ],
       { maxBuffer: DIFF_MAX_BUFFER },
     ).catch((err: unknown) => {
@@ -504,6 +550,7 @@ export const gitQueries = {
   branchExists,
   worktreeBranchNames,
   changedFiles,
+  taskCommits,
   taskDiff,
   addWorktree,
   fetchBase,

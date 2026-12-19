@@ -1,10 +1,11 @@
-import { createSignal, For, onCleanup, onMount, Show } from 'solid-js';
+import { createEffect, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import { pressed, SHORTCUTS, systemOf } from '../../../shared/shortcuts';
-import type { DiffRequest, DiffView } from '../../../shared/types';
+import type { DiffRequest, DiffScope, DiffView } from '../../../shared/types';
 import { shortcutLetter } from '../keys';
 import { takesRead } from './applyView';
 import { resultMessage } from './diffText';
 import DiffFile from './DiffFile';
+import { gitSettings } from './diffSettings';
 import FileRowContent from './FileRowContent';
 import '@fontsource/inter/400.css';
 import '@fontsource/inter/500.css';
@@ -14,7 +15,15 @@ import '@fontsource/jetbrains-mono/700.css';
 import '../app.css';
 import './diff.css';
 
-/** The diff window's page: the task's changed files on the left, and every file's changes in one scroll on the right. */
+/** The picker's value for a scope: its kind, or a commit's sha. */
+const scopeValue = (scope: DiffScope) => (scope.kind === 'commit' ? scope.sha : scope.kind);
+const scopeOf = (value: string): DiffScope =>
+  value === 'all' || value === 'uncommitted' ? { kind: value } : { kind: 'commit', sha: value };
+
+/**
+ * The diff window's page: a bar with the scope picker over the task's changed files on the left, and every file's
+ * changes in one scroll on the right.
+ */
 export default function DiffApp() {
   const [view, setView] = createSignal<DiffView | null>(null);
   const [selected, setSelected] = createSignal<string | null>(null);
@@ -47,21 +56,32 @@ export default function DiffApp() {
     requestAnimationFrame(() => scrollTo(next.focus));
   };
 
-  // Reads the open shown again, as `req` asks. Its answer keeps the scroll and the selection, and is dropped when a
-  // later click loaded the window or a later re-read landed first.
-  const reread = (req: DiffRequest) => {
+  // Reads the open shown again, as `req` asks. Its answer keeps the selection, and the scroll unless `toTop`, and is
+  // dropped when a later click loaded the window or a later re-read landed first.
+  const reread = (req: DiffRequest, toTop = false) => {
     const shown = view();
     if (!shown) return;
     window.mainframe
       .diffRead(shown.dir, shown.taskId, req, selected() ?? shown.focus, shown.seq)
       .then((next) => {
         if (!takesRead(view(), next)) return;
-        const top = scroller?.scrollTop ?? 0;
+        const top = toTop ? 0 : (scroller?.scrollTop ?? 0);
         setView(next);
         if (scroller) scroller.scrollTop = top;
       })
       .catch((err: unknown) => console.warn('[diff] could not read the changes again', err));
   };
+
+  const pick = (value: string) => {
+    const shown = view();
+    if (shown) reread({ scope: scopeOf(value), context: shown.context }, true);
+  };
+
+  // With the picker switched off, the window shows all changes.
+  createEffect(() => {
+    const shown = view();
+    if (!gitSettings().commits && shown && shown.scope.kind !== 'all') pick('all');
+  });
 
   onMount(() => {
     // Subscribed before asking, so a view sent in between isn't missed.
@@ -88,39 +108,65 @@ export default function DiffApp() {
 
   return (
     <main class="diff-page">
-      <Show
-        when={message()}
-        fallback={
-          <>
-            <ul class="file-list diff-list" aria-label="Changed files">
-              <For each={files()}>
-                {(file) => (
-                  <li>
-                    <button
-                      class="file-row"
-                      data-testid="diff-list-row"
-                      data-path={file.path}
-                      aria-current={selected() === file.path ? 'true' : undefined}
-                      onClick={() => select(file.path)}
-                    >
-                      <FileRowContent file={file} />
-                    </button>
-                  </li>
-                )}
-              </For>
-            </ul>
-            <div class="diff-files" ref={scroller}>
-              <For each={files()}>{(file) => <DiffFile file={file} />}</For>
-            </div>
-          </>
-        }
-      >
-        {(text) => (
-          <p class="diff-message" data-testid="diff-message">
-            {text()}
-          </p>
+      <Show when={gitSettings().commits && view()}>
+        {(shown) => (
+          <header class="diff-bar">
+            <label class="diff-bar-field">
+              <span>Show</span>
+              <select class="diff-bar-select" data-testid="diff-scope" onChange={(e) => pick(e.currentTarget.value)}>
+                <option value="all" selected={shown().scope.kind === 'all'}>
+                  All changes
+                </option>
+                <option value="uncommitted" selected={shown().scope.kind === 'uncommitted'}>
+                  Uncommitted
+                </option>
+                <For each={shown().commits}>
+                  {(commit) => (
+                    <option value={commit.sha} selected={scopeValue(shown().scope) === commit.sha}>
+                      {`${commit.sha.slice(0, 7)} ${commit.subject}`}
+                    </option>
+                  )}
+                </For>
+              </select>
+            </label>
+          </header>
         )}
       </Show>
+      <div class="diff-panes">
+        <Show
+          when={message()}
+          fallback={
+            <>
+              <ul class="file-list diff-list" aria-label="Changed files">
+                <For each={files()}>
+                  {(file) => (
+                    <li>
+                      <button
+                        class="file-row"
+                        data-testid="diff-list-row"
+                        data-path={file.path}
+                        aria-current={selected() === file.path ? 'true' : undefined}
+                        onClick={() => select(file.path)}
+                      >
+                        <FileRowContent file={file} />
+                      </button>
+                    </li>
+                  )}
+                </For>
+              </ul>
+              <div class="diff-files" ref={scroller}>
+                <For each={files()}>{(file) => <DiffFile file={file} />}</For>
+              </div>
+            </>
+          }
+        >
+          {(text) => (
+            <p class="diff-message" data-testid="diff-message">
+              {text()}
+            </p>
+          )}
+        </Show>
+      </div>
     </main>
   );
 }

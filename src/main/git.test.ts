@@ -4,8 +4,8 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterEach, expect, it, vi } from 'vitest';
-import type { DiffLine, DiffRequest } from '../shared/types';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { DiffLine, DiffRequest, DiffScope } from '../shared/types';
 import {
   addWorktree,
   branchExists,
@@ -15,6 +15,7 @@ import {
   FolderLeftError,
   removeWorktree,
   startCheck,
+  taskCommits,
   taskDiff,
   taskGitState,
   worktreeBranchNames,
@@ -860,4 +861,53 @@ it('taskGitState rejects when it cannot read the worktree, rather than reporting
   rmSync(join(wt, '.git'));
   writeFileSync(join(wt, '.git'), 'garbage\n');
   await expect(taskGitState(main, branch, wt)).rejects.toThrow();
+});
+
+describe("a task's branch with two commits, a staged file and an untracked one", () => {
+  let worktree: string;
+  let baseSha: string;
+  const shas = new Map<string, string>();
+  const shaOf = (subject: string) => shas.get(subject)!;
+  const head = (dir: string) => execFileSync('git', ['-C', dir, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+
+  beforeEach(() => {
+    const { main } = repo();
+    worktree = worktreeOf(main);
+    baseSha = head(worktree);
+    for (const subject of ['first', 'second']) {
+      writeFileSync(join(worktree, `${subject}.txt`), `${subject}\n`);
+      git(worktree, 'add', `${subject}.txt`);
+      git(worktree, 'commit', '-m', subject);
+      shas.set(subject, head(worktree));
+    }
+    // Staged, not committed: tracked, so the uncommitted diff shows it.
+    writeFileSync(join(worktree, 'dirty.txt'), 'dirty\n');
+    git(worktree, 'add', 'dirty.txt');
+    writeFileSync(join(worktree, 'new.txt'), 'new\n');
+  });
+
+  it("taskCommits lists the branch's commits since the base, newest first", async () => {
+    expect((await taskCommits(worktree)).map((c) => c.subject)).toEqual(['second', 'first']);
+  });
+
+  it.each([
+    ['all', { kind: 'all' }, ['first.txt', 'second.txt', 'dirty.txt', 'new.txt']],
+    ['uncommitted', { kind: 'uncommitted' }, ['dirty.txt', 'new.txt']],
+    ['one commit', 'second', ['second.txt']],
+  ] as const)('taskDiff and changedFiles show the same files for scope %s', async (_n, scope, paths) => {
+    const s: DiffScope = typeof scope === 'string' ? { kind: 'commit', sha: shaOf(scope) } : scope;
+    const listed = await changedFiles(worktree, s);
+    const diffed = await taskDiff(worktree, '', { scope: s, context: 3 });
+    expect(listed!.map((f) => f.path).sort()).toEqual([...paths].sort());
+    expect(diffed!.map((f) => f.path)).toEqual(listed!.map((f) => f.path));
+  });
+
+  it.each([['a commit of the base', () => baseSha], ['an option', () => '--output=x'], ['a revision', () => 'HEAD~1']])(
+    'taskDiff refuses %s as a commit, before git runs it',
+    async (_n, sha) => {
+      await expect(taskDiff(worktree, '', { scope: { kind: 'commit', sha: sha() }, context: 3 })).rejects.toThrow(
+        "That commit is not on this task's branch",
+      );
+    },
+  );
 });

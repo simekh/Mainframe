@@ -4,7 +4,7 @@ import { ipcMain, shell } from 'electron';
 import { IPC } from '../shared/ipc';
 import { isImageFile } from '../shared/imageLabels';
 import { isThemeName } from '../shared/theme';
-import { isAgentName, type AgentChoice, type AgentName, type DiffRequest, type DiffView, isDiffContext, type GitIdentity, type GitSettings, type ImageEntry, type Ping, type RendererConfig, type TaskAttachment, type TodoItemRef, type TerminalFont, type TerminalText, type TodoNoteDraft } from '../shared/types';
+import { isAgentName, type AgentChoice, type AgentName, type DiffRequest, type DiffScope, type DiffView, isDiffContext, type GitIdentity, type GitSettings, type ImageEntry, type Ping, type RendererConfig, type TaskAttachment, type TodoItemRef, type TerminalFont, type TerminalText, type TodoNoteDraft } from '../shared/types';
 import { resolveClipboardPaste, type ClipboardReader } from './clipboard';
 import { readImages, recordImages, unchanged } from './images/imageLog';
 import { openLink } from './links';
@@ -25,11 +25,19 @@ import type { Updates } from './updates/updates';
 /** Settings → Git's switches: the page may send only these, each a boolean. */
 const GIT_FLAGS = ['colours', 'liveDiff', 'comments', 'commits', 'cardStatus', 'buttons'] as const;
 
-/** A diff window's request: scope All and one of the contexts; anything else is refused. */
+/** A scope the page sent: All, Uncommitted, or a commit named by a string; anything else is refused. git.ts checks the commit. */
+function diffScopeOf(raw: unknown): DiffScope {
+  const { kind, sha } = (raw ?? {}) as Record<string, unknown>;
+  if (kind === 'all' || kind === 'uncommitted') return { kind };
+  if (kind === 'commit' && typeof sha === 'string') return { kind, sha };
+  throw new Error("That diff can't be read");
+}
+
+/** A diff window's request: one of the scopes and one of the contexts; anything else is refused. */
 export function diffRequestOf(raw: unknown): DiffRequest {
   const { scope, context } = (raw ?? {}) as Record<string, unknown>;
-  if ((scope as { kind?: unknown } | null)?.kind !== 'all' || !isDiffContext(context)) throw new Error("That diff can't be read");
-  return { scope: { kind: 'all' }, context };
+  if (!isDiffContext(context)) throw new Error("That diff can't be read");
+  return { scope: diffScopeOf(scope), context };
 }
 
 /** The page's choice of agents, with only names in AGENT_ORDER; anything else is refused. */
@@ -297,21 +305,23 @@ export function registerIpc(
   ipcMain.handle(IPC.discardPreview, (_e, dir: string, taskId: string) => tasksOf(dir).discardPreview(taskId));
   ipcMain.handle(IPC.discardTask, (_e, dir: string, taskId: string) => tasksOf(dir).discard(taskId));
   ipcMain.handle(IPC.continueTask, (_e, dir: string, taskId: string) => todoOf(dir).continueTask(taskId));
-  ipcMain.handle(IPC.changedFiles, (_e, dir: string, taskId: string) => tasksOf(dir).changedFiles(taskId));
+  ipcMain.handle(IPC.changedFiles, (_e, dir: string, taskId: string, scope: unknown) =>
+    tasksOf(dir).changedFiles(taskId, scope === undefined ? undefined : diffScopeOf(scope)),
+  );
   ipcMain.handle(IPC.openDiff, async (_e, dir: string, taskId: string, path: string) => {
     const seq = diff.nextSeq();
     // A click keeps the context the window shows.
     const req: DiffRequest = { scope: { kind: 'all' }, context: diff.current()?.context ?? 3 };
-    const { taskTitle, result } = await tasksOf(dir).diff(taskId, path, req);
-    diff.show({ seq, rev: 0, dir, taskId, projectName: basename(dir), taskTitle, focus: path, ...req, result });
+    const { taskTitle, result, commits } = await tasksOf(dir).diff(taskId, path, req);
+    diff.show({ seq, rev: 0, dir, taskId, projectName: basename(dir), taskTitle, focus: path, ...req, result, commits });
   });
   ipcMain.handle(IPC.getDiff, () => diff.current());
   ipcMain.handle(IPC.diffRead, async (_e, dir: string, taskId: string, raw: unknown, focus: string, seq: unknown) => {
     const rev = diff.nextRev();
     const req = diffRequestOf(raw);
     if (typeof seq !== 'number') throw new Error("That diff can't be read");
-    const { taskTitle, result } = await tasksOf(dir).diff(taskId, focus, req);
-    const view: DiffView = { seq, rev, dir, taskId, projectName: basename(dir), taskTitle, focus, ...req, result };
+    const { taskTitle, result, commits } = await tasksOf(dir).diff(taskId, focus, req);
+    const view: DiffView = { seq, rev, dir, taskId, projectName: basename(dir), taskTitle, focus, ...req, result, commits };
     diff.keep(view);
     return view;
   });

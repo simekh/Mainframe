@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { copyFile, mkdir, rm, stat } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
-import { AGENT_NAMES, isEnded, MIN_AGENT_VERSION, type AgentName, type ChangedFile, type DiffRequest, type DiffResult, type ModelChoice, type DiscardPreview, type ProgramState, type ProgramStatus, type StartCheck, type TaskAttachment, type TaskCardRef, type TaskGitState, type TaskPlace, type TaskView } from '../../shared/types';
+import { AGENT_NAMES, isEnded, MIN_AGENT_VERSION, type AgentName, type ChangedFile, type DiffRequest, type DiffResult, type DiffScope, type ModelChoice, type DiscardPreview, type ProgramState, type ProgramStatus, type StartCheck, type TaskAttachment, type TaskCardRef, type TaskCommit, type TaskGitState, type TaskPlace, type TaskView } from '../../shared/types';
 import { sameCard } from '../../shared/cardKey';
 import { ADAPTERS } from '../agents/adapters';
 import type { LaunchArgs, ModelPick, TaskMcp, TrustStep } from '../agents/agent';
@@ -1059,21 +1059,23 @@ export class TaskService {
     this.deps.records.save();
   }
 
-  async changedFiles(taskId: string): Promise<ChangedFile[] | null> {
+  async changedFiles(taskId: string, scope?: DiffScope): Promise<ChangedFile[] | null> {
     const task = this.mine().find((t) => t.id === taskId);
-    return task ? this.deps.git.changedFiles(task.worktreePath) : null;
+    return task ? this.deps.git.changedFiles(task.worktreePath, scope) : null;
   }
 
-  async diff(taskId: string, focus: string, req: DiffRequest): Promise<{ taskTitle: string; result: DiffResult }> {
+  async diff(taskId: string, focus: string, req: DiffRequest): Promise<{ taskTitle: string; result: DiffResult; commits: TaskCommit[] }> {
     const task = this.find(taskId);
-    let result: DiffResult;
-    try {
-      const files = await this.deps.git.taskDiff(task.worktreePath, focus, req);
-      result = files ? { kind: 'files', files } : { kind: 'noWorktree' };
-    } catch (err) {
-      result = { kind: 'failed', message: err instanceof Error ? err.message : String(err) };
-    }
-    return { taskTitle: task.title, result };
+    const read = async (): Promise<DiffResult> => {
+      try {
+        const files = await this.deps.git.taskDiff(task.worktreePath, focus, req);
+        return files ? { kind: 'files', files } : { kind: 'noWorktree' };
+      } catch (err) {
+        return { kind: 'failed', message: err instanceof Error ? err.message : String(err) };
+      }
+    };
+    const [result, commits] = await Promise.all([read(), this.deps.git.taskCommits(task.worktreePath)]);
+    return { taskTitle: task.title, result, commits };
   }
 
   private mine(): TaskRecord[] {

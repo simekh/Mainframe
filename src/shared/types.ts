@@ -347,8 +347,13 @@ export type DiffResult =
   | { kind: 'noWorktree' }
   | { kind: 'failed'; message: string };
 
-/** Which of the task's changes the diff window shows. */
-export type DiffScope = { kind: 'all' };
+/** Which of the task's changes the diff window shows: all since the base, the uncommitted ones, or one commit's. */
+export type DiffScope = { kind: 'all' } | { kind: 'uncommitted' } | { kind: 'commit'; sha: string };
+/** A commit of the task's branch, since the base. */
+export interface TaskCommit {
+  sha: string;
+  subject: string;
+}
 /** The unchanged lines shown around each change: 3, 25, or the whole file. */
 export const DIFF_CONTEXTS = [3, 25, 'file'] as const;
 export type DiffContext = (typeof DIFF_CONTEXTS)[number];
@@ -373,6 +378,8 @@ export interface DiffView extends DiffRequest {
   taskTitle: string;
   focus: string;
   result: DiffResult;
+  /** The branch's commits since the base, newest first. */
+  commits: TaskCommit[];
 }
 
 /** Where a project's to-do list came from, as the sync run found it. */

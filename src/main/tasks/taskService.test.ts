@@ -80,6 +80,7 @@ function setup(gitOverrides: Partial<GitQueries> = {}, platform: NodeJS.Platform
     branchExists: async () => false,
     worktreeBranchNames: async () => [],
     changedFiles: async () => [],
+    taskCommits: async () => [],
     taskDiff: async () => [],
     addWorktree: async () => {},
     fetchBase: async () => {},
@@ -1305,14 +1306,18 @@ it("changedFiles asks git about the task's worktree", async () => {
 
 const ALL: DiffRequest = { scope: { kind: 'all' }, context: 3 };
 
-it("diff asks git for the task's worktree and the clicked file", async () => {
+it("diff asks git for the task's worktree, the clicked file and the branch's commits", async () => {
   const files: FileDiff[] = [{ path: 'src/a.ts', status: 'M', added: 1, removed: 1, hunks: [], note: 'binary' }];
+  const commits = [{ sha: 'a'.repeat(40), subject: 'Fix it' }];
   const asked: [string, string, DiffRequest][] = [];
-  const { service } = setup({ taskDiff: async (dir, focus, req) => (asked.push([dir, focus, req]), files) });
+  const { service } = setup({
+    taskDiff: async (dir, focus, req) => (asked.push([dir, focus, req]), files),
+    taskCommits: async (dir) => (dir === view.worktreePath ? commits : []),
+  });
   const view = await service.start(NEW_TASK);
   const req: DiffRequest = { scope: { kind: 'all' }, context: 25 };
 
-  expect(await service.diff(view.id, 'src/a.ts', req)).toEqual({ taskTitle: view.title, result: { kind: 'files', files } });
+  expect(await service.diff(view.id, 'src/a.ts', req)).toEqual({ taskTitle: view.title, result: { kind: 'files', files }, commits });
   expect(asked).toEqual([[view.worktreePath, 'src/a.ts', { scope: { kind: 'all' }, context: 25 }]]);
 });
 

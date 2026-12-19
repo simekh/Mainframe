@@ -11,6 +11,7 @@ import type {
   DiscardPreview,
   ClipboardPaste,
   DiffRequest,
+  DiffScope,
   DiffView,
   ImageEntry,
   LiveCard,
@@ -196,8 +197,8 @@ export interface MainframeApi {
   discardTask(dir: string, taskId: string): Promise<void>;
   /** Brings a put-back, finished or discarded task back to the board, on its branch. */
   continueTask(dir: string, taskId: string): Promise<TaskView>;
-  /** What the task changed in its worktree since it left origin/HEAD; null without a worktree. */
-  changedFiles(dir: string, taskId: string): Promise<ChangedFile[] | null>;
+  /** What the task changed in its worktree in `scope` (all since it left the base by default); null without a worktree. */
+  changedFiles(dir: string, taskId: string, scope?: DiffScope): Promise<ChangedFile[] | null>;
   /** Opens the diff window on the task's changes, scrolled to `path`; reads them afresh each time. */
   openDiff(dir: string, taskId: string, path: string): Promise<void>;
   /** The diff window's current view; null before the first open. */

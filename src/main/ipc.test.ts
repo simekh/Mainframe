@@ -7,7 +7,7 @@ vi.mock('electron', () => ({
   ipcMain: { handle: (channel: string, fn: (...args: unknown[]) => unknown) => handlers.set(channel, fn), on: () => {} },
 }));
 
-const { registerIpc, registerSettingsIpc } = await import('./ipc');
+const { diffRequestOf, registerIpc, registerSettingsIpc } = await import('./ipc');
 
 it("a session's status reaches the window before the task list its report changes, so a card never shows the new list with the old state", () => {
   const sent: string[] = [];
@@ -121,4 +121,21 @@ describe('the Trello todo calls', () => {
     await expect(handlers.get(IPC.pollTodo)!({}, '/p')).resolves.toBeUndefined();
     expect(todo.sync).not.toHaveBeenCalled();
   });
+});
+
+it.each([
+  [{ scope: { kind: 'all' }, context: 3 }],
+  [{ scope: { kind: 'uncommitted' }, context: 25 }],
+  [{ scope: { kind: 'commit', sha: 'abc' }, context: 'file' }],
+])("diffRequestOf takes the diff window's request %o", (raw) => {
+  expect(diffRequestOf(raw)).toEqual(raw);
+});
+
+it.each([
+  ['a scope it does not know', { scope: { kind: 'staged' }, context: 3 }],
+  ['a commit without a string sha', { scope: { kind: 'commit', sha: 1 }, context: 3 }],
+  ['a context it does not know', { scope: { kind: 'all' }, context: 7 }],
+  ['nothing', null],
+])('diffRequestOf refuses %s', (_n, raw) => {
+  expect(() => diffRequestOf(raw)).toThrow("That diff can't be read");
 });

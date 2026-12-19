@@ -109,6 +109,28 @@ test('a second click reuses the window, reads the changes again, and loads anoth
   await app.close();
 });
 
+test("the picker shows all changes, only uncommitted ones, or one commit, and a panel click shows all again", async () => {
+  const { app, rows } = await withTask();
+  const diff = await openFrom(app, rows.nth(1));
+  const files = diff.getByTestId('diff-file');
+  await expect(files).toHaveCount(2);
+  const picker = diff.getByTestId('diff-scope');
+  await expect(picker.locator('option')).toHaveText(['All changes', 'Uncommitted', /^[0-9a-f]{7} a$/]);
+
+  await picker.selectOption('uncommitted');
+  await expect(files).toHaveCount(1);
+  await expect(files).toHaveAttribute('data-path', 'b.txt');
+
+  await picker.selectOption({ index: 2 });
+  await expect(files).toHaveCount(1);
+  await expect(files).toHaveAttribute('data-path', 'a.txt');
+
+  await rows.nth(0).click();
+  await expect(files).toHaveCount(2);
+  await expect(picker).toHaveValue('all');
+  await app.close();
+});
+
 test('two quick opens end on the later one', async () => {
   const { app, page, main } = await withTask();
   const [id] = await ids(page);
