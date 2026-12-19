@@ -1055,7 +1055,7 @@ describe('the side panel git buttons', () => {
     commitFile(main, 'README.md', 'base\n');
     commitFile(wt, 'README.md', 'branch\n');
     const before = out(wt, 'rev-parse', 'HEAD');
-    await expect(updateFromBase(wt, 'stage')).rejects.toThrow(/CONFLICT/);
+    await expect(updateFromBase(wt, 'stage')).rejects.toThrow(/^The update was undone and the branch is unchanged\.[^]*CONFLICT/);
     expect(existsSync(join(main, '.git', 'worktrees', basename(wt), 'MERGE_HEAD'))).toBe(false);
     expect(out(wt, 'rev-parse', 'HEAD')).toBe(before);
     expect(out(wt, 'status', '--porcelain')).toBe('');
@@ -1096,6 +1096,17 @@ describe('the side panel git buttons', () => {
     await pushBranch(wt, 'origin', branch);
     expect(out(origin, 'rev-parse', `refs/heads/${branch}`)).toBe(out(wt, 'rev-parse', 'HEAD'));
     expect(out(main, 'config', `branch.${branch}.remote`)).toBe('origin');
+  });
+
+  it('pushBranch runs the pre-push hook, and says so in plain words when it runs past the time allowed', async () => {
+    const { origin, main } = repo();
+    const { branch, wt } = taskBranch(main);
+    commitFile(wt, 'a.txt', 'a\n');
+    const hook = join(main, '.git', 'hooks', 'pre-push');
+    writeFileSync(hook, '#!/bin/sh\nsleep 1\n');
+    chmodSync(hook, 0o755);
+    await expect(pushBranch(wt, 'origin', branch, 300)).rejects.toThrow(/^The push took longer than .+ minutes and was stopped$/);
+    expect(() => out(origin, 'rev-parse', '--verify', `refs/heads/${branch}`)).toThrow();
   });
 
   it.each([

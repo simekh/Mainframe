@@ -19,7 +19,9 @@ export default function GitActions(props: { task: TaskView }) {
   const project = useProject();
   const [actions, setActions] = createSignal<Actions | null>(null);
   const [asking, setAsking] = createSignal<Kind | null>(null);
-  const [running, setRunning] = createSignal(false);
+  // By task: a push for one task leaves another's buttons free.
+  const [runningFor, setRunningFor] = createSignal<ReadonlySet<string>>(new Set());
+  const running = () => runningFor().has(props.task.id);
   const [outcome, setOutcome] = createSignal<{ ok: boolean; text: string } | null>(null);
   // The task the last read was for: an answer for one no longer selected is dropped.
   let readFor = '';
@@ -46,13 +48,14 @@ export default function GitActions(props: { task: TaskView }) {
 
   const working = () => inTurn(props.task, sessionOf(props.task));
   const base = () => actions()?.base ?? null;
+  const noRemote = () => actions()?.remote === null;
   const updates = () => (actions()?.behind ?? 0) > 0;
 
   async function run(kind: Kind, message: string): Promise<void> {
     const taskId = props.task.id;
     const branch = props.task.branch;
     const a = actions();
-    setRunning(true);
+    setRunningFor((all) => new Set(all).add(taskId));
     setOutcome(null);
     try {
       if (kind === 'commit') await window.mainframe.gitCommit(project.dir, taskId, message);
@@ -62,7 +65,8 @@ export default function GitActions(props: { task: TaskView }) {
       const done: Record<Kind, string> = {
         commit: 'Committed.',
         push: `Pushed ${branch} to ${a?.remote}.`,
-        merge: `${a?.base} is now at ${branch}.`,
+        // The board judges merged against the remote's copy of the base.
+        merge: a?.remote ? `${a.base} is now at ${branch}. The task moves to Done once ${a.base} is pushed.` : `${a?.base} is now at ${branch}.`,
         update: `Merged ${a?.base} into ${branch}.`,
       };
       if (readFor === taskId) setOutcome({ ok: true, text: done[kind] });
@@ -70,7 +74,11 @@ export default function GitActions(props: { task: TaskView }) {
       console.warn(`[git] ${kind} of task ${taskId} failed: ${errorMessage(err)}`);
       if (readFor === taskId) setOutcome({ ok: false, text: errorMessage(err) });
     } finally {
-      setRunning(false);
+      setRunningFor((all) => {
+        const rest = new Set(all);
+        rest.delete(taskId);
+        return rest;
+      });
       if (readFor === taskId) read(taskId);
     }
   }
@@ -106,10 +114,11 @@ export default function GitActions(props: { task: TaskView }) {
           class="btn"
           data-testid="panel-git-push"
           disabled={running() || !actions()?.remote}
+          title={noRemote() ? "Push goes to the branch's upstream remote, else the only remote, else origin; this repository has none of those" : undefined}
           onMouseDown={keepFocus}
           onClick={() => setAsking('push')}
         >
-          {actions() && !actions()!.remote ? 'No remote' : 'Push'}
+          {noRemote() ? 'No push remote' : 'Push'}
         </button>
         <Show when={base()}>
           {(name) => (

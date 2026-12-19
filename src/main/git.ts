@@ -359,9 +359,9 @@ export const NO_PROMPTS: Record<string, string> = {
   SSH_ASKPASS_REQUIRE: 'never',
 };
 
-/** A git command that talks to a remote: it fails instead of asking anyone anything, and gives up after 30 s. */
-function askRemote(projectDir: string, args: string[], env: Record<string, string> = {}): Promise<string> {
-  return git(projectDir, ['-c', 'credential.interactive=false', ...args], { env: { ...NO_PROMPTS, ...env }, timeoutMs: 30_000 });
+/** A git command that talks to a remote: it fails instead of asking anyone anything, and gives up after `timeoutMs` (30 s). */
+function askRemote(projectDir: string, args: string[], env: Record<string, string> = {}, timeoutMs = 30_000): Promise<string> {
+  return git(projectDir, ['-c', 'credential.interactive=false', ...args], { env: { ...NO_PROMPTS, ...env }, timeoutMs });
 }
 
 /** Brings the remote's default branch up to date, so a merge made elsewhere shows. Never rejects: no remote, no network or a slow one is not an error. */
@@ -621,9 +621,17 @@ export async function pushRemote(projectDir: string, branch: string): Promise<st
   return remotes.includes('origin') ? 'origin' : null;
 }
 
-/** Pushes the branch and makes the remote's its upstream; fails rather than asks for a sign-in. */
-export async function pushBranch(worktreePath: string, remote: string, branch: string): Promise<void> {
-  await askRemote(worktreePath, ['push', '-u', remote, `refs/heads/${branch}`]).catch(withGitMessage);
+/** Long enough for a pre-push hook that runs a project's tests or lint. */
+const PUSH_TIMEOUT_MS = 10 * 60_000;
+
+/** Pushes the branch and makes the remote's its upstream; fails rather than asks for a sign-in, and stops after `timeoutMs`. */
+export async function pushBranch(worktreePath: string, remote: string, branch: string, timeoutMs = PUSH_TIMEOUT_MS): Promise<void> {
+  await askRemote(worktreePath, ['push', '-u', remote, `refs/heads/${branch}`], {}, timeoutMs).catch((err: unknown) => {
+    if ((err as { killed?: unknown }).killed) {
+      throw new Error(`The push took longer than ${Number((timeoutMs / 60_000).toPrecision(2))} minutes and was stopped`);
+    }
+    withGitMessage(err);
+  });
 }
 
 /** The local branch a task's work goes into: the one origin/HEAD names, else the main checkout's; null when detached. */
@@ -672,8 +680,9 @@ export async function updateFromBase(worktreePath: string, base: string): Promis
   } catch (err) {
     await git(worktreePath, ['merge', '--abort']).catch(() => {});
     const { stdout, stderr } = err as { stdout?: unknown; stderr?: unknown };
-    const words = [stdout, stderr].map((s) => String(s ?? '').trim()).filter(Boolean).join('\n');
-    throw words ? new Error(words) : err;
+    const words = [stdout, stderr].map((s) => String(s ?? '').trim()).filter(Boolean);
+    // git's last line says to fix the conflicts, but the merge has been undone.
+    throw new Error(['The update was undone and the branch is unchanged. Git said:', ...words].join('\n'));
   }
 }
 
