@@ -122,28 +122,31 @@ function highlighterFor(lang: LangId, theme: ThemeName): Promise<HighlighterCore
   ]).then(([h]) => h);
 }
 
+/** A hunk's tokens per side, each indexed by the line's place in the hunk: `old` holds context and removed lines, `new` context and added ones. */
+export interface HunkTokens {
+  old: Token[][];
+  new: Token[][];
+}
+
 /**
- * The hunk's lines as coloured tokens, one list per line in hunk order. Each side (old, new) is read as one piece of
- * code, so a string or comment spanning lines colours right: a removed line takes its old side's tokens, an added or
- * context line its new side's.
+ * The hunk's lines as coloured tokens. Each side (old, new) is read as one piece of code, so a string or comment
+ * spanning lines colours right, and a context line has each side's own tokens.
  */
-export async function highlightHunk(hunk: DiffLine[], lang: LangId, theme: ThemeName): Promise<Token[][]> {
+export async function highlightHunk(hunk: DiffLine[], lang: LangId, theme: ThemeName): Promise<HunkTokens> {
   const h = await highlighterFor(lang, theme);
-  const tokenize = (side: number[]) =>
-    h
-      .codeToTokensBase(side.map((i) => hunk[i].text).join('\n'), {
-        lang,
-        theme: SHIKI_THEME[theme],
-        tokenizeMaxLineLength: 1000,
-        tokenizeTimeLimit: 500,
-      })
-      .map((line) => line.map((t): Token => ({ text: t.content, color: t.color })));
-  const oldSide = hunk.flatMap((l, i) => (l.kind === 'add' ? [] : [i]));
-  const newSide = hunk.flatMap((l, i) => (l.kind === 'remove' ? [] : [i]));
-  const oldTokens = tokenize(oldSide);
-  const newTokens = tokenize(newSide);
-  const result: Token[][] = [];
-  oldSide.forEach((line, n) => (result[line] = oldTokens[n] ?? [{ text: hunk[line].text }]));
-  newSide.forEach((line, n) => (result[line] = newTokens[n] ?? [{ text: hunk[line].text }]));
-  return result;
+  const tokenize = (kind: DiffLine['kind']): Token[][] => {
+    const side = hunk.flatMap((l, i) => (l.kind === kind ? [] : [i]));
+    const lines = h.codeToTokensBase(side.map((i) => hunk[i].text).join('\n'), {
+      lang,
+      theme: SHIKI_THEME[theme],
+      tokenizeMaxLineLength: 1000,
+      tokenizeTimeLimit: 500,
+    });
+    const result: Token[][] = [];
+    side.forEach(
+      (i, n) => (result[i] = lines[n]?.map((t): Token => ({ text: t.content, color: t.color })) ?? [{ text: hunk[i].text }]),
+    );
+    return result;
+  };
+  return { old: tokenize('add'), new: tokenize('remove') };
 }

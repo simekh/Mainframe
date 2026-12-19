@@ -1,6 +1,6 @@
 import { createEffect, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import { pressed, SHORTCUTS, systemOf } from '../../../shared/shortcuts';
-import type { DiffRequest, DiffScope, DiffView } from '../../../shared/types';
+import type { DiffContext, DiffRequest, DiffScope, DiffView } from '../../../shared/types';
 import { shortcutLetter } from '../keys';
 import { takesRead } from './applyView';
 import { resultMessage } from './diffText';
@@ -20,13 +20,35 @@ const scopeValue = (scope: DiffScope) => (scope.kind === 'commit' ? scope.sha : 
 const scopeOf = (value: string): DiffScope =>
   value === 'all' || value === 'uncommitted' ? { kind: value } : { kind: 'commit', sha: value };
 
+const CONTEXTS: { value: DiffContext; label: string }[] = [
+  { value: 3, label: '3 lines' },
+  { value: 25, label: '25 lines' },
+  { value: 'file', label: 'Whole file' },
+];
+
+type Layout = 'one' | 'split';
+const LAYOUTS: { value: Layout; label: string }[] = [
+  { value: 'one', label: 'One column' },
+  { value: 'split', label: 'Side by side' },
+];
+const LAYOUT_KEY = 'mainframe.diffLayout';
+/** Side by side needs this much window; a narrower one shows one column whatever the choice. */
+const SPLIT_WIDTH = '(min-width: 900px)';
+
 /**
- * The diff window's page: a bar with the scope picker over the task's changed files on the left, and every file's
- * changes in one scroll on the right.
+ * The diff window's page: a bar with the scope picker, the Context choice and the layout over the task's changed files
+ * on the left, and every file's changes in one scroll on the right.
  */
 export default function DiffApp() {
   const [view, setView] = createSignal<DiffView | null>(null);
   const [selected, setSelected] = createSignal<string | null>(null);
+  const [layout, setLayout] = createSignal<Layout>(localStorage.getItem(LAYOUT_KEY) === 'split' ? 'split' : 'one');
+  const wideQuery = matchMedia(SPLIT_WIDTH);
+  const [wide, setWide] = createSignal(wideQuery.matches);
+  const onWidth = () => setWide(wideQuery.matches);
+  wideQuery.addEventListener('change', onWidth);
+  onCleanup(() => wideQuery.removeEventListener('change', onWidth));
+  const split = () => layout() === 'split' && wide();
   let scroller: HTMLDivElement | undefined;
 
   const files = () => {
@@ -38,10 +60,32 @@ export default function DiffApp() {
     return current ? resultMessage(current.result) : null;
   };
 
-  const scrollTo = (path: string) =>
-    scroller
-      ?.querySelector(`[data-testid="diff-file"][data-path="${CSS.escape(path)}"]`)
-      ?.scrollIntoView({ block: 'start' });
+  const sectionOf = (path: string) =>
+    scroller?.querySelector<HTMLElement>(`[data-testid="diff-file"][data-path="${CSS.escape(path)}"]`);
+  const scrollTo = (path: string) => sectionOf(path)?.scrollIntoView({ block: 'start' });
+
+  /** Where the scroll is: the file at the top, and how far into it. The rows are rebuilt on a re-read, so a bare scrollTop would land in another file. */
+  const scrollPlace = () => {
+    if (!scroller) return null;
+    const top = scroller.getBoundingClientRect().top;
+    for (const section of scroller.querySelectorAll<HTMLElement>('[data-testid="diff-file"]')) {
+      const rect = section.getBoundingClientRect();
+      if (rect.bottom > top) return { path: section.dataset.path!, offset: top - rect.top };
+    }
+    return null;
+  };
+  const scrollBack = (place: { path: string; offset: number } | null) => {
+    const section = place && sectionOf(place.path);
+    if (!scroller) return;
+    if (!section) {
+      scroller.scrollTop = 0;
+      return;
+    }
+    const rect = section.getBoundingClientRect();
+    // Within the file, which may now be shorter.
+    const offset = Math.min(place.offset, rect.height - 1);
+    scroller.scrollTop += rect.top - scroller.getBoundingClientRect().top + offset;
+  };
 
   const select = (path: string) => {
     setSelected(path);
@@ -65,9 +109,9 @@ export default function DiffApp() {
       .diffRead(shown.dir, shown.taskId, req, selected() ?? shown.focus, shown.seq)
       .then((next) => {
         if (!takesRead(view(), next)) return;
-        const top = toTop ? 0 : (scroller?.scrollTop ?? 0);
+        const place = toTop ? null : scrollPlace();
         setView(next);
-        if (scroller) scroller.scrollTop = top;
+        scrollBack(place);
       })
       .catch((err: unknown) => console.warn('[diff] could not read the changes again', err));
   };
@@ -75,6 +119,18 @@ export default function DiffApp() {
   const pick = (value: string) => {
     const shown = view();
     if (shown) reread({ scope: scopeOf(value), context: shown.context }, true);
+  };
+
+  const showContext = (context: DiffContext) => {
+    const shown = view();
+    if (shown && shown.context !== context) reread({ scope: shown.scope, context });
+  };
+
+  const showLayout = (next: Layout) => {
+    const place = scrollPlace();
+    setLayout(next);
+    localStorage.setItem(LAYOUT_KEY, next);
+    scrollBack(place);
   };
 
   // With the picker switched off, the window shows all changes.
@@ -108,27 +164,67 @@ export default function DiffApp() {
 
   return (
     <main class="diff-page">
-      <Show when={gitSettings().commits && view()}>
+      <Show when={view()}>
         {(shown) => (
           <header class="diff-bar">
-            <label class="diff-bar-field">
-              <span>Show</span>
-              <select class="diff-bar-select" data-testid="diff-scope" onChange={(e) => pick(e.currentTarget.value)}>
-                <option value="all" selected={shown().scope.kind === 'all'}>
-                  All changes
-                </option>
-                <option value="uncommitted" selected={shown().scope.kind === 'uncommitted'}>
-                  Uncommitted
-                </option>
-                <For each={shown().commits}>
-                  {(commit) => (
-                    <option value={commit.sha} selected={scopeValue(shown().scope) === commit.sha}>
-                      {`${commit.sha.slice(0, 7)} ${commit.subject}`}
-                    </option>
+            <Show when={gitSettings().commits}>
+              <label class="diff-bar-field">
+                <span>Show</span>
+                <select class="diff-bar-select" data-testid="diff-scope" onChange={(e) => pick(e.currentTarget.value)}>
+                  <option value="all" selected={shown().scope.kind === 'all'}>
+                    All changes
+                  </option>
+                  <option value="uncommitted" selected={shown().scope.kind === 'uncommitted'}>
+                    Uncommitted
+                  </option>
+                  <For each={shown().commits}>
+                    {(commit) => (
+                      <option value={commit.sha} selected={scopeValue(shown().scope) === commit.sha}>
+                        {`${commit.sha.slice(0, 7)} ${commit.subject}`}
+                      </option>
+                    )}
+                  </For>
+                </select>
+              </label>
+            </Show>
+            <div class="diff-bar-field">
+              <span id="diff-context-label">Context</span>
+              <div class="diff-seg" role="radiogroup" aria-labelledby="diff-context-label" data-testid="diff-context">
+                <For each={CONTEXTS}>
+                  {(choice) => (
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={shown().context === choice.value ? 'true' : 'false'}
+                      onClick={() => showContext(choice.value)}
+                    >
+                      {choice.label}
+                    </button>
                   )}
                 </For>
-              </select>
-            </label>
+              </div>
+            </div>
+            <div
+              class="diff-seg diff-bar-end"
+              role="radiogroup"
+              aria-label="Layout"
+              data-testid="diff-layout"
+              title={wide() ? undefined : 'Side by side needs a wider window'}
+            >
+              <For each={LAYOUTS}>
+                {(choice) => (
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={layout() === choice.value ? 'true' : 'false'}
+                    disabled={!wide()}
+                    onClick={() => showLayout(choice.value)}
+                  >
+                    {choice.label}
+                  </button>
+                )}
+              </For>
+            </div>
           </header>
         )}
       </Show>
@@ -155,7 +251,7 @@ export default function DiffApp() {
                 </For>
               </ul>
               <div class="diff-files" ref={scroller}>
-                <For each={files()}>{(file) => <DiffFile file={file} />}</For>
+                <For each={files()}>{(file) => <DiffFile file={file} split={split()} />}</For>
               </div>
             </>
           }

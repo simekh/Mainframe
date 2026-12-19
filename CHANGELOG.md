@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+New: The diff window colours code by language, shows 3 or 25 lines around each change or the whole file, and can show old and new side by side.
 New: The diff window can show all changes, only uncommitted ones, or one commit at a time.
 New: Settings has a Git section to turn each code-review and git feature on or off, and to choose the editor files open in.
 

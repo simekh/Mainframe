@@ -219,3 +219,66 @@ test('code shows in colour, and turning Colours off in Settings takes it away in
   await expect(diff.locator('[data-path="c.ts"] .code')).toHaveText('const x = 1;');
   await app.close();
 });
+
+/** `a.txt`'s 200 lines, with every line whose number `changed` picks rewritten. */
+const lines = (changed: (n: number) => boolean) =>
+  Array.from({ length: 200 }, (_, i) => (changed(i + 1) ? `changed ${i + 1}\n` : `line ${i + 1}\n`)).join('');
+
+/** The diff window's size, set from main. */
+const sizeDiff = (app: ElectronApplication, width: number, height: number) =>
+  app.evaluate(
+    ({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows().find((win) => win.getParentWindow() !== null)!.setSize(w, h),
+    [width, height] as const,
+  );
+
+test('Context shows more lines around each change, and keeps the file being read in view', async () => {
+  const { app, worktree, rows } = await withTask();
+  writeFileSync(join(worktree, 'c.txt'), lines(() => false));
+  git('-C', worktree, 'add', 'c.txt');
+  git('-C', worktree, 'commit', '-m', 'c');
+  writeFileSync(join(worktree, 'a.txt'), lines((n) => n % 20 === 0));
+  writeFileSync(join(worktree, 'c.txt'), lines((n) => n === 100));
+  writeFileSync(join(worktree, 'd.txt'), lines(() => false));
+  await expect(rows).toHaveCount(4, { timeout: 12_000 });
+  const diff = await openFrom(app, rows.first());
+  await diff.getByTestId('diff-scope').selectOption('uncommitted');
+  const aLines = diff.locator('[data-testid=diff-file][data-path="a.txt"] .diff-line');
+  await expect(aLines).toHaveCount(10 * 8 - 3);
+
+  const c = diff.locator('[data-testid=diff-file][data-path="c.txt"]');
+  await c.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await diff.getByTestId('diff-context').getByRole('radio', { name: 'Whole file' }).click();
+
+  await expect(aLines).toHaveCount(210);
+  await expect(c.locator('.diff-file-head')).toBeInViewport();
+  await expect(diff.getByTestId('diff-context').getByRole('radio', { name: 'Whole file' })).toHaveAttribute('aria-checked', 'true');
+  await app.close();
+});
+
+test('Side by side shows old lines beside new ones, is remembered, and a narrow window shows one column', async () => {
+  const { app, worktree, rows } = await withTask();
+  writeFileSync(join(worktree, 'a.txt'), lines((n) => n === 5));
+  const diff = await openFrom(app, rows.first());
+  await sizeDiff(app, 1200, 700);
+  await diff.getByTestId('diff-scope').selectOption('uncommitted');
+  const a = diff.locator('[data-testid=diff-file][data-path="a.txt"]');
+  await expect(a.locator('.diff-line')).toHaveCount(8);
+
+  await diff.getByTestId('diff-layout').getByRole('radio', { name: 'Side by side' }).click();
+  const changedRow = a.locator('.diff-pair').nth(3);
+  await expect(a.locator('.diff-pair')).toHaveCount(7);
+  await expect(changedRow.locator('.diff-line').first()).toHaveAttribute('data-kind', 'remove');
+  await expect(changedRow.locator('.diff-line').first()).toContainText('line 5');
+  await expect(changedRow.locator('.diff-line').last()).toHaveAttribute('data-kind', 'add');
+  await expect(changedRow.locator('.diff-line').last()).toContainText('changed 5');
+
+  await sizeDiff(app, 800, 700);
+  await expect(a.locator('.diff-pair')).toHaveCount(0);
+  await expect(a.locator('.diff-line')).toHaveCount(8);
+
+  await sizeDiff(app, 1200, 700);
+  await closeWith(app, diff, 'Escape');
+  const again = await openFrom(app, rows.first());
+  await expect(again.locator('[data-testid=diff-file][data-path="a.txt"] .diff-pair').first()).toBeVisible();
+  await app.close();
+});

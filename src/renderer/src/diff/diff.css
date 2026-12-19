@@ -13,7 +13,8 @@
   min-height: 0;
 }
 
-/* What the window shows, above both columns: the scope picker, in the Settings selects' look at the bar's size. */
+/* What the window shows, above both columns: the scope picker, in the Settings selects' look at the bar's size, then the
+   Context and layout choices. */
 .diff-bar {
   display: flex;
   flex: none;
@@ -45,6 +46,53 @@
   color: var(--fg);
   font: 13px var(--font-ui);
   accent-color: var(--accent);
+}
+
+.diff-bar-end {
+  margin-left: auto;
+}
+
+/* Settings' segmented look (app.css: .settings-seg) at the bar's size, quieter: the choice is marked by the accent edge
+   the file list's current row has, so the bar doesn't outshout the code under it. */
+.diff-seg {
+  display: inline-flex;
+  flex: none;
+  height: 26px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.diff-seg button {
+  padding: 0 10px;
+  color: var(--fg-muted);
+  font: 13px var(--font-ui);
+  white-space: nowrap;
+}
+
+.diff-seg button + button {
+  border-left: 1px solid var(--border);
+}
+
+.diff-seg button:hover:not([aria-checked='true'], :disabled) {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.diff-seg button[aria-checked='true'] {
+  background: var(--hover);
+  box-shadow: inset 0 -2px 0 var(--accent);
+  color: var(--fg);
+}
+
+.diff-seg button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.diff-seg button:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: -2px;
 }
 
 .diff-bar-select:focus-visible {
@@ -187,6 +235,41 @@
 .diff-line[data-kind='remove'] .mk {
   color: inherit;
   opacity: 1;
+}
+
+/* Side by side: old on the left, new on the right, each half the width. Long lines wrap, since two halves can't share
+   one sideways scroll. */
+.diff-rows[data-layout='split'] {
+  width: auto;
+}
+
+.diff-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.diff-pair > .diff-line {
+  min-width: 0;
+}
+
+.diff-pair > .diff-line + .diff-line {
+  border-left: 1px solid var(--border-subtle);
+}
+
+.diff-pair .code {
+  flex: 1;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The side a change has no line on. */
+.diff-line[data-kind='empty'] {
+  background: repeating-linear-gradient(
+    135deg,
+    transparent 0 6px,
+    color-mix(in srgb, var(--fg-subtle) 6%, transparent) 6px 7px
+  );
 }
 
 .diff-sep {
