@@ -9,6 +9,7 @@ New: Comment on lines in the diff window and send all your comments to the task'
 New: The diff window refreshes as the task changes files, and you can mark files viewed; a file that changes again says so.
 New: The diff window colours code by language, shows 3 or 25 lines around each change or the whole file, and can show old and new side by side.
 New: The diff window can show all changes, only uncommitted ones, or one commit at a time.
+Fixed: On a Mac, banners that still showed Electron's icon show Mainframe's; on a Mac, don't use Install for this version (it ends your sessions, then fails), but download it from its release page, then allow its notifications again and click Always Allow if macOS asks about Mainframe's stored sign-in.
 
 ## 0.5.0 · 18 Dec 2026
 

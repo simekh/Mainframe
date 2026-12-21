@@ -12,7 +12,9 @@ import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-export const MAC_BUNDLE_ID = 'dev.mainframe.app';
+// macOS keeps the first icon an id shows on a banner, so the icon goes in with the id, never after it. The old id,
+// `dev.mainframe.app`, first showed Electron's.
+export const MAC_BUNDLE_ID = 'dev.mainframe.desktop';
 export const MAC_APP_NAME = 'Mainframe';
 export const MAC_ICON_FILE = 'mainframe.icns';
 export const LSREGISTER =

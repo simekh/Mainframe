@@ -1,0 +1,8 @@
+{
+  "name": "trail-notes",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": { "trail-notes": "src/cli.js" },
+  "scripts": { "test": "node --test" }
+}

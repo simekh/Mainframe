@@ -449,7 +449,8 @@ export function managerDir(dataDir: string): string {
   return join(dataDir, 'managers', key);
 }
 
-export const managerScreen = (page: Page) => page.evaluate(() => window.__mainframeE2E.managerScreen());
+/** A manager's screen: the first open project's, unless `dir` names another project. */
+export const managerScreen = (page: Page, dir?: string) => page.evaluate((d) => window.__mainframeE2E.managerScreen(d), dir);
 
 export const managerTermSize = (page: Page) => page.evaluate(() => window.__mainframeE2E.managerTermSize());
 

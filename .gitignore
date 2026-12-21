@@ -11,3 +11,7 @@ out/
 test-results/
 playwright-report/
 dist/
+
+# What `npm run demo:record` writes: the video goes into the README as an upload, not from the repo.
+docs/demo.mp4
+docs/demo-poster.png

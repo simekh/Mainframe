@@ -77,17 +77,20 @@ function appEnv(dataDir: string, env: Record<string, string | undefined>): Recor
   return Object.fromEntries(Object.entries(vars).filter((entry): entry is [string, string] => entry[1] !== undefined));
 }
 
+type RecordVideo = NonNullable<Parameters<typeof electron.launch>[0]>['recordVideo'];
+
 /**
  * Starts the built app with `e2e/fake-claude.cjs` as `claude`, in a data folder of its own: a fresh
  * one unless `env` names one (to relaunch on the same tasks). It opens `projects`, which the data
  * folder's `projects.json` names, so the folder dialog never shows; and `settings.json` holds
  * `o.settings`, `{ welcomeSeen: true }` unless given, so the welcome never shows. With `o.firstStart`
- * the folder gets neither file: the app starts as on a computer that has never run it.
+ * the folder gets neither file: the app starts as on a computer that has never run it. With
+ * `o.recordVideo` Playwright records the window, and the file is whole once the app has closed.
  */
 export async function launchApp(
   env: Record<string, string | undefined> = {},
   projects: string | string[] = os.tmpdir(),
-  o: { firstStart?: boolean; settings?: AppSettings } = {},
+  o: { firstStart?: boolean; settings?: AppSettings; recordVideo?: RecordVideo } = {},
 ): Promise<{ app: ElectronApplication; page: Page; dataDir: string }> {
   // `||`: an empty one would put the folder's files in the checkout.
   const dataDir = env.MAINFRAME_DATA_DIR || removeAfterTest(mkdtempSync(join(os.tmpdir(), 'mainframe-e2e-')));
@@ -95,7 +98,7 @@ export async function launchApp(
     writeOpenProjects(dataDir, typeof projects === 'string' ? [projects] : projects);
     writeSettings(dataDir, o.settings ?? { welcomeSeen: true });
   }
-  const app = await electron.launch({ args: [root], env: appEnv(dataDir, env) });
+  const app = await electron.launch({ args: [root], env: appEnv(dataDir, env), recordVideo: o.recordVideo });
   runningApps.add(app);
   app.on('close', () => runningApps.delete(app));
   // No e2e run opens the owner's browser: the links main is asked to open are recorded instead,
