@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import type { TaskView } from '../../shared/types';
+import type { ProgramState, StatusEvent, TaskView } from '../../shared/types';
+import { loadBells, setProjectQuiet, setTaskQuiet, taskQuiet } from './notify/bells';
 
 vi.mock('./terminal/registry', () => ({ getTerminal: () => undefined }));
 vi.mock('./todo/todoStore', () => ({ todoOf: () => ({ view: null }) }));
@@ -30,13 +31,14 @@ const view = (id: string, place: TaskView['place']): TaskView => ({
 const bridge = {
   continueTask: vi.fn<(dir: string, id: string) => Promise<TaskView>>(),
   onTasks: null as ((e: { dir: string; tasks: TaskView[] }) => void) | null,
+  onStatus: null as ((e: StatusEvent) => void) | null,
 };
 
 vi.stubGlobal('window', {
   mainframe: {
     continueTask: (dir: string, id: string) => bridge.continueTask(dir, id),
     onTasks: (fn: typeof bridge.onTasks) => (bridge.onTasks = fn),
-    onStatus: () => {},
+    onStatus: (fn: typeof bridge.onStatus) => (bridge.onStatus = fn),
     onTodo: () => {},
   },
 });
@@ -44,6 +46,7 @@ vi.stubGlobal('window', {
 const store = await import('./tasksStore');
 
 beforeEach(() => {
+  loadBells({ getItem: () => null, setItem: () => {} });
   bridge.onTasks!({ dir: DIR, tasks: [view('paused', null), view('done', 'finished')] });
   store.select(DIR, 'paused');
 });
@@ -78,4 +81,47 @@ it.each([
   store.showTask(dir, id, reveal);
   expect(reveal).toHaveBeenCalledTimes(revealed ? 1 : 0);
   expect(store.tasksOf(DIR).selectedId).toBe(selected);
+});
+
+/** A task on the board with a session running; `report` gives what that session says. */
+const running = (id: string): TaskView => ({ ...view(id, null), session: { id: `s-${id}`, startedWithPrompt: false } });
+const report = (id: string, state: ProgramState) =>
+  bridge.onStatus!({ sessionId: `s-${id}`, status: { state, id: '', updatedAt: 0 } });
+
+it.each([
+  ['nothing silenced', () => {}, 2, ['a', 'b']],
+  ['a task bell off', () => setTaskQuiet(DIR, 'b', true), 1, ['a', 'a']],
+  // Nothing to go to: the selection stays where it was.
+  ['the project bell off', () => setProjectQuiet(DIR, true), 0, ['paused', 'paused']],
+])('with %s, the Needs you count and Ctrl+Tab leave out what is silenced', (_name, silence, count, jumps) => {
+  bridge.onTasks!({ dir: DIR, tasks: [view('paused', null), running('a'), running('b')] });
+  report('a', 'done');
+  report('b', 'blocked');
+  silence();
+  expect(store.needsYouCount(DIR)).toBe(count);
+  const seen = [1, 2].map(() => {
+    store.jumpToNeedsYou(1, [DIR], () => {});
+    return store.tasksOf(DIR).selectedId;
+  });
+  expect(seen).toEqual(jumps);
+});
+
+it.each<[string, ProgramState, boolean]>([
+  ['works again', 'working', false],
+  ['says again that its turn is over', 'done', true],
+  ['comes back idle, as a restored session does at launch', 'idle', true],
+])('a silenced task that %s turns its bell back on only for a new turn', (_name, state, stillQuiet) => {
+  bridge.onTasks!({ dir: DIR, tasks: [running('a')] });
+  report('a', 'blocked');
+  setTaskQuiet(DIR, 'a', true);
+  report('a', state);
+  expect(taskQuiet(DIR, 'a')).toBe(stillQuiet);
+});
+
+it('a silenced task that leaves the board comes back with its bell on', () => {
+  bridge.onTasks!({ dir: DIR, tasks: [running('a')] });
+  setTaskQuiet(DIR, 'a', true);
+  bridge.onTasks!({ dir: DIR, tasks: [view('a', 'finished')] });
+  bridge.onTasks!({ dir: DIR, tasks: [running('a')] });
+  expect(taskQuiet(DIR, 'a')).toBe(false);
 });
