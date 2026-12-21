@@ -288,8 +288,8 @@ test('a drag lets go of the row, moving nothing, when the list goes, a project c
   await press(c, -2 * rowStep);
   await expect(dragging).toHaveCount(1);
   await row(page, a).getByTestId('rail-show').focus();
-  await page.keyboard.press('Tab');
-  await page.keyboard.press('Tab');
+  // Past the bell and Show beside.
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Tab');
   await expect(row(page, a).getByTestId('rail-close')).toBeFocused();
   await page.keyboard.press('Enter');
   await page.getByTestId('rail-close-confirm').focus();
