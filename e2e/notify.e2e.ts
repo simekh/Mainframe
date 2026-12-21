@@ -44,3 +44,37 @@ test('a card entering Needs you pings, the icon counts every project, and a clic
   expect((await notified(app)).pings).toHaveLength(2);
   await app.close();
 });
+
+test("a card's bell takes it out of the icon's count; a project's also stops its notifications", async () => {
+  test.skip(process.platform === 'win32', 'Windows flashes the taskbar button in place of a banner, until banners come there');
+  const acme = repo();
+  const { app, page } = await launchApp({}, [acme]);
+  const a = await startIn(page, acme, 'Fix the login');
+  const b = await startIn(page, acme, 'Other work');
+  for (const id of [a, b]) {
+    await sendLine(page, id, report('working'));
+    await sendLine(page, id, report('blocked:kind=question'));
+  }
+  await expect.poll(async () => (await notified(app)).count).toBe(2);
+
+  // Shown on the card under the pointer, and at rest once off.
+  await card(page, a).hover();
+  await card(page, a).getByTestId('card-bell').click();
+  await expect(card(page, a)).toHaveAttribute('data-quiet', 'true');
+  await expect.poll(async () => (await notified(app)).count).toBe(1);
+  await card(page, a).getByTestId('card-bell').click();
+  await sendLine(page, a, report('working'));
+  const pings = (await notified(app)).pings.length;
+
+  await page.getByTestId('rail-project').hover();
+  await page.getByTestId('rail-bell').click();
+  await expect.poll(async () => (await notified(app)).count).toBe(0);
+  await sendLine(page, a, report('blocked:kind=question'));
+  await expect(cardIn(page, 'needs-you', a)).toHaveCount(1);
+  await expect(card(page, a).getByTestId('card-bell')).toBeDisabled();
+  // Turned on again, the project counts both; a ping for A would have reached main before that count.
+  await page.getByTestId('rail-bell').click();
+  await expect.poll(async () => (await notified(app)).count).toBe(2);
+  expect((await notified(app)).pings).toHaveLength(pings);
+  await app.close();
+});

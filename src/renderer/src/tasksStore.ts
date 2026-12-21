@@ -4,6 +4,7 @@ import type { MainframeApi } from '../../shared/ipc';
 import type { TaskView } from '../../shared/types';
 import { errorMessage } from './bridgeError';
 import { laneOrder, nextNeedsYou } from './board/lanes';
+import { isQuiet, keepTaskBells, setTaskQuiet } from './notify/bells';
 import { addedTask, nextSessionState, onBoard, updateTerminals, type SessionState, type TerminalEntry } from './taskModel';
 import { getTerminal } from './terminal/registry';
 import { todoOf } from './todo/todoStore';
@@ -69,6 +70,7 @@ function setTasks(dir: string, tasks: TaskView[]): void {
       if (!task || task.session) setReopenFailed(dir, id, undefined);
     }
     if (started) select(dir, started);
+    keepTaskBells(dir, tasks.filter(onBoard).map((t) => t.id));
   });
 }
 
@@ -79,6 +81,12 @@ window.mainframe.onTasks(({ dir, tasks }) => {
 
 window.mainframe.onStatus((e) => {
   setStore('sessions', e.sessionId, nextSessionState(store.sessions[e.sessionId], e.status, Date.now()));
+  // A new turn may bring something new to answer: a task silenced in Needs you is heard again.
+  if (e.status?.state !== 'working') return;
+  for (const [dir, { tasks }] of Object.entries(store.projects)) {
+    const task = tasks.find((t) => t.session?.id === e.sessionId);
+    if (task) setTaskQuiet(dir, task.id, false);
+  }
 });
 
 export async function loadTasks(dir: string): Promise<void> {
@@ -209,10 +217,11 @@ export function focusTerminalOf(dir: string, taskId: string): void {
   if (sessionId) getTerminal(sessionId)?.focus();
 }
 
-/** The project's tasks in its Needs you lane, in board order. */
-const needsYou = (dir: string) => laneOrder(tasksOf(dir).tasks, store.sessions, todoOf(dir)?.cards)['needs-you'];
+/** The project's tasks in its Needs you lane, in board order, but for those whose bell or project's bell is off. */
+const needsYou = (dir: string) =>
+  laneOrder(tasksOf(dir).tasks, store.sessions, todoOf(dir)?.cards)['needs-you'].filter((t) => !isQuiet(dir, t.id));
 
-/** How many of the project's tasks wait in its Needs you lane. */
+/** How many of the project's tasks wait in its Needs you lane, but for the silenced ones. */
 export const needsYouCount = (dir: string) => needsYou(dir).length;
 
 /**

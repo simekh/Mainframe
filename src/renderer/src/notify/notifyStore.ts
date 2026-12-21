@@ -4,6 +4,7 @@ import { laneOf, stateLabel, type Lane } from '../board/lanes';
 import { allNeedsYou, isShown, projectsStore, revealProject } from '../projects/projectsStore';
 import { onBoard } from '../taskModel';
 import { sessionOf, showTask, tasksOf } from '../tasksStore';
+import { isQuiet } from './bells';
 import { drawOverlay } from './overlay';
 import { pingsFor, type LaneRow } from './pings';
 
@@ -15,7 +16,7 @@ let installed = false;
 
 /**
  * Starts the notifications, once the projects have started: a ping for each card that enters Needs you in any open
- * project, the Needs you total of them all for the app's icon, and a clicked notification's card brought on screen.
+ * project, the Needs you total of them all for the app's icon (both but for the silenced ones, see bells), and a clicked notification's card brought on screen.
  */
 export function installNotifications(): void {
   if (installed) return;
@@ -43,7 +44,8 @@ export function installNotifications(): void {
         }
       }
       const pinged = new Set(pingsFor(before, rows));
-      for (const { id, dir, project, task } of rows.filter((row) => pinged.has(row.id))) {
+      // A silenced task, or one of a silenced project, enters Needs you without a word.
+      for (const { id, dir, project, task } of rows.filter((row) => pinged.has(row.id) && !isQuiet(row.dir, row.id))) {
         window.mainframe.ping({ dir, taskId: id, title: task.title, body: `${project} · ${stateLabel(task, sessionOf(task)).text}` });
       }
       before = new Map(rows.map((row) => [row.id, row.lane]));
