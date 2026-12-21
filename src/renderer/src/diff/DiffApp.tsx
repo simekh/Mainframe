@@ -444,6 +444,14 @@ export default function DiffApp() {
                 </For>
               </div>
             </div>
+            <Show when={taskDrafts().length === 0 && !writing()}>
+              <p class="diff-bar-hint" data-testid="diff-comment-hint">
+                <span class="plus" aria-hidden="true">
+                  +
+                </span>
+                <span class="label">Click a line number to comment; comments go to the session together</span>
+              </p>
+            </Show>
             <div
               class="diff-seg diff-bar-end"
               role="radiogroup"

@@ -52,6 +52,27 @@
   margin-left: auto;
 }
 
+/* Until the task has a comment, the bar says how to write one; the Comments bar takes over from there. */
+.diff-bar-hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0 0 0 auto;
+  color: var(--fg-subtle);
+  font: 13px var(--font-ui);
+  white-space: nowrap;
+}
+
+.diff-bar-hint .label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.diff-bar-hint + .diff-bar-end {
+  margin-left: 0;
+}
+
 /* Settings' segmented look (app.css: .settings-seg) at the bar's size, quieter: the choice is marked by the accent edge
    the file list's current row has, so the bar doesn't outshout the code under it. */
 .diff-seg {
@@ -429,15 +450,40 @@
   text-align: center;
 }
 
-/* Line comments. A number takes a click while they are on; one a comment takes in is marked in the accent, the way
-   the file list marks its current row, filled while it is being written. */
-.diff-line .ln[title] {
+/* Line comments. Pointing anywhere on a line puts a + in place of the number a comment on it goes to, so the gutter
+   says it takes a click without being found by chance; one a comment takes in is marked in the accent, the way the file list
+   marks its current row, filled while it is being written. */
+.diff-line .ln[role='button'] {
+  position: relative;
   cursor: pointer;
 }
 
-.diff-line .ln[title]:hover {
-  color: var(--accent);
+.diff-line:hover .ln[role='button'] {
+  color: transparent;
   opacity: 1;
+}
+
+.diff-line:hover .ln[role='button']::before,
+.diff-bar-hint .plus {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  color: var(--accent-text);
+  font: 600 13px/1 var(--font-ui);
+}
+
+.diff-line:hover .ln[role='button']::before {
+  content: '+';
+  position: absolute;
+  top: 2px;
+  right: 1ch;
+}
+
+.diff-line .ln[role='button']:hover::before {
+  background: var(--accent-hover);
 }
 
 .diff-line .ln[data-comment] {
