@@ -209,7 +209,7 @@ export interface MainframeApi {
   continueTask(dir: string, taskId: string): Promise<TaskView>;
   /** What the task changed in its worktree in `scope` (all since it left the base by default); null without a worktree. */
   changedFiles(dir: string, taskId: string, scope?: DiffScope): Promise<ChangedFile[] | null>;
-  /** The git of each of the project's tasks on the board, by task id; none while Git status on cards is off. */
+  /** The git of each of the project's tasks on the board, by task id. */
   cardGitStatus(dir: string): Promise<Record<string, CardGitStatus>>;
   /** Opens the diff window on the task's changes, scrolled to `path`; reads them afresh each time. */
   openDiff(dir: string, taskId: string, path: string): Promise<void>;

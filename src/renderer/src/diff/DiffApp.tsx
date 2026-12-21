@@ -39,7 +39,7 @@ const LAYOUTS: { value: Layout; label: string }[] = [
 const LAYOUT_KEY = 'mainframe.diffLayout';
 /** Side by side needs this much window; a narrower one shows one column whatever the choice. */
 const SPLIT_WIDTH = '(min-width: 900px)';
-/** How often the window asks git whether the task's files changed, while Live refresh is on. */
+/** How often the window asks git whether the task's files changed. */
 const POLL_MS = 5000;
 
 /**
@@ -169,7 +169,7 @@ export default function DiffApp() {
     scrollBack(place);
   };
 
-  // Live refresh: every few seconds while the window shows, ask git for the task's changed files, and read the changes
+  // Refresh: every few seconds while the window shows, ask git for the task's changed files, and read the changes
   // again when the answer differs from the last. Not for a commit, which doesn't change. Each open, and each scope,
   // starts again from the files it shows.
   const pollKey = createMemo(() => {
@@ -262,7 +262,7 @@ export default function DiffApp() {
     setBox(null);
     setBoxText('');
   };
-  // How many comment boxes are on screen: one folded away, or whose line a re-read took, lets Live refresh go on.
+  // How many comment boxes are on screen: one folded away, or whose line a re-read took, lets the refresh go on.
   const [boxesShown, setBoxesShown] = createSignal(0);
   const [sendError, setSendError] = createSignal<string | null>(null);
   const [sending, setSending] = createSignal(false);
@@ -514,14 +514,14 @@ export default function DiffApp() {
               <div class="diff-files" ref={scroller}>
                 <For each={files()}>
                   {(file) => {
-                    const review = createMemo(() => reviewOf(file));
+                    const review = reviewOf(file);
                     return (
                       <DiffFile
                         file={file}
                         split={split()}
                         mark={markOf(file)}
                         onViewed={(on) => markViewed(file, on)}
-                        review={review()}
+                        review={review}
                         onOpen={(line) => openFile(file.path, line)}
                       />
                     );

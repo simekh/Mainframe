@@ -3,8 +3,8 @@ import type { ThemeName } from '../../../shared/theme';
 import type { DiffLine } from '../../../shared/types';
 
 /**
- * Colours by language for the diff window, with Shiki. Nothing here loads Shiki until the first hunk is coloured, so a
- * window with Colours off loads none of it; then each language and theme loads once, on first use.
+ * Colours by language for the diff window, with Shiki. Nothing here loads Shiki until the first hunk is coloured; then
+ * each language and theme loads once, on first use.
  */
 
 // One literal import per id: Vite can't bundle a computed path.

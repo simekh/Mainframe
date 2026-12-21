@@ -25,7 +25,7 @@ const REFUSAL_MS = 5000;
 /** The key that, held with a click on a line's number, opens the file there. */
 const ALT_KEY = window.mainframe.platform === 'darwin' ? 'Option' : 'Alt';
 
-/** A file's line comments, as the window keeps them: null while Line comments is off in Settings. */
+/** A file's line comments, as the window keeps them. */
 export interface FileReview {
   /** This file's saved comments that show under their lines. */
   drafts: DraftComment[];
@@ -53,7 +53,7 @@ export default function DiffFile(props: {
   split: boolean;
   mark: 'viewed' | 'changed' | 'none' | null;
   onViewed: (viewed: boolean) => void;
-  review: FileReview | null;
+  review: FileReview;
   /** Opens the file in the owner's editor at `line` (null: its top); rejects with why it can't. */
   onOpen: (line: number | null) => Promise<void>;
 }) {
@@ -125,25 +125,21 @@ export default function DiffFile(props: {
         </Show>
       </h2>
       <Show when={props.mark !== 'viewed'}>
-        <Show when={props.review}>
-          {(review) => (
-            <For each={review().aside}>
-              {(item) => (
-                <div class="diff-comment diff-comment-aside" data-testid="diff-comment" data-outdated={item.outdated ? '' : undefined}>
-                  <div class="diff-comment-head">
-                    <span>{`${placeOf(item.draft)} (${item.draft.side})`}</span>
-                    <span class="diff-comment-hint">{item.outdated ? 'Outdated: these lines have changed' : 'Its lines are not shown here'}</span>
-                    <DeleteComment draft={item.draft} review={review()} />
-                  </div>
-                  <Show when={item.outdated}>
-                    <pre class="diff-comment-quote">{item.draft.quote.join('\n')}</pre>
-                  </Show>
-                  <p class="diff-comment-text">{item.draft.text}</p>
-                </div>
-              )}
-            </For>
+        <For each={props.review.aside}>
+          {(item) => (
+            <div class="diff-comment diff-comment-aside" data-testid="diff-comment" data-outdated={item.outdated ? '' : undefined}>
+              <div class="diff-comment-head">
+                <span>{`${placeOf(item.draft)} (${item.draft.side})`}</span>
+                <span class="diff-comment-hint">{item.outdated ? 'Outdated: these lines have changed' : 'Its lines are not shown here'}</span>
+                <DeleteComment draft={item.draft} review={props.review} />
+              </div>
+              <Show when={item.outdated}>
+                <pre class="diff-comment-quote">{item.draft.quote.join('\n')}</pre>
+              </Show>
+              <p class="diff-comment-text">{item.draft.text}</p>
+            </div>
           )}
-        </Show>
+        </For>
         <Show
           when={noteText(props.file)}
           fallback={
@@ -203,14 +199,14 @@ export default function DiffFile(props: {
 }
 
 /**
- * A hunk's lines: plain at once, then in colour once Shiki has read them, while Colours is on and the language known.
+ * A hunk's lines: plain at once, then in colour once Shiki has read them, when the language is known.
  * Side by side, old lines sit on the left and new on the right, each in its own side's colours.
  */
 function Hunk(props: {
   lines: DiffLine[];
   lang: LangId | null;
   split: boolean;
-  review: FileReview | null;
+  review: FileReview;
   lineOpen: (at: () => number) => LineOpen | null;
 }) {
   const [tokens, setTokens] = createSignal<HunkTokens | null>(null);
@@ -292,7 +288,7 @@ function Half(props: {
   line: DiffLine | null;
   side: Side;
   tokens: Token[] | null | undefined;
-  review: FileReview | null;
+  review: FileReview;
   open: LineOpen | null;
 }) {
   return (
@@ -340,8 +336,7 @@ const covers = (c: { side: Side; from: number; to: number }, side: Side, line: n
   c.side === side && c.from <= line && line <= c.to;
 
 /**
- * A line's number on `side`, `shown` (none on the side a line doesn't have); while Line comments is on, a click comments
- * on the line `at` (its comment target), and it is marked while a comment takes the line in. With `open`, an Alt-click
+ * A line's number on `side`, `shown` (none on the side a line doesn't have); a click comments on the line `at` (its comment target), and it is marked while a comment takes the line in. With `open`, an Alt-click
  * or the right-click menu opens the file there. From the keyboard, the target side's number is a button: Enter or Space
  * comments (with Shift, takes in more), and the Menu key or Shift+F10 shows the open menu.
  */
@@ -349,34 +344,33 @@ function LineNumber(props: {
   side: Side;
   shown: number | null;
   at: { side: Side; n: number };
-  review: FileReview | null;
+  review: FileReview;
   open: LineOpen | null;
 }) {
   const mark = () => {
     const review = props.review;
-    if (!review) return undefined;
     const { side, n } = props.at;
     if (review.box && covers(review.box, side, n)) return 'writing';
     return review.drafts.some((d) => covers(d, side, n)) ? 'saved' : undefined;
   };
   const title = () =>
     [
-      props.review && 'Comment on this line; Shift-click to take in more',
+      'Comment on this line; Shift-click to take in more',
       props.open && `${ALT_KEY}-click or right-click to open it in your editor`,
     ]
       .filter(Boolean)
       .join('\n') || undefined;
   const onClick = (e: MouseEvent) => {
-    if (!e.altKey) props.review?.pick(props.at.side, props.at.n, e.shiftKey);
+    if (!e.altKey) props.review.pick(props.at.side, props.at.n, e.shiftKey);
     else props.open?.open();
   };
   // One stop per line: the number its comment goes on.
-  const focusable = () => props.review !== null && props.shown !== null && props.side === props.at.side;
+  const focusable = () => props.shown !== null && props.side === props.at.side;
   const onKey = (e: KeyboardEvent) => {
     // As a button takes them; Space would otherwise scroll the page.
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      props.review?.pick(props.at.side, props.at.n, e.shiftKey);
+      props.review.pick(props.at.side, props.at.n, e.shiftKey);
     } else if (props.open && (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey))) {
       e.preventDefault();
       const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -420,29 +414,25 @@ function DeleteComment(props: { draft: DraftComment; review: FileReview }) {
 }
 
 /** Under a row: the saved comments, and the one being written, that end on one of its lines (`at`, a side's number). */
-function Notes(props: { review: FileReview | null; at: [Side, number | null][] }) {
+function Notes(props: { review: FileReview; at: [Side, number | null][] }) {
   const endsHere = (c: { side: Side; to: number }) => props.at.some(([side, n]) => c.side === side && c.to === n);
   return (
-    <Show when={props.review}>
-      {(review) => (
-        <>
-          <For each={review().drafts.filter(endsHere)}>
-            {(draft) => (
-              <div class="diff-comment" data-testid="diff-comment">
-                <div class="diff-comment-head">
-                  <span>{`${placeOf(draft)} (${draft.side})`}</span>
-                  <DeleteComment draft={draft} review={review()} />
-                </div>
-                <p class="diff-comment-text">{draft.text}</p>
-              </div>
-            )}
-          </For>
-          <Show when={review().box && endsHere(review().box!) ? review().box : null}>
-            {(box) => <Box box={box()} review={review()} />}
-          </Show>
-        </>
-      )}
-    </Show>
+    <>
+      <For each={props.review.drafts.filter(endsHere)}>
+        {(draft) => (
+          <div class="diff-comment" data-testid="diff-comment">
+            <div class="diff-comment-head">
+              <span>{`${placeOf(draft)} (${draft.side})`}</span>
+              <DeleteComment draft={draft} review={props.review} />
+            </div>
+            <p class="diff-comment-text">{draft.text}</p>
+          </div>
+        )}
+      </For>
+      <Show when={props.review.box && endsHere(props.review.box) ? props.review.box : null}>
+        {(box) => <Box box={box()} review={props.review} />}
+      </Show>
+    </>
   );
 }
 

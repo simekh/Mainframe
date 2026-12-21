@@ -55,10 +55,12 @@
 /* Until the task has a comment, the bar says how to write one; the Comments bar takes over from there. */
 .diff-bar-hint {
   display: flex;
+  flex: 1;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
   min-width: 0;
-  margin: 0 0 0 auto;
+  margin: 0;
   color: var(--fg-subtle);
   font: 13px var(--font-ui);
   white-space: nowrap;
@@ -67,10 +69,6 @@
 .diff-bar-hint .label {
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.diff-bar-hint + .diff-bar-end {
-  margin-left: 0;
 }
 
 /* Settings' segmented look (app.css: .settings-seg) at the bar's size, quieter: the choice is marked by the accent edge
