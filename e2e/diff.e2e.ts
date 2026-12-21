@@ -351,6 +351,8 @@ test("a comment on an unchanged line's left number side by side still shows in o
   await sizeDiff(app, 1200, 700);
   await diff.getByTestId('diff-scope').selectOption('uncommitted');
   const a = diff.locator('[data-testid=diff-file][data-path="a.txt"]');
+  // Uncommitted starts at line 2, the edit's context; All changes, where a.txt is new, at line 1.
+  await expect(a.locator('.diff-line .code').first()).toHaveText('line 2');
   await diff.getByTestId('diff-layout').getByRole('radio', { name: 'Side by side' }).click();
   await a.locator('.diff-pair').first().locator('.ln').first().click();
   await a.getByTestId('diff-comment-box').locator('textarea').fill('Keep this');
