@@ -402,6 +402,8 @@ test('a comment box started in one scope closes when a panel click shows all cha
   const { app, rows } = await withTask();
   const diff = await openFrom(app, rows.first());
   await diff.getByTestId('diff-scope').selectOption('uncommitted');
+  // Uncommitted shows only the untracked b.txt; a click before it shows would land in All changes.
+  await expect(diff.getByTestId('diff-file')).toHaveCount(1);
   const b = diff.locator('[data-testid=diff-file][data-path="b.txt"]');
   await b.locator('.diff-line').first().locator('.ln').nth(1).click();
   await expect(b.getByTestId('diff-comment-box')).toHaveCount(1);
