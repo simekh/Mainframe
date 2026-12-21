@@ -1,5 +1,7 @@
 import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js';
 import { pressed, SHORTCUTS, systemOf } from '../../../shared/shortcuts';
+import BellIcon from '../notify/BellIcon';
+import { projectQuiet, setProjectQuiet } from '../notify/bells';
 import PanelStrip, { createFoldHandOff, FoldButton } from '../panel/PanelStrip';
 import { createRowDrag } from '../rowDrag';
 import { needsYouCount } from '../tasksStore';
@@ -24,7 +26,8 @@ const keepFocus = (e: MouseEvent) => e.preventDefault();
 /**
  * The open projects, an island at the window's left under the top row, there while Projects has it on. A click
  * focuses a project, on screen in the focused one's place if it was off it; Show beside adds it to the ones on screen.
- * Each says how many of its sessions need the owner, so one off screen still shows when it waits on them. A row dragged
+ * Each says how many of its sessions need the owner, so one off screen still shows when it waits on them; its bell
+ * silences it, and a silenced one counts none (see bells). A row dragged
  * up or down, or moved with Alt+Up and Alt+Down, puts its project in a new place in the list. Folded, the
  * list is a strip in its place that counts the sessions waiting in the projects off screen, and opens it again.
  */
@@ -140,6 +143,17 @@ export default function ProjectRail() {
                                 {count()}
                               </span>
                             </Show>
+                          </button>
+                          <button
+                            class="rail-act rail-bell"
+                            data-testid="rail-bell"
+                            aria-pressed={projectQuiet(project.dir) ? 'true' : 'false'}
+                            aria-label={`Mute ${project.name}`}
+                            title={projectQuiet(project.dir) ? 'Notifications are off for this project' : 'Turn off notifications for this project'}
+                            onMouseDown={keepFocus}
+                            onClick={() => setProjectQuiet(project.dir, !projectQuiet(project.dir))}
+                          >
+                            <BellIcon off={projectQuiet(project.dir)} />
                           </button>
                           <button
                             class="rail-act"

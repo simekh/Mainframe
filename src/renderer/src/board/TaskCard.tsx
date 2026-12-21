@@ -3,6 +3,8 @@ import { Match, onCleanup, Show, Switch } from 'solid-js';
 import { AGENT_NAMES, type TaskView } from '../../../shared/types';
 import { errorMessage } from '../bridgeError';
 import { focusFirstItem, moveInMenu } from '../menu';
+import BellIcon from '../notify/BellIcon';
+import { isQuiet, projectQuiet, setTaskQuiet } from '../notify/bells';
 import type { SessionState } from '../taskModel';
 import { useProject } from '../projects/projectContext';
 import { closeTask, isSuggesting, putBackTask, reopenErrorOf, reopenTask, select, tasksOf } from '../tasksStore';
@@ -34,6 +36,8 @@ export default function TaskCard(props: {
   const suggesting = () => isSuggesting(props.task);
   const reopenError = () => reopenErrorOf(project.dir, props.task.id, 'card');
   const git = () => cardGitOf(project.dir, props.task.id);
+  // Only a card in Needs you has a bell: elsewhere it neither counts nor comes up at Ctrl+Tab.
+  const quiet = () => props.lane === 'needs-you' && isQuiet(project.dir, props.task.id);
   // Not awaited: a card's task runs its agent a whole turn first, and shows in Working meanwhile.
   const putBack = () => {
     menu.hidePopover();
@@ -69,6 +73,7 @@ export default function TaskCard(props: {
       data-lane={props.lane}
       data-selected={String(selected())}
       data-suggestion={suggesting() ? 'true' : undefined}
+      data-quiet={quiet() ? 'true' : undefined}
     >
       <button
         class="card-title"
@@ -199,6 +204,26 @@ export default function TaskCard(props: {
                 </button>
               </Match>
             </Switch>
+            <Show when={props.lane === 'needs-you'}>
+              <button
+                class="card-bell"
+                data-testid="card-bell"
+                aria-label={`Mute ${props.task.title}`}
+                aria-pressed={quiet() ? 'true' : 'false'}
+                title={
+                  projectQuiet(project.dir)
+                    ? `Notifications are off for ${project.name}`
+                    : quiet()
+                      ? 'Notifications off until it works again'
+                      : 'Turn off notifications until it works again'
+                }
+                disabled={projectQuiet(project.dir)}
+                onMouseDown={keepFocus}
+                onClick={() => setTaskQuiet(project.dir, props.task.id, !quiet())}
+              >
+                <BellIcon off={quiet()} />
+              </button>
+            </Show>
           </div>
         )}
       </Show>

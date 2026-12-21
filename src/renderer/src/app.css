@@ -381,6 +381,17 @@ html[data-platform='darwin'] .top-row {
   opacity: 0.35;
 }
 
+/* A project's bell, off: it stays in sight, and quiet rather than blue, as nothing is on. */
+.rail-bell[aria-pressed='true'] {
+  display: grid;
+  color: var(--fg-subtle);
+}
+
+.rail-bell[aria-pressed='true']:hover {
+  background: var(--bg-elevated);
+  color: var(--fg);
+}
+
 .rail-act svg {
   width: 14px;
   height: 14px;
@@ -2912,6 +2923,46 @@ kbd {
 .card:has(.card-menu:popover-open) .card-more {
   background: color-mix(in srgb, var(--fg) 7%, transparent);
   color: var(--fg);
+}
+
+/* A Needs you card's bell, last on its row: on the card under the pointer or the focus, and at rest while it is off. */
+.card-bell {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  display: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-left: -4px;
+  border-radius: var(--radius-sm);
+  color: var(--fg-subtle);
+}
+
+.card:hover .card-bell,
+.card:focus-within .card-bell,
+.card-bell[aria-pressed='true'] {
+  display: grid;
+}
+
+.card-bell svg {
+  width: 14px;
+  height: 14px;
+}
+
+.card-bell:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+  color: var(--fg);
+}
+
+/* Its project's bell is off: the card's says so, and only the projects list turns it on. */
+.card-bell:disabled {
+  opacity: 0.6;
+}
+
+/* Silenced: what it asks no longer calls for the owner, so its label quiets down too. */
+.card[data-quiet='true'] .card-ask-label {
+  color: var(--fg-subtle);
 }
 
 /* In the top layer, under its button's right edge, or above it where the window ends. */
