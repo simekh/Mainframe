@@ -123,6 +123,7 @@ it('an editor that is not on PATH is refused, with a hint on Windows', async () 
 });
 
 it('launchDetached resolves once the program has started, and rejects in plain words when it cannot start', async () => {
-  await expect(launchDetached(process.execPath, ['-e', ''], root, process.env)).resolves.toBeUndefined();
-  await expect(launchDetached(join(root, 'no-such-program'), [], root, process.env)).rejects.toThrow(/^The editor could not start: /);
+  // Not in the folder the tests delete: on Windows, a program still running there keeps it from being deleted.
+  await expect(launchDetached(process.execPath, ['-e', ''], tmpdir(), process.env)).resolves.toBeUndefined();
+  await expect(launchDetached(join(root, 'no-such-program'), [], tmpdir(), process.env)).rejects.toThrow(/^The editor could not start: /);
 });
