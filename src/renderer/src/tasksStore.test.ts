@@ -46,7 +46,7 @@ vi.stubGlobal('window', {
 const store = await import('./tasksStore');
 
 beforeEach(() => {
-  loadBells({ getItem: () => null, setItem: () => {} } as unknown as Storage);
+  loadBells({ getItem: () => null, setItem: () => {} });
   bridge.onTasks!({ dir: DIR, tasks: [view('paused', null), view('done', 'finished')] });
   store.select(DIR, 'paused');
 });

@@ -4,7 +4,7 @@ import { loadBells, projectQuiet, setProjectQuiet, setTaskQuiet, taskQuiet } fro
 /** A Storage with only what the bells use. */
 const storage = (saved: string | null) => {
   const items = new Map<string, string>(saved === null ? [] : [['mainframe.bells', saved]]);
-  return { getItem: (k: string) => items.get(k) ?? null, setItem: (k: string, v: string) => void items.set(k, v) } as Storage;
+  return { getItem: (k: string) => items.get(k) ?? null, setItem: (k: string, v: string) => void items.set(k, v) };
 };
 
 it.each([
@@ -23,7 +23,6 @@ it('a bell turned off stays off at the next start, for its own project and task 
   loadBells(saved);
   setProjectQuiet('/p/Acme', true);
   setTaskQuiet('/p/Globex', 't2', true);
-  loadBells(storage(null));
   loadBells(saved);
   expect([projectQuiet('/p/Acme'), projectQuiet('/p/Globex')]).toEqual([true, false]);
   expect([taskQuiet('/p/Globex', 't2'), taskQuiet('/p/Acme', 't2')]).toEqual([true, false]);

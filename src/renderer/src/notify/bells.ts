@@ -11,25 +11,29 @@ interface Bells {
 }
 
 const KEY = 'mainframe.bells';
-const NONE = (): Bells => ({ projects: [], tasks: {} });
+const none = (): Bells => ({ projects: [], tasks: {} });
+const without = (list: string[] = [], id: string) => list.filter((x) => x !== id);
+
+/** The window's storage, as far as the bells use it. */
+type Store = Pick<Storage, 'getItem' | 'setItem'>;
 
 const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every((s) => typeof s === 'string');
 
-function read(storage: Storage): Bells {
+function read(storage: Store): Bells {
   try {
     const { projects, tasks } = JSON.parse(storage.getItem(KEY) ?? 'null') ?? {};
     if (strings(projects) && tasks && typeof tasks === 'object' && Object.values(tasks).every(strings)) return { projects, tasks };
   } catch {
     // Not one this build wrote: every bell is on.
   }
-  return NONE();
+  return none();
 }
 
-const [bells, setBells] = createStore<Bells>(NONE());
-let saveTo: Storage | null = null;
+const [bells, setBells] = createStore<Bells>(none());
+let saveTo: Store | null = null;
 
 /** Starts from the bells `storage` keeps, and keeps each change there. */
-export function loadBells(storage: Storage): void {
+export function loadBells(storage: Store): void {
   saveTo = storage;
   setBells(read(storage));
 }
@@ -45,13 +49,11 @@ export const taskQuiet = (dir: string, id: string): boolean => bells.tasks[dir]?
 export const isQuiet = (dir: string, id: string): boolean => projectQuiet(dir) || taskQuiet(dir, id);
 
 export function setProjectQuiet(dir: string, quiet: boolean): void {
-  if (quiet !== projectQuiet(dir)) change((b) => void (b.projects = quiet ? [...b.projects, dir] : b.projects.filter((d) => d !== dir)));
+  if (quiet !== projectQuiet(dir)) change((b) => void (b.projects = [...without(b.projects, dir), ...(quiet ? [dir] : [])]));
 }
 
 export function setTaskQuiet(dir: string, id: string, quiet: boolean): void {
-  if (quiet === taskQuiet(dir, id)) return;
-  const kept = (bells.tasks[dir] ?? []).filter((t) => t !== id);
-  change((b) => void (b.tasks[dir] = quiet ? [...kept, id] : kept));
+  if (quiet !== taskQuiet(dir, id)) change((b) => void (b.tasks[dir] = [...without(b.tasks[dir], id), ...(quiet ? [id] : [])]));
 }
 
 /** Turns on the bell of each of the project's tasks that is no longer among `onBoard`. */

@@ -38,6 +38,10 @@ export default function TaskCard(props: {
   const git = () => cardGitOf(project.dir, props.task.id);
   // Only a card in Needs you has a bell: elsewhere it neither counts nor comes up at Ctrl+Tab.
   const quiet = () => props.lane === 'needs-you' && isQuiet(project.dir, props.task.id);
+  const bellTitle = () => {
+    if (projectQuiet(project.dir)) return `Notifications are off for ${project.name}`;
+    return quiet() ? 'Notifications off until it works again' : 'Turn off notifications until it works again';
+  };
   // Not awaited: a card's task runs its agent a whole turn first, and shows in Working meanwhile.
   const putBack = () => {
     menu.hidePopover();
@@ -210,13 +214,7 @@ export default function TaskCard(props: {
                 data-testid="card-bell"
                 aria-label={`Mute ${props.task.title}`}
                 aria-pressed={quiet() ? 'true' : 'false'}
-                title={
-                  projectQuiet(project.dir)
-                    ? `Notifications are off for ${project.name}`
-                    : quiet()
-                      ? 'Notifications off until it works again'
-                      : 'Turn off notifications until it works again'
-                }
+                title={bellTitle()}
                 disabled={projectQuiet(project.dir)}
                 onMouseDown={keepFocus}
                 onClick={() => setTaskQuiet(project.dir, props.task.id, !quiet())}

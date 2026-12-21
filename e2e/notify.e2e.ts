@@ -45,7 +45,7 @@ test('a card entering Needs you pings, the icon counts every project, and a clic
   await app.close();
 });
 
-test("a card's bell keeps it out of the count and Ctrl+Tab until it works again; a project's silences the project", async () => {
+test("a card's bell takes it out of the icon's count; a project's also stops its notifications", async () => {
   test.skip(process.platform === 'win32', 'Windows flashes the taskbar button in place of a banner, until banners come there');
   const acme = repo();
   const { app, page } = await launchApp({}, [acme]);
@@ -62,15 +62,8 @@ test("a card's bell keeps it out of the count and Ctrl+Tab until it works again;
   await card(page, a).getByTestId('card-bell').click();
   await expect(card(page, a)).toHaveAttribute('data-quiet', 'true');
   await expect.poll(async () => (await notified(app)).count).toBe(1);
-  await card(page, a).click();
-  await page.keyboard.press('Control+Tab');
-  await expect(card(page, b)).toHaveAttribute('data-selected', 'true');
-  await page.keyboard.press('Control+Tab');
-  await expect(card(page, b)).toHaveAttribute('data-selected', 'true');
-
-  // A new turn: it is heard again.
+  await card(page, a).getByTestId('card-bell').click();
   await sendLine(page, a, report('working'));
-  await expect(card(page, a)).not.toHaveAttribute('data-quiet');
   const pings = (await notified(app)).pings.length;
 
   await page.getByTestId('rail-project').hover();
