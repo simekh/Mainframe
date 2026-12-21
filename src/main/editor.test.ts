@@ -6,7 +6,8 @@ import { editorArgv, fileInWorktree, launchDetached, openInEditor } from './edit
 import type { ExecutableLookup } from './pty/findExecutable';
 import { linux, mac, win as winLookup } from './testing/lookups';
 
-const root = mkdtempSync(join(tmpdir(), 'mainframe-editor-'));
+// The system's own spelling, as the code under test reads it (a Windows short name such as RUNNER~1 comes out long).
+const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'mainframe-editor-')));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 const worktree = join(root, 'worktree');
 mkdirSync(worktree);
@@ -62,7 +63,7 @@ it.each<[string, string, string, string]>([
 });
 
 it('fileInWorktree takes a file whose name starts with two dots', async () => {
-  expect(await fileInWorktree(worktree, '..notes')).toBe(realpathSync.native(join(worktree, '..notes')));
+  expect(await fileInWorktree(worktree, '..notes')).toBe(join(worktree, '..notes'));
 });
 
 it('a path out of the worktree runs and opens nothing', async () => {
@@ -91,14 +92,14 @@ it.each<[string, string, ExecutableLookup]>([
   await expect(openInEditor({ ...o, editor: '', path, lookup, openPath: async (p) => (opened.push(p), '') })).rejects.toThrow(
     'Your system would run this file, so it is shown in its folder instead; choose an editor in Settings › Git to open it.',
   );
-  expect([opened, shown]).toEqual([[], [realpathSync.native(join(worktree, path))]]);
+  expect([opened, shown]).toEqual([[], [join(worktree, path)]]);
 });
 
 it('with an editor set, it runs the program in the worktree at the line, or line 1 without one', async () => {
   launched.length = 0;
   await openInEditor(o);
   await openInEditor({ ...o, line: null });
-  const file = realpathSync.native(join(worktree, 'a.ts'));
+  const file = join(worktree, 'a.ts');
   expect(launched).toEqual([
     ['/bin/code', ['--goto', `${file}:7`], worktree],
     ['/bin/code', ['--goto', `${file}:1`], worktree],
@@ -108,7 +109,7 @@ it('with an editor set, it runs the program in the worktree at the line, or line
 it('with no editor set, the system opens the file', async () => {
   const opened: string[] = [];
   await openInEditor({ ...o, editor: '', openPath: async (p) => (opened.push(p), '') });
-  expect(opened).toEqual([realpathSync.native(join(worktree, 'a.ts'))]);
+  expect(opened).toEqual([join(worktree, 'a.ts')]);
 });
 
 it("the system's refusal to open the file is passed on", async () => {
