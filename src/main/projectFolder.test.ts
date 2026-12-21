@@ -6,6 +6,17 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { ensureRepository, folderState, type SetUpAnswer } from './projectFolder';
 import { git, makeRepo } from './testing/makeRepo';
 
+const nativeFails = vi.hoisted(() => ({ on: false }));
+vi.mock('node:fs', async (importOriginal) => {
+  const fs = await importOriginal<typeof import('node:fs')>();
+  const native = (path: string) => {
+    if (nativeFails.on) throw Object.assign(new Error(`EISDIR: illegal operation on a directory, realpath '${path}'`), { code: 'EISDIR' });
+    return fs.realpathSync.native(path);
+  };
+  const realpathSync = Object.assign((path: string) => fs.realpathSync(path), { native });
+  return { ...fs, default: { ...fs, realpathSync }, realpathSync };
+});
+
 // A first commit needs a name and an email; a test machine's git may have none.
 const IDENTITY = { GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 'test@example.com', GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.com' };
 const before: Record<string, string | undefined> = {};
@@ -95,12 +106,14 @@ describe('ensureRepository', () => {
     expect(d.failed).not.toHaveBeenCalled();
   });
 
-  it("a subfolder of a repository without a commit lists what the commit takes: the whole repository's files", async () => {
+  // The system's resolve throws on some Windows drives (RAM disks, cloud drives); the plain one still tells.
+  it.each([false, true])("a subfolder of a repository without a commit lists what the commit takes: the whole repository's files (system resolve fails: %s)", async (fails) => {
     const dir = plainFolder();
     git(dir, 'init');
-    const state = await folderState(join(dir, 'src'));
+    nativeFails.on = fails;
+    const state = await folderState(join(dir, 'src')).finally(() => (nativeFails.on = false));
     expect(state).toMatchObject({ kind: 'no-commit', files: FILES, gitignore: true });
-    expect(state.kind !== 'ready' && realpathSync(state.top)).toBe(realpathSync(dir));
+    expect(state.kind !== 'ready' && realpathSync.native(state.top)).toBe(realpathSync.native(dir));
   });
 
   it('an empty folder gets an empty first commit', async () => {

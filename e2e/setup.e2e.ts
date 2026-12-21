@@ -116,6 +116,9 @@ test('a claude too old says to update', async () => {
 });
 
 test('git missing offers its download page and Look again', async () => {
+  // Windows sets ProgramFiles itself in every new process, so the machine's own Git for Windows is found there. That
+  // lookup is unit-tested, and this screen is the same on every system.
+  test.skip(process.platform === 'win32', "Windows always finds Program Files' git");
   const pc = computer({ git: false });
   pc.installClaude();
   const { app, page } = await launchApp(pc.env, undefined, { firstStart: true });

@@ -49,6 +49,9 @@ test('behind a release, one pill shows right before the cog, and its dialog has 
   await (await rowButton(page, globex, 'rail-beside')).click();
   await expect(pane(page, globex)).toHaveAttribute('data-shown', 'true');
   await expect(pill).toHaveCount(1);
+  // Both whole in the window with two panes side by side: the bar's words give way first. They once pushed the cog
+  // past the window's edge, and on Windows, whose window is a little narrower, the pill too.
+  for (const el of [pill, page.getByTestId('settings-open')]) await expect(el).toBeInViewport({ ratio: 1 });
 
   await pill.click();
   const dialog = page.getByTestId('update-dialog');

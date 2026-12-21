@@ -36,6 +36,19 @@ async function filesOfPlainFolder(dir: string): Promise<string[]> {
 }
 
 /**
+ * Only the system's own resolve expands a Windows short name (RUNNER~1), which git spells out in full; it throws on
+ * some Windows drives (RAM disks, cloud drives) where the plain one works.
+ */
+function sameFolder(a: string, b: string): boolean {
+  if (realpathSync(a) === realpathSync(b)) return true;
+  try {
+    return realpathSync.native(a) === realpathSync.native(b);
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Whether the folder can open: tasks are cut from a commit, so it must be in a repository that has one. A folder
  * inside a repository counts. Throws with git's own words when git can't tell.
  */
@@ -59,7 +72,7 @@ export async function folderState(dir: string): Promise<FolderState> {
   // From the repository's top: in a subfolder, `git add -A` takes the whole repository.
   // Git's own spelling of it (forward slashes on Windows, links resolved) stands for the picked folder when it is that.
   const shown = (await runGit(dir, ['rev-parse', '--show-toplevel'])).trim();
-  const top = realpathSync(shown) === realpathSync(dir) ? dir : resolve(shown);
+  const top = sameFolder(shown, dir) ? dir : resolve(shown);
   const files = await listFiles(top, ['ls-files', '-z', '--others', '--exclude-standard', '--cached']);
   return { kind: 'no-commit', top, files, gitignore: existsSync(join(top, '.gitignore')) };
 }
