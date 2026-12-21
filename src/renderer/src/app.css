@@ -2925,12 +2925,16 @@ kbd {
   color: var(--fg);
 }
 
-/* A Needs you card's bell, last on its row: on the card under the pointer or the focus, and at rest while it is off. */
+/*
+ * A Needs you card's bell, last on its row: on the card under the pointer or the focus, and at rest while it is off.
+ * Its place is kept while hidden, so Answer never moves under a pointer on its way to it.
+ */
 .card-bell {
   position: relative;
   z-index: 1;
   flex: none;
-  display: none;
+  display: grid;
+  visibility: hidden;
   place-items: center;
   width: 24px;
   height: 24px;
@@ -2942,7 +2946,7 @@ kbd {
 .card:hover .card-bell,
 .card:focus-within .card-bell,
 .card-bell[aria-pressed='true'] {
-  display: grid;
+  visibility: visible;
 }
 
 .card-bell svg {

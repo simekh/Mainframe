@@ -40,7 +40,11 @@ export function loadBells(storage: Store): void {
 
 function change(fn: (b: Bells) => void): void {
   setBells(produce(fn));
-  saveTo?.setItem(KEY, JSON.stringify(bells));
+  try {
+    saveTo?.setItem(KEY, JSON.stringify(bells));
+  } catch {
+    // Storage full or off: the bells hold for this run, as the layout does.
+  }
 }
 
 export const projectQuiet = (dir: string): boolean => bells.projects.includes(dir);
