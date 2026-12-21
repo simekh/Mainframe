@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.6.0 · 21 Dec 2026
+
 New: Mute a card in Needs you with its bell, so it leaves the count and Ctrl+Tab skips it until it works again; mute a whole project from the projects list.
 New: Commit, push and merge a task's branch from the side panel; turn the buttons on in Settings › Git.
 New: Cards show commits ahead and behind, uncommitted changes, and a warning when two tasks change the same files.
