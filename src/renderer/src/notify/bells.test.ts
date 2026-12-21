@@ -8,14 +8,14 @@ const storage = (saved: string | null) => {
 };
 
 it.each([
-  ['nothing saved', null, false, false],
-  ['what a bell saved', JSON.stringify({ projects: ['/p/Acme'], tasks: { '/p/Acme': ['t1'] } }), true, true],
-  ['broken JSON', '{', false, false],
-  ['another shape', JSON.stringify({ projects: 'all', tasks: [] }), false, false],
-])('the bells start from %s', (_name, saved, project, task) => {
+  ['nothing saved', null],
+  ['broken JSON', '{'],
+  ['another shape', JSON.stringify({ projects: 'all', tasks: [] })],
+])('the bells start all on from %s', (_name, saved) => {
+  setProjectQuiet('/p/Acme', true);
+  setTaskQuiet('/p/Acme', 't1', true);
   loadBells(storage(saved));
-  expect(projectQuiet('/p/Acme')).toBe(project);
-  expect(taskQuiet('/p/Acme', 't1')).toBe(task);
+  expect([projectQuiet('/p/Acme'), taskQuiet('/p/Acme', 't1')]).toEqual([false, false]);
 });
 
 it('a bell turned off stays off at the next start, for its own project and task only', () => {
