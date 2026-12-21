@@ -3,6 +3,7 @@ import { createStore, produce, reconcile } from 'solid-js/store';
 import type { ProjectView } from '../../../shared/types';
 import { errorMessage } from '../bridgeError';
 import { forgetManager, loadManager, managerOf } from '../manager/managerStore';
+import { loadBells } from '../notify/bells';
 import type { PanelState } from '../panel/panelPrefs';
 import {
   focusTerminalOf, forgetTasks, jumpToNeedsYou, loadTasks, needsYouCount, select, tasksOf, terminalOf,
@@ -25,6 +26,8 @@ const [store, setStore] = createStore<{
    */
   managerOpen: Record<string, boolean>;
 }>({ projects: [], loaded: false, layout: loadLayout(localStorage), managerOpen: {} });
+// The bells the owner turned off are the window's, kept beside its layout.
+loadBells(localStorage);
 
 export const projectsStore = store;
 
