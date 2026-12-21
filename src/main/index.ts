@@ -731,8 +731,7 @@ async function launch(config: AppConfig): Promise<void> {
       nodeBin: programs.nodeBin,
       env: programs.env,
       onChange: (view) => {
-        // The diff window reads the git settings too.
-        for (const w of BrowserWindow.getAllWindows()) sendTo(w, IPC.settingsChanged, view);
+        sendTo(win, IPC.settingsChanged, view);
         if (view.theme === theme) return;
         theme = view.theme;
         for (const w of BrowserWindow.getAllWindows()) {

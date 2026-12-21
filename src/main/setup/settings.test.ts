@@ -58,8 +58,9 @@ describe('settings.json', () => {
   });
 
   it.each([
-    ['each field kept', { colours: false, buttons: true, editor: 'ed {file}' }, { colours: false, buttons: true, editor: 'ed {file}' }],
-    ['a bad field dropped alone', { colours: 'no', liveDiff: false }, { liveDiff: false }],
+    ['each field kept', { buttons: true, editor: 'ed {file}' }, { buttons: true, editor: 'ed {file}' }],
+    ['a bad field dropped alone', { buttons: 'no', editor: 'ed {file}' }, { editor: 'ed {file}' }],
+    ['a switch an earlier build saved dropped', { colours: false, liveDiff: false, buttons: true }, { buttons: true }],
     ['a bad object dropped alone', 'on', undefined],
   ])('the git settings: %s, the rest of the file kept', (_name, git, expected) => {
     writeFileSync(file(), JSON.stringify({ version: 2, notify: false, git }));

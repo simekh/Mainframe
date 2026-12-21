@@ -1017,7 +1017,7 @@ describe("a task's branch with two commits, a staged file and an untracked one",
   ] as const)('taskDiff and changedFiles show the same files for scope %s', async (_n, scope, paths) => {
     const s: DiffScope = typeof scope === 'string' ? { kind: 'commit', sha: shaOf(scope) } : scope;
     const listed = await changedFiles(main, worktree, s);
-    const diffed = await readDiff(main, worktree, '', { scope: s, context: 3 }, true);
+    const diffed = await readDiff(main, worktree, '', { scope: s, context: 3 });
     expect(listed!.map((f) => f.path).sort()).toEqual([...paths].sort());
     expect(diffed!.files.map((f) => f.path)).toEqual(listed!.map((f) => f.path));
     expect(diffed!.listed).toEqual(listed);

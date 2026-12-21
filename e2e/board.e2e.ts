@@ -382,16 +382,12 @@ test("Esc that closes the Paused card's menu leaves an open ticket open", async 
   await app.close();
 });
 
-test("a commit in a task's worktree shows on its card, and Git status off in Settings hides it", async () => {
+test("a commit in a task's worktree shows on its card", async () => {
   const main = repo();
   const { app, page } = await launchApp({}, main);
   const id = await startTask(page, 'Fix login');
   commitFile(join(main, '.claude', 'worktrees', 'fix-login'), 'login.txt');
   const line = card(page, id).getByTestId('card-git');
   await expect(line).toHaveText('↑1', { timeout: 15_000 });
-
-  await page.getByTestId('settings-open').first().click();
-  await page.getByTestId('settings-git-cardStatus').uncheck();
-  await expect(line).toHaveCount(0);
   await app.close();
 });

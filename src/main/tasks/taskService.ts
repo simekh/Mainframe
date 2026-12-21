@@ -814,7 +814,6 @@ export class TaskService {
    */
   sendReview(taskId: string, text: string): void {
     const task = this.find(taskId);
-    if (!this.deps.agents.gitSettings().comments) throw new Error('Line comments are off in Settings');
     const running = this.sessionOf(taskId);
     if (!running) throw new Error(task.place === undefined ? 'Reopen the task first' : 'Continue the task first');
     this.refuseWhileWorking(taskId, 'send again');
@@ -1100,12 +1099,8 @@ export class TaskService {
     return task ? this.deps.git.changedFiles(this.deps.projectDir, task.worktreePath, scope) : null;
   }
 
-  /**
-   * The git of this project's tasks on the board, by task; a task git can't read is left out. Nothing is asked while
-   * the cards' git status is off.
-   */
+  /** The git of this project's tasks on the board, by task; a task git can't read is left out. */
   async cardGitStatus(): Promise<Record<string, CardGitStatus>> {
-    if (!this.deps.agents.gitSettings().cardStatus) return {};
     const tasks = this.shown().filter((t) => t.place === undefined);
     if (tasks.length === 0) return {};
     const from = await this.deps.git.cardBase(this.deps.projectDir).catch(() => null);
@@ -1132,15 +1127,13 @@ export class TaskService {
 
   async diff(taskId: string, focus: string, req: DiffRequest): Promise<{ taskTitle: string; result: DiffResult; commits: TaskCommit[] }> {
     const task = this.find(taskId);
-    // No commits listed for the picker while it is switched off.
-    const withCommits = this.deps.agents.gitSettings().commits;
     try {
-      const read = await this.deps.git.taskDiff(this.deps.projectDir, task.worktreePath, focus, req, withCommits);
+      const read = await this.deps.git.taskDiff(this.deps.projectDir, task.worktreePath, focus, req);
       const result: DiffResult = read ? { kind: 'files', files: read.files, listed: read.listed } : { kind: 'noWorktree' };
       return { taskTitle: task.title, result, commits: read?.commits ?? [] };
     } catch (err) {
       // The picker still lists the commits, so another can be picked.
-      const commits = withCommits ? await this.deps.git.taskCommits(this.deps.projectDir, task.worktreePath) : [];
+      const commits = await this.deps.git.taskCommits(this.deps.projectDir, task.worktreePath);
       return { taskTitle: task.title, result: { kind: 'failed', message: err instanceof Error ? err.message : String(err) }, commits };
     }
   }

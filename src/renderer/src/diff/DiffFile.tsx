@@ -3,7 +3,6 @@ import type { DiffLine, FileDiff } from '../../../shared/types';
 import { errorMessage } from '../bridgeError';
 import { theme } from '../theme/currentTheme';
 import { noteText } from './diffText';
-import { gitSettings } from './diffSettings';
 import { highlightHunk, languageOf, type HunkTokens, type LangId, type Token } from './highlight';
 import LineCounts from './LineCounts';
 import { newLineFor } from './lineTarget';
@@ -217,7 +216,7 @@ function Hunk(props: {
   const [tokens, setTokens] = createSignal<HunkTokens | null>(null);
   createEffect(() => {
     const { lines, lang } = props;
-    if (!gitSettings().colours || !lang) return setTokens(null);
+    if (!lang) return setTokens(null);
     // A hunk read again with the same lines keeps its colours instead of showing plain until Shiki is done.
     const tokens = highlightHunk(lines, lang, theme());
     if (!(tokens instanceof Promise)) return setTokens(tokens);

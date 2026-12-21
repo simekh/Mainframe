@@ -289,7 +289,7 @@ const FILE_CONTEXT = 100_000;
 
 /**
  * What the diff window shows: the changed-files listing joined with the patch and the untracked files' contents, the
- * listing itself, and with `withCommits` the branch's commits since the base (otherwise none).
+ * listing itself, and the branch's commits since the base.
  * Null when the folder is gone, or is a plain one inside another checkout; any other failure throws, so a
  * broken git is not shown as a removed worktree, as does a commit that is not the branch's.
  * The flags make the patch the same under any user's diff settings, which parsePatch relies on.
@@ -299,7 +299,6 @@ export async function taskDiff(
   worktreePath: string,
   focus: string,
   req: DiffRequest,
-  withCommits = false,
 ): Promise<{ files: FileDiff[]; listed: ChangedFile[]; commits: TaskCommit[] } | null> {
   try {
     await stat(worktreePath);
@@ -309,7 +308,7 @@ export async function taskDiff(
   }
   if (!(await isWorktreeTop(worktreePath).catch(withGitMessage))) return null;
   const base = await diffBase(projectDir, worktreePath);
-  const commits = withCommits || req.scope.kind === 'commit' ? await commitsSince(worktreePath, base) : [];
+  const commits = await commitsSince(worktreePath, base);
   const range = await rangeOf(projectDir, worktreePath, req.scope, { base, commits });
   const [listed, patch] = await Promise.all([
     listChanges(worktreePath, range),
@@ -339,7 +338,7 @@ export async function taskDiff(
     if (content) untracked.set(path, content);
   }
   const files = assembleDiff(listed, parsePatch(patch, DIFF_LIMITS.fileLines), untracked, focus);
-  return { files, listed, commits: withCommits ? commits : [] };
+  return { files, listed, commits };
 }
 
 /** Rejects with git's own words, which a failed Reopen shows: quiet, so they are only why. `create` makes the branch from origin/HEAD, or from HEAD without one; otherwise the branch exists and only its folder is gone. */

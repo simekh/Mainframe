@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { THEMES, type ThemeName } from '../../shared/theme';
-import { AGENT_ORDER, GIT_FLAGS, TERMINAL_FONTS, TERMINAL_TEXT_DEFAULT, type AgentName, type GitSettings, type TerminalText } from '../../shared/types';
+import { AGENT_ORDER, TERMINAL_FONTS, TERMINAL_TEXT_DEFAULT, type AgentName, type GitSettings, type TerminalText } from '../../shared/types';
 import type { AgentSetting } from '../agents/agent';
 import { writeJsonAtomic } from '../tasks/taskStore';
 
@@ -37,13 +37,12 @@ const agentSetting = z.object({
   managerAgent: z.string().optional(),
   syncModel: z.string().optional(),
 });
-const flag = z.boolean().optional().catch(undefined);
 /**
  * Settings → Git as saved, or as the page sends a change: each field it can't use drops only itself, and the keys left
- * undefined are taken out, so what was saved reads back the same.
+ * undefined are taken out, so what was saved reads back the same. Switches an earlier build saved are dropped.
  */
 export const gitSettings = z
-  .object({ ...Object.fromEntries(GIT_FLAGS.map((f) => [f, flag])), editor: z.string().optional().catch(undefined) })
+  .object({ buttons: z.boolean().optional().catch(undefined), editor: z.string().optional().catch(undefined) })
   .transform((git) => Object.fromEntries(Object.entries(git).filter(([, v]) => v !== undefined)) as Partial<GitSettings>)
   .optional()
   .catch(undefined);

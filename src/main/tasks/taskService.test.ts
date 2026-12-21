@@ -1362,17 +1362,6 @@ it('cardGitStatus reads at most four tasks at a time', async () => {
   expect(most).toBe(4);
 });
 
-it('cardGitStatus asks git nothing while Git status on cards is off', async () => {
-  const agents = fakeAgents();
-  agents.git.cardStatus = false;
-  let asked = false;
-  const { service } = setup({ cardGitFacts: async () => ((asked = true), null) }, 'darwin', agents);
-  await service.start(NEW_TASK);
-
-  expect(await service.cardGitStatus()).toEqual({});
-  expect(asked).toBe(false);
-});
-
 const ALL: DiffRequest = { scope: { kind: 'all' }, context: 3 };
 
 it("diff asks git for the task's worktree, the clicked file and the branch's commits", async () => {
@@ -1381,35 +1370,15 @@ it("diff asks git for the task's worktree, the clicked file and the branch's com
   ];
   const listed: ChangedFile[] = [{ path: 'src/a.ts', status: 'M', added: 1, removed: 1, stamp: null }];
   const commits = [{ sha: 'a'.repeat(40), subject: 'Fix it' }];
-  const asked: [string, string, string, DiffRequest, boolean | undefined][] = [];
+  const asked: [string, string, string, DiffRequest][] = [];
   const { service, projectDir } = setup({
-    taskDiff: async (project, dir, focus, req, withCommits) => (asked.push([project, dir, focus, req, withCommits]), { files, listed, commits }),
+    taskDiff: async (project, dir, focus, req) => (asked.push([project, dir, focus, req]), { files, listed, commits }),
   });
   const view = await service.start(NEW_TASK);
   const req: DiffRequest = { scope: { kind: 'all' }, context: 25 };
 
   expect(await service.diff(view.id, 'src/a.ts', req)).toEqual({ taskTitle: view.title, result: { kind: 'files', files, listed }, commits });
-  expect(asked).toEqual([[projectDir, view.worktreePath, 'src/a.ts', { scope: { kind: 'all' }, context: 25 }, true]]);
-});
-
-it('diff reads no commits while the commit picker is off', async () => {
-  const agents = fakeAgents();
-  agents.git.commits = false;
-  let withCommits: boolean | undefined;
-  let asked = false;
-  const { service } = setup(
-    {
-      taskDiff: async (_project, _dir, _focus, _req, w) => ((withCommits = w), null),
-      taskCommits: async () => ((asked = true), []),
-    },
-    'darwin',
-    agents,
-  );
-  const view = await service.start(NEW_TASK);
-
-  expect((await service.diff(view.id, 'a', ALL)).commits).toEqual([]);
-  expect(withCommits).toBe(false);
-  expect(asked).toBe(false);
+  expect(asked).toEqual([[projectDir, view.worktreePath, 'src/a.ts', { scope: { kind: 'all' }, context: 25 }]]);
 });
 
 it('diff says the worktree is gone when git finds none', async () => {
@@ -3069,12 +3038,6 @@ describe('sendReview', () => {
       t.service.markPutBack(view.id);
       return view.id;
     }, 'Continue the task first'],
-    ['a running task with line comments off', async (t) => {
-      const { view, sid } = await runningTask(t);
-      say(t, sid, 'done');
-      t.agents.git.comments = false;
-      return view.id;
-    }, 'Line comments are off in Settings'],
   ])('refuses %s, and writes nothing', async (_n, make, error) => {
     const t = roundSetup();
     const taskId = await make(t);

@@ -25,15 +25,12 @@ A `git` object in `settings.json` (optional, each field optional, each dropped a
 
 | Field | Default | Turns on |
 |---|---|---|
-| `colours` | on | language colours in the diff window |
-| `liveDiff` | on | refresh while open, and viewed marks |
-| `comments` | on | line comments sent to the session |
-| `commits` | on | the commit picker in the diff window |
-| `cardStatus` | on | git status on cards and the overlap warning |
 | `buttons` | **off** | commit, push, merge in the side panel |
 | `editor` | `''` | the command that opens a file; empty = the system's default app |
 
-`buttons` is off by default because it runs git outside the agent's own hooks (§9). Settings gets a "Git" section with one switch per field and a text box for the editor command, whose hint shows the `{file}` and `{line}` placeholders. A change is saved at once and sent to every window, the diff window's too (as the theme is), so it applies in every open project without a restart.
+`buttons` is off by default because it runs git outside the agent's own hooks (§9). Settings gets a "Git" section with its switch and a text box for the editor command, whose hint shows the `{file}` and `{line}` placeholders. A change is saved at once and applies in every open project without a restart.
+
+**(owner, 2026-12-21, after testing)** The other features (colours, refresh and viewed marks, line comments, the commit picker, card git status) are always on: their switches are gone, and switches an earlier build saved are dropped when read.
 
 ## 4. The diff view carries its task (foundation)
 

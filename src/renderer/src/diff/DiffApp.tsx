@@ -8,7 +8,6 @@ import { shortcutLetter } from '../keys';
 import { rereadRequests, takesRead } from './applyView';
 import { resultMessage } from './diffText';
 import DiffFile, { type FileReview } from './DiffFile';
-import { gitSettings } from './diffSettings';
 import FileRowContent from './FileRowContent';
 import { taskKey } from './perTask';
 import { draftPlace, linesOn, readDrafts, reviewMessage, sameScope, writeDrafts, type CommentBox, type DraftComment } from './review';
@@ -175,7 +174,7 @@ export default function DiffApp() {
   // starts again from the files it shows.
   const pollKey = createMemo(() => {
     const shown = view();
-    return gitSettings().liveDiff && shown && shown.scope.kind !== 'commit'
+    return shown && shown.scope.kind !== 'commit'
       ? JSON.stringify([shown.dir, shown.taskId, shown.seq, shown.scope])
       : null;
   });
@@ -204,12 +203,12 @@ export default function DiffApp() {
     }),
   );
 
-  // Viewed marks, in All changes only (the branch's whole review), while Live refresh is on. A file whose changes differ
+  // Viewed marks, in All changes only (the branch's whole review). A file whose changes differ
   // from when it was ticked loses its mark, and says so until it is ticked again.
   const [marks, setMarks] = createSignal<Marks>({});
   const [changedSince, setChangedSince] = createSignal<ReadonlySet<string>>(new Set());
   let marksTask = '';
-  const reviewing = () => gitSettings().liveDiff && view()?.scope.kind === 'all';
+  const reviewing = () => view()?.scope.kind === 'all';
   createEffect(() => {
     const shown = view();
     if (!shown || !reviewing() || shown.result.kind !== 'files') return;
@@ -286,7 +285,7 @@ export default function DiffApp() {
     const current = box();
     return shown && current?.task === keyOf(shown) ? current : null;
   };
-  const writing = () => gitSettings().comments && boxesShown() > 0;
+  const writing = () => boxesShown() > 0;
   /** A file's comments; called once per file row, so its saved ones and its box are each worked out once per change. */
   const reviewOf = (file: FileDiff): FileReview => {
     const mine = createMemo(() =>
@@ -382,12 +381,6 @@ export default function DiffApp() {
   // A refusal is about the task it was sent for.
   createEffect(on(shownTask, () => setSendError(null), { defer: true }));
 
-  // With the picker switched off, the window shows all changes.
-  createEffect(() => {
-    const shown = view();
-    if (!gitSettings().commits && shown && shown.scope.kind !== 'all') pick('all');
-  });
-
   onMount(() => {
     // Subscribed before asking, so a view sent in between isn't missed.
     const off = window.mainframe.onDiff(apply);
@@ -416,26 +409,24 @@ export default function DiffApp() {
       <Show when={view()}>
         {(shown) => (
           <header class="diff-bar">
-            <Show when={gitSettings().commits}>
-              <label class="diff-bar-field">
-                <span>Show</span>
-                <select ref={scopeSelect} class="diff-bar-select" data-testid="diff-scope" onChange={(e) => pick(e.currentTarget.value)}>
-                  <option value="all" selected={shown().scope.kind === 'all'}>
-                    All changes
-                  </option>
-                  <option value="uncommitted" selected={shown().scope.kind === 'uncommitted'}>
-                    Uncommitted
-                  </option>
-                  <For each={shown().commits}>
-                    {(commit) => (
-                      <option value={commit.sha} selected={scopeValue(shown().scope) === commit.sha}>
-                        {`${commit.sha.slice(0, 7)} ${commit.subject}`}
-                      </option>
-                    )}
-                  </For>
-                </select>
-              </label>
-            </Show>
+            <label class="diff-bar-field">
+              <span>Show</span>
+              <select ref={scopeSelect} class="diff-bar-select" data-testid="diff-scope" onChange={(e) => pick(e.currentTarget.value)}>
+                <option value="all" selected={shown().scope.kind === 'all'}>
+                  All changes
+                </option>
+                <option value="uncommitted" selected={shown().scope.kind === 'uncommitted'}>
+                  Uncommitted
+                </option>
+                <For each={shown().commits}>
+                  {(commit) => (
+                    <option value={commit.sha} selected={scopeValue(shown().scope) === commit.sha}>
+                      {`${commit.sha.slice(0, 7)} ${commit.subject}`}
+                    </option>
+                  )}
+                </For>
+              </select>
+            </label>
             <div class="diff-bar-field">
               <span id="diff-context-label">Context</span>
               <div class="diff-seg" role="radiogroup" aria-labelledby="diff-context-label" data-testid="diff-context">
@@ -515,7 +506,7 @@ export default function DiffApp() {
               <div class="diff-files" ref={scroller}>
                 <For each={files()}>
                   {(file) => {
-                    const review = createMemo(() => (gitSettings().comments ? reviewOf(file) : null));
+                    const review = createMemo(() => reviewOf(file));
                     return (
                       <DiffFile
                         file={file}
@@ -539,7 +530,7 @@ export default function DiffApp() {
           )}
         </Show>
       </div>
-      <Show when={gitSettings().comments && taskDrafts().length > 0}>
+      <Show when={taskDrafts().length > 0}>
         <footer class="diff-review-bar" data-testid="diff-review-bar">
           <span class="diff-review-count">{`Comments (${taskDrafts().length})`}</span>
           <Show when={sendError()}>

@@ -9,7 +9,6 @@ New: Comment on lines in the diff window and send all your comments to the task'
 New: The diff window refreshes as the task changes files, and you can mark files viewed; a file that changes again says so.
 New: The diff window colours code by language, shows 3 or 25 lines around each change or the whole file, and can show old and new side by side.
 New: The diff window can show all changes, only uncommitted ones, or one commit at a time.
-New: Settings has a Git section to turn each code-review and git feature on or off, and to choose the editor files open in.
 
 ## 0.5.0 · 18 Dec 2026
 

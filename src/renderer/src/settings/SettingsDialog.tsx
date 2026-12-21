@@ -3,8 +3,6 @@ import {
   AGENT_NAMES,
   AGENT_ORDER,
   type AgentName,
-  GIT_FLAGS,
-  type GitFlag,
   type GitSettings,
   type SettingsView,
   type SyncModel,
@@ -262,16 +260,7 @@ function NotificationsSection(props: { on: boolean }) {
   );
 }
 
-const GIT_FLAG_LABELS: Record<GitFlag, string> = {
-  colours: 'Colours in the diff window',
-  liveDiff: 'Refresh the diff window, and viewed marks',
-  comments: 'Line comments sent to the session',
-  commits: 'Commit picker in the diff window',
-  cardStatus: 'Git status on cards',
-  buttons: 'Commit, push and merge buttons',
-};
-
-/** Each code-review and git feature's switch, and the command a file opens with. */
+/** The git buttons' switch, and the command a file opens with. */
 function GitSection(props: { git: GitSettings }) {
   const [error, setError] = createSignal<string | null>(null);
   const save = (patch: Partial<GitSettings>) => {
@@ -283,34 +272,26 @@ function GitSection(props: { git: GitSettings }) {
       <h3 id="settings-git" class="settings-title">
         Git
       </h3>
-      <For each={GIT_FLAGS}>
-        {(field) => (
-          <>
-            <div class="settings-row">
-              <label class="settings-agent-name">
-                <input
-                  type="checkbox"
-                  data-testid={`settings-git-${field}`}
-                  checked={props.git[field]}
-                  onChange={(e) => {
-                    const box = e.currentTarget;
-                    const on = box.checked;
-                    // The view main sends sets the box; until then, and after a refusal, it shows what is saved.
-                    box.checked = props.git[field];
-                    save({ [field]: on });
-                  }}
-                />
-                {GIT_FLAG_LABELS[field]}
-              </label>
-            </div>
-            <Show when={field === 'buttons'}>
-              <p class="settings-hint settings-hint-tick">
-                These run git yourself, outside the agent: hooks the agent's project set up for it (such as a review before a push) don't run.
-              </p>
-            </Show>
-          </>
-        )}
-      </For>
+      <div class="settings-row">
+        <label class="settings-agent-name">
+          <input
+            type="checkbox"
+            data-testid="settings-git-buttons"
+            checked={props.git.buttons}
+            onChange={(e) => {
+              const box = e.currentTarget;
+              const on = box.checked;
+              // The view main sends sets the box; until then, and after a refusal, it shows what is saved.
+              box.checked = props.git.buttons;
+              save({ buttons: on });
+            }}
+          />
+          Commit, push and merge buttons
+        </label>
+      </div>
+      <p class="settings-hint settings-hint-tick">
+        These run git yourself, outside the agent: hooks the agent's project set up for it (such as a review before a push) don't run.
+      </p>
       <div class="settings-row">
         <label class="settings-key" for="settings-git-editor">
           Open files with
