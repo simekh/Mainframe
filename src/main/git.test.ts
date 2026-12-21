@@ -1113,7 +1113,9 @@ describe('the side panel git buttons', () => {
   /** Before a branch moves (commit, merge and fetch each move one), a hook that runs past the tests' time. */
   const stallRefUpdates = (main: string) => {
     const hook = join(main, '.git', 'hooks', 'reference-transaction');
-    writeFileSync(hook, '#!/bin/sh\n[ "$1" = prepared ] && grep -q " refs/heads/" && sleep 2\nexit 0\n');
+    // Once only: the cleanup after the stop (a reset, an abort) moves a branch too, and must not wait again.
+    const once = join(main, '.git', 'stalled');
+    writeFileSync(hook, `#!/bin/sh\n[ "$1" = prepared ] && grep -q " refs/heads/" && [ ! -e '${once}' ] && touch '${once}' && sleep 2\nexit 0\n`);
     chmodSync(hook, 0o755);
   };
 
