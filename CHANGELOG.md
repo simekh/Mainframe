@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.6.1 · 22 Dec 2026
+
 Fixed: The bells of a muted project's cards no longer show over the project on screen.
 
 ## 0.6.0 · 21 Dec 2026
