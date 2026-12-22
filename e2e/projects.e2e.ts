@@ -120,6 +120,23 @@ test('a project off screen shows how many of its sessions need you, and Ctrl+Tab
   await app.close();
 });
 
+test("a muted project's card bells show only while it is on screen", async () => {
+  const [acme, globex] = [repo(), repo()];
+  const { app, page } = await launchApp({}, [acme, globex]);
+  const id = await startIn(page, globex, 'Question');
+  await sendLine(page, id, report('blocked:kind=question'));
+  await expect(row(page, globex).getByTestId('rail-count')).toHaveText('1');
+
+  await (await rowButton(page, globex, 'rail-bell')).click();
+  const bell = pane(page, globex).getByTestId('card-bell');
+  await expect(bell).toHaveAttribute('aria-pressed', 'true');
+  await expect(bell).toBeHidden();
+
+  await row(page, globex).locator('.rail-label').click();
+  await expect(bell).toBeVisible();
+  await app.close();
+});
+
 test('beside others, each manager starts off and leaves no strip', async () => {
   const [a, b, c] = [repo(), repo(), repo()];
   const { app, page } = await launchApp({}, [a, b, c]);

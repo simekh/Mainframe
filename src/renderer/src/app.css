@@ -2941,7 +2941,6 @@ kbd {
   z-index: 1;
   flex: none;
   display: grid;
-  visibility: hidden;
   place-items: center;
   width: 24px;
   height: 24px;
@@ -2950,10 +2949,9 @@ kbd {
   color: var(--fg-subtle);
 }
 
-.card:hover .card-bell,
-.card:focus-within .card-bell,
-.card-bell[aria-pressed='true'] {
-  visibility: visible;
+/* Never `visible` for the ones that show: that would show them in a project off screen, hidden as a whole. */
+.card:not(:hover, :focus-within) .card-bell[aria-pressed='false'] {
+  visibility: hidden;
 }
 
 .card-bell svg {

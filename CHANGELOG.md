@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Fixed: The bells of a muted project's cards no longer show over the project on screen.
+
 ## 0.6.0 · 21 Dec 2026
 
 New: Mute a card in Needs you with its bell, so it leaves the count and Ctrl+Tab skips it until it works again; mute a whole project from the projects list.
