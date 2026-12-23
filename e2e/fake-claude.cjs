@@ -42,10 +42,12 @@ if (logDir && recorded && (isOpencode || isCodex)) {
   writeFileSync(own('env'), JSON.stringify(Object.fromEntries(env)));
 }
 if (recorded) addWorktree();
-// Before <pid>.argv too: a test may close the session as soon as it sees the launch, and Reopen resumes only a
+// The conversation first: a test may close the session as soon as it sees <pid>.argv, and Reopen resumes only a
 // conversation that was recorded.
-if (logDir && recorded) recordStart();
-if (logDir && recorded) writeFileSync(own('argv'), [process.cwd(), ...args].map((arg) => `${arg}\0`).join(''));
+if (logDir && recorded) {
+  recordStart();
+  writeFileSync(own('argv'), [process.cwd(), ...args].map((arg) => `${arg}\0`).join(''));
+}
 
 if (refused) {
   process.stdout.write('Error creating worktree: Workspace trust not yet accepted.\r\n');

@@ -4,13 +4,14 @@
 // .github/workflows/rerun-dropped.yml runs it after each red Tests run. It needs gh, and GH_REPO outside a clone.
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { redJobs } from './release.mjs';
 
 const MAX_RERUNS = 5;
 const POLL_MS = 30_000;
 
 /** Whether the red `jobs`, each with its annotations' `messages`, are all ones GitHub never found a runner for. */
 export function onlyDropped(jobs) {
-  const red = jobs.filter((job) => !['success', 'skipped'].includes(job.conclusion));
+  const red = redJobs(jobs);
   return red.length > 0 && red.every((job) => job.messages.some((message) => message.includes('was not acquired by Runner')));
 }
 

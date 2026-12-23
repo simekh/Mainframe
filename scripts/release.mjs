@@ -127,6 +127,9 @@ export function publishProblem({ platform, signedIn, actool, signing }) {
   return problem && `The Mac app can't be signed: ${problem}`;
 }
 
+/** The jobs of a finished CI run that keep it from being green. */
+export const redJobs = (jobs) => jobs.filter((job) => !['success', 'skipped'].includes(job.conclusion));
+
 /**
  * Null when CI's Tests passed on the commit `sha`; else why it can't be released. `run` is its latest finished Tests
  * run, undefined when there is none. Checked before the tag is pushed, which can't be undone.
@@ -136,8 +139,8 @@ export function testsProblem(sha, run) {
   const anyway = 'To release anyway, add --skip-tests.';
   if (!run) return `There is no Tests run for ${commit} on GitHub. If it was only just pushed, try again in a minute. ${anyway}`;
   if (run.conclusion === 'success') return null;
-  const red = run.jobs.filter((job) => !['success', 'skipped'].includes(job.conclusion)).map((job) => `${job.name} ${job.conclusion}`);
-  return `Tests are not green on ${commit}: ${red.join(', ') || run.conclusion}.\n${run.url}\nFix them, or re-run them if they only flaked. ${anyway}`;
+  const red = redJobs(run.jobs).map((job) => `${job.name} ${job.conclusion}`);
+  return `Tests are not green on ${commit}: ${red.join(', ') || run.conclusion}.\n${run.url}\nJobs cancelled because GitHub had no runner are re-run on their own (rerun-dropped.yml): try again once they pass. ${anyway}`;
 }
 
 /**
@@ -266,20 +269,19 @@ function github(repo) {
     publish: (tag) => gh(['release', 'edit', tag, '--draft=false', '--latest']),
     /**
      * The latest Tests run of the push of `sha` to `branch`, with its jobs, undefined when there is none; one still going
-     * is waited for, and `waited` says so. A run started by hand doesn't count: it may be narrowed to a few tests.
+     * is waited for. A run started by hand doesn't count: it may be narrowed to a few tests.
      */
     async finishedTests(sha, branch) {
       const latest = () =>
         JSON.parse(gh(['run', 'list', '--workflow', 'test.yml', '--commit', sha, '--branch', branch, '--event', 'push', '--json', 'databaseId,status', '-L', '1']))[0];
       let run = latest();
-      const waited = Boolean(run) && run.status !== 'completed';
       while (run && run.status !== 'completed') {
         console.log(`Waiting for Tests to finish on ${sha.slice(0, 7)}.`);
-        spawnSync('gh', ['run', 'watch', String(run.databaseId), '--repo', repo], { stdio: 'inherit' });
+        spawnSync('gh', ['run', 'watch', String(run.databaseId), '--interval', '30', '--repo', repo], { stdio: 'inherit' });
         await sleep(5_000);
         run = latest();
       }
-      return { waited, run: run && JSON.parse(gh(['run', 'view', String(run.databaseId), '--json', 'conclusion,url,jobs'])) };
+      return run && JSON.parse(gh(['run', 'view', String(run.databaseId), '--json', 'conclusion,url,jobs']));
     },
     /** Waits for CI's Release run on `sha` to appear (up to 2 minutes), then for it to finish. Throws when it fails. */
     async watchCi(sha) {
@@ -425,11 +427,8 @@ async function main() {
   else if (!onGithub) console.log('Could not check that Tests passed: the remote is not on GitHub, or gh is not installed.');
   else {
     const sha = git(['rev-parse', 'HEAD']);
-    const { waited, run } = await github(repo).finishedTests(sha, upstreamName);
-    const problem = testsProblem(sha, run);
+    const problem = testsProblem(sha, await github(repo).finishedTests(sha, upstreamName));
     if (problem) throw new Error(problem);
-    // Someone may have pushed during the wait, and the release's own push would then be refused.
-    if (waited) refuseUnlessAtUpstream();
   }
 
   const cut = cutRelease(changelog, version, formatDate(new Date()));
@@ -440,6 +439,8 @@ async function main() {
     rl.close();
     if (!/^y(es)?$/i.test(answer.trim())) throw new Error('Cancelled.');
   }
+  // Again: someone may have pushed during the waits above, and the release's own push would then be refused.
+  refuseUnlessAtUpstream();
 
   writeFileSync('CHANGELOG.md', cut.changelog);
   git(['commit', '--quiet', '-m', `Release ${version}`, '--', 'CHANGELOG.md']);
