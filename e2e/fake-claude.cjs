@@ -42,6 +42,9 @@ if (logDir && recorded && (isOpencode || isCodex)) {
   writeFileSync(own('env'), JSON.stringify(Object.fromEntries(env)));
 }
 if (recorded) addWorktree();
+// Before <pid>.argv too: a test may close the session as soon as it sees the launch, and Reopen resumes only a
+// conversation that was recorded.
+if (logDir && recorded) recordStart();
 if (logDir && recorded) writeFileSync(own('argv'), [process.cwd(), ...args].map((arg) => `${arg}\0`).join(''));
 
 if (refused) {
@@ -289,10 +292,9 @@ function sync(replyName) {
  * session-start.json beside the --settings file, naming the conversation, how it began and its transcript.
  * Reopen resumes the id it holds; the manager only if the chat was saved, when it began or was cleared.
  * This one saves the chat at once, as if a message had been sent, under projects/ beside the other logs,
- * never in ~/.claude. Then it asks for OSC 7501 as Claude Code does (askStatusSupport) and runs the shell, which
- * has the terminal to itself: past the answer this process reads no stdin, so every key typed reaches the shell.
+ * never in ~/.claude. A launch without --settings and a conversation's id records nothing.
  */
-function session() {
+function recordStart() {
   let settings = '';
   let id = '';
   let source = '';
@@ -302,13 +304,19 @@ function session() {
     else if (args[i] === '--session-id') [id, source] = [args[i + 1], 'startup'];
     else if (args[i] === '--resume') [id, source] = [args[i + 1], 'resume'];
   }
-  if (settings && id && logDir) {
-    const transcript = join(logDir, 'projects', '-fake-project', `${id}.jsonl`);
-    mkdirSync(dirname(transcript), { recursive: true });
-    writeFileSync(transcript, '');
-    const started = { session_id: id, source, transcript_path: transcript };
-    writeFileSync(join(dirname(settings), 'session-start.json'), JSON.stringify(started));
-  }
+  if (!settings || !id) return;
+  const transcript = join(logDir, 'projects', '-fake-project', `${id}.jsonl`);
+  mkdirSync(dirname(transcript), { recursive: true });
+  writeFileSync(transcript, '');
+  const started = { session_id: id, source, transcript_path: transcript };
+  writeFileSync(join(dirname(settings), 'session-start.json'), JSON.stringify(started));
+}
+
+/**
+ * Asks for OSC 7501 as Claude Code does (askStatusSupport) and runs the shell, which has the terminal to itself: past
+ * the answer this process reads no stdin, so every key typed reaches the shell.
+ */
+function session() {
   // Set before the question, so a hang-up while it waits is held too.
   // With FAKE_CLAUDE_HANGUP_DELAY_MS, a hang-up ends this process only that long after, as a real claude may
   // take to save its chat, and it records its end in <pid>.ended. A second hang-up, which the system sends once
