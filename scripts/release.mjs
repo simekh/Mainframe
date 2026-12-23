@@ -387,11 +387,15 @@ async function main() {
   if (!remote || remote === '.' || !mergeRef) {
     throw new Error(`Branch ${branch} has no upstream. Set one with git branch --set-upstream-to.`);
   }
-  if (git(['status', '--porcelain', '--untracked-files=no'])) {
-    throw new Error('There are uncommitted changes. Commit or stash them first.');
-  }
   const upstreamName = mergeRef.replace(/^refs\/heads\//, '');
-  const refuseUnlessAtUpstream = () => {
+  const sha = git(['rev-parse', 'HEAD']);
+  const refuseUnlessReady = () => {
+    if (git(['status', '--porcelain', '--untracked-files=no'])) {
+      throw new Error('There are uncommitted changes. Commit or stash them first.');
+    }
+    if (gitOrEmpty(['symbolic-ref', '--short', 'HEAD']) !== branch || git(['rev-parse', 'HEAD']) !== sha) {
+      throw new Error(`This checkout is no longer at ${sha.slice(0, 7)} on ${branch}, which was about to be released. Run the release again.`);
+    }
     try {
       git(['fetch', '--quiet', remote], { remote: true });
     } catch (error) {
@@ -406,7 +410,7 @@ async function main() {
       throw new Error(`${branch} is ${ahead} commit(s) ahead of its upstream. Push or review them first: a release only pushes its own commit and tag.`);
     }
   };
-  refuseUnlessAtUpstream();
+  refuseUnlessReady();
 
   const changelog = readFileSync('CHANGELOG.md', 'utf8');
   const unreleased = unreleasedNotes(changelog);
@@ -426,7 +430,6 @@ async function main() {
   if (skipTests) console.log('Not checking that Tests passed: --skip-tests.');
   else if (!onGithub) console.log('Could not check that Tests passed: the remote is not on GitHub, or gh is not installed.');
   else {
-    const sha = git(['rev-parse', 'HEAD']);
     const problem = testsProblem(sha, await github(repo).finishedTests(sha, upstreamName));
     if (problem) throw new Error(problem);
   }
@@ -439,8 +442,8 @@ async function main() {
     rl.close();
     if (!/^y(es)?$/i.test(answer.trim())) throw new Error('Cancelled.');
   }
-  // Again: someone may have pushed during the waits above, and the release's own push would then be refused.
-  refuseUnlessAtUpstream();
+  // Again: another session may have edited, committed or pushed during the waits above.
+  refuseUnlessReady();
 
   writeFileSync('CHANGELOG.md', cut.changelog);
   git(['commit', '--quiet', '-m', `Release ${version}`, '--', 'CHANGELOG.md']);

@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -323,6 +323,35 @@ describe('release.mjs', () => {
     expect(r.status).not.toBe(0);
     expect(r.stderr).toMatch(/1 commit\(s\) ahead of its upstream/);
     expect(git('-C', origin, 'rev-parse', 'trunk')).toBe(before);
+    expect(git('-C', origin, 'tag')).toBe('');
+  });
+
+  it.each([
+    ['a note added to CHANGELOG.md', () => writeFileSync(join(dev, 'CHANGELOG.md'), '# Changelog\n\n## Unreleased\n\nNew: a thing.\nNew: late.\n'), /uncommitted changes/],
+    [
+      'a commit made and pushed',
+      () => {
+        commit(dev, 'x.txt', 'x\n', 'late');
+        git('-C', dev, 'push', '--quiet', 'origin', 'HEAD:trunk');
+      },
+      /is no longer at/,
+    ],
+  ])('refuses after %s in this checkout while it waited for an answer, and keeps it', async (_, change, message) => {
+    const child = spawn(process.execPath, [script], { cwd: dev });
+    let [out, err] = ['', ''];
+    child.stderr.on('data', (chunk) => (err += chunk));
+    const ended = new Promise((resolve) => child.on('close', resolve));
+    let before;
+    child.stdout.on('data', (chunk) => {
+      out += chunk;
+      if (before !== undefined || !out.includes('[y/N]')) return;
+      change();
+      before = readFileSync(join(dev, 'CHANGELOG.md'), 'utf8');
+      child.stdin.end('y\n');
+    });
+    expect(await ended, out + err).not.toBe(0);
+    expect(err).toMatch(message);
+    expect(readFileSync(join(dev, 'CHANGELOG.md'), 'utf8')).toBe(before);
     expect(git('-C', origin, 'tag')).toBe('');
   });
 
