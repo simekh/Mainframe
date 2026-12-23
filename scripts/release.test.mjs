@@ -15,6 +15,7 @@ import {
   parseArgs,
   publishProblem,
   signingReady,
+  testsProblem,
   unreleasedNotes,
 } from './release.mjs';
 
@@ -79,11 +80,12 @@ describe('githubRepo', () => {
 });
 
 describe('parseArgs', () => {
-  const none = { yes: false, unsigned: false, finish: null, explicit: undefined };
+  const none = { yes: false, unsigned: false, skipTests: false, finish: null, explicit: undefined };
   it.each([
     ['no options', [], none],
     ['--yes', ['--yes'], { ...none, yes: true }],
     ['--unsigned', ['--unsigned'], { ...none, unsigned: true }],
+    ['--skip-tests', ['--skip-tests'], { ...none, skipTests: true }],
     ['--finish with its version', ['--finish', '1.2.3'], { ...none, finish: '1.2.3' }],
     ['a version', ['2.0.0'], { ...none, explicit: '2.0.0' }],
     ['--finish and --unsigned', ['--unsigned', '--finish', '1.2.3'], { ...none, unsigned: true, finish: '1.2.3' }],
@@ -92,7 +94,7 @@ describe('parseArgs', () => {
   });
 
   it.each([
-    ['an unknown option, listing all three', ['--dry-run'], /Unknown option --dry-run\. The options are --yes, --unsigned and --finish <version>\./],
+    ['an unknown option, listing them all', ['--dry-run'], /Unknown option --dry-run\. The options are --yes, --unsigned, --skip-tests and --finish <version>\./],
     ['--finish without a version', ['--finish'], /--finish needs a version like 1\.2\.3/],
     ['--finish followed by an option', ['--finish', '--yes'], /--finish needs a version like 1\.2\.3/],
   ])('refuses %s', (_, argv, message) => {
@@ -215,6 +217,26 @@ describe('publishProblem', () => {
   });
 });
 
+describe('testsProblem', () => {
+  const sha = '214e4163cab0d89a94132a0a2c2fe28d602b4e85';
+  const run = (conclusion, jobs) => ({ conclusion, url: 'https://github.com/o/r/actions/runs/1', jobs });
+  const passed = { name: 'checks (ubuntu)', conclusion: 'success' };
+  const skipped = { name: 'extra', conclusion: 'skipped' };
+  it.each([
+    ['nothing when Tests passed', run('success', [passed, skipped]), null],
+    ['that Tests never ran on the commit', undefined, /no Tests run for 214e416\b.*--skip-tests/s],
+    [
+      'the jobs that failed or were cancelled, and only those, with the run',
+      run('failure', [passed, skipped, { name: 'e2e (windows)', conclusion: 'failure' }, { name: 'e2e (macos)', conclusion: 'cancelled' }]),
+      /not green on 214e416: e2e \(windows\) failure, e2e \(macos\) cancelled\.\nhttps:\/\/github\.com\/o\/r\/actions\/runs\/1\n.*--skip-tests/s,
+    ],
+  ])('says %s', (_, latest, expected) => {
+    const problem = testsProblem(sha, latest);
+    if (expected === null) expect(problem).toBeNull();
+    else expect(problem).toMatch(expected);
+  });
+});
+
 describe('release.mjs', () => {
   // The remotes are local paths, so no run here reaches GitHub, whether or not gh is installed.
   let root, origin, dev;
@@ -253,6 +275,7 @@ describe('release.mjs', () => {
     expect(readFileSync(join(dev, 'CHANGELOG.md'), 'utf8')).toMatch(
       /## Unreleased\n\n## 0\.1\.0 · \d+ \w{3} \d{4}\n\nNew: a thing\./,
     );
+    expect(r.stdout).toMatch(/could not check that Tests passed/i);
     expect(r.stdout).toMatch(/skipp\w+ the GitHub Release/i);
   });
 

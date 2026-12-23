@@ -1,0 +1,30 @@
+name: Re-run dropped jobs
+
+# GitHub cancels a job that waits 15 minutes for a runner, as macOS jobs do when it is short of Macs, and no setting
+# makes it wait longer. After a red Tests run this re-runs the jobs dropped that way; it leaves a run where a test
+# failed, or that someone cancelled, as it is (scripts/rerunDropped.mjs). GitHub runs it from the default branch only.
+on:
+  workflow_run:
+    workflows: [Tests]
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+  contents: read
+
+jobs:
+  rerun:
+    # The first attempt only: the script waits for its own re-runs, and a re-run by hand is its owner's to follow.
+    if: ${{ github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    # Five re-runs, each up to 30 minutes of waiting and testing.
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Re-run the jobs that got no runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: node scripts/rerunDropped.mjs "$RUN_ID"

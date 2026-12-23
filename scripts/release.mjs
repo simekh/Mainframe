@@ -1,4 +1,5 @@
-// `npm run release [x.y.z] [--yes] [--unsigned]`: cuts a release of this clone. It moves the notes under
+// `npm run release [x.y.z] [--yes] [--unsigned] [--skip-tests]`: cuts a release of this clone. On GitHub, with gh, it
+// first makes sure CI's Tests (.github/workflows/test.yml) passed on the commit it releases. It moves the notes under
 // `## Unreleased` in CHANGELOG.md to a `## <version> · <date>` section, commits that, tags it `v<version>` and pushes
 // both to the branch's remote. The app reads those two things (the tag and the heading) to tell users about the release.
 // On GitHub, with gh, it then publishes the installers: a draft release for the tag, the Mac files built and signed
@@ -12,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 // Numbers without leading zeros, as the app's parseTag reads them.
 const TAG = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 export const VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
-const OPTIONS = '--yes, --unsigned and --finish <version>';
+const OPTIONS = '--yes, --unsigned, --skip-tests and --finish <version>';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 const parts = (match) => match.slice(1).map(Number);
@@ -70,13 +71,14 @@ export function githubRepo(url) {
   return match ? `github.com/${match[1]}/${match[2]}` : null;
 }
 
-/** The command line: `--yes`, `--unsigned`, `--finish <x.y.z>` and an explicit version. Throws on anything else. */
+/** The command line: `--yes`, `--unsigned`, `--skip-tests`, `--finish <x.y.z>` and an explicit version. Throws on anything else. */
 export function parseArgs(argv) {
-  const parsed = { yes: false, unsigned: false, finish: null, explicit: undefined };
+  const parsed = { yes: false, unsigned: false, skipTests: false, finish: null, explicit: undefined };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--yes') parsed.yes = true;
     else if (arg === '--unsigned') parsed.unsigned = true;
+    else if (arg === '--skip-tests') parsed.skipTests = true;
     else if (arg === '--finish') {
       parsed.finish = argv[++i] ?? '';
       if (!VERSION.test(parsed.finish)) throw new Error(`--finish needs a version like 1.2.3, not "${parsed.finish}".`);
@@ -123,6 +125,19 @@ export function publishProblem({ platform, signedIn, actool, signing }) {
   }
   const problem = signing();
   return problem && `The Mac app can't be signed: ${problem}`;
+}
+
+/**
+ * Null when CI's Tests passed on the commit `sha`; else why it can't be released. `run` is its latest finished Tests
+ * run, undefined when there is none. Checked before the tag is pushed, which can't be undone.
+ */
+export function testsProblem(sha, run) {
+  const commit = sha.slice(0, 7);
+  const anyway = 'To release anyway, add --skip-tests.';
+  if (!run) return `There is no Tests run for ${commit} on GitHub. If it was only just pushed, try again in a minute. ${anyway}`;
+  if (run.conclusion === 'success') return null;
+  const red = run.jobs.filter((job) => !['success', 'skipped'].includes(job.conclusion)).map((job) => `${job.name} ${job.conclusion}`);
+  return `Tests are not green on ${commit}: ${red.join(', ') || run.conclusion}.\n${run.url}\nFix them, or re-run them if they only flaked. ${anyway}`;
 }
 
 /**
@@ -249,6 +264,23 @@ function github(repo) {
     assetNames: (tag) => JSON.parse(gh(['release', 'view', tag, '--json', 'assets'])).assets.map((asset) => asset.name),
     upload: (tag, files) => gh(['release', 'upload', tag, ...files, '--clobber']),
     publish: (tag) => gh(['release', 'edit', tag, '--draft=false', '--latest']),
+    /**
+     * The latest Tests run of the push of `sha` to `branch`, with its jobs, undefined when there is none; one still going
+     * is waited for, and `waited` says so. A run started by hand doesn't count: it may be narrowed to a few tests.
+     */
+    async finishedTests(sha, branch) {
+      const latest = () =>
+        JSON.parse(gh(['run', 'list', '--workflow', 'test.yml', '--commit', sha, '--branch', branch, '--event', 'push', '--json', 'databaseId,status', '-L', '1']))[0];
+      let run = latest();
+      const waited = Boolean(run) && run.status !== 'completed';
+      while (run && run.status !== 'completed') {
+        console.log(`Waiting for Tests to finish on ${sha.slice(0, 7)}.`);
+        spawnSync('gh', ['run', 'watch', String(run.databaseId), '--repo', repo], { stdio: 'inherit' });
+        await sleep(5_000);
+        run = latest();
+      }
+      return { waited, run: run && JSON.parse(gh(['run', 'view', String(run.databaseId), '--json', 'conclusion,url,jobs'])) };
+    },
     /** Waits for CI's Release run on `sha` to appear (up to 2 minutes), then for it to finish. Throws when it fails. */
     async watchCi(sha) {
       for (let tries = 0; ; tries++) {
@@ -338,7 +370,7 @@ async function finish(version, unsigned) {
 }
 
 async function main() {
-  const { yes, unsigned, finish: finishing, explicit } = parseArgs(process.argv.slice(2));
+  const { yes, unsigned, skipTests, finish: finishing, explicit } = parseArgs(process.argv.slice(2));
 
   const root = git(['rev-parse', '--show-toplevel']);
   process.chdir(root);
@@ -356,20 +388,23 @@ async function main() {
   if (git(['status', '--porcelain', '--untracked-files=no'])) {
     throw new Error('There are uncommitted changes. Commit or stash them first.');
   }
-  try {
-    git(['fetch', '--quiet', remote], { remote: true });
-  } catch (error) {
-    throw new Error(`Could not fetch ${remote}: ${String(error.stderr ?? error.message).trim()}`);
-  }
   const upstreamName = mergeRef.replace(/^refs\/heads\//, '');
-  if (!gitOrEmpty(['rev-parse', '--verify', '--quiet', '@{upstream}'])) {
-    throw new Error(`The upstream of ${branch}, ${upstreamName}, is not on ${remote}. Set another with git branch --set-upstream-to.`);
-  }
-  const [behind, ahead] = git(['rev-list', '--left-right', '--count', '@{upstream}...HEAD']).split(/\s+/).map(Number);
-  if (behind) throw new Error(`${branch} is ${behind} commit(s) behind its upstream. Pull first.`);
-  if (ahead) {
-    throw new Error(`${branch} is ${ahead} commit(s) ahead of its upstream. Push or review them first: a release only pushes its own commit and tag.`);
-  }
+  const refuseUnlessAtUpstream = () => {
+    try {
+      git(['fetch', '--quiet', remote], { remote: true });
+    } catch (error) {
+      throw new Error(`Could not fetch ${remote}: ${String(error.stderr ?? error.message).trim()}`);
+    }
+    if (!gitOrEmpty(['rev-parse', '--verify', '--quiet', '@{upstream}'])) {
+      throw new Error(`The upstream of ${branch}, ${upstreamName}, is not on ${remote}. Set another with git branch --set-upstream-to.`);
+    }
+    const [behind, ahead] = git(['rev-list', '--left-right', '--count', '@{upstream}...HEAD']).split(/\s+/).map(Number);
+    if (behind) throw new Error(`${branch} is ${behind} commit(s) behind its upstream. Pull first.`);
+    if (ahead) {
+      throw new Error(`${branch} is ${ahead} commit(s) ahead of its upstream. Push or review them first: a release only pushes its own commit and tag.`);
+    }
+  };
+  refuseUnlessAtUpstream();
 
   const changelog = readFileSync('CHANGELOG.md', 'utf8');
   const unreleased = unreleasedNotes(changelog);
@@ -385,6 +420,16 @@ async function main() {
   if (onGithub) {
     const problem = machineProblem(repo, unsigned);
     if (problem) throw new Error(problem);
+  }
+  if (skipTests) console.log('Not checking that Tests passed: --skip-tests.');
+  else if (!onGithub) console.log('Could not check that Tests passed: the remote is not on GitHub, or gh is not installed.');
+  else {
+    const sha = git(['rev-parse', 'HEAD']);
+    const { waited, run } = await github(repo).finishedTests(sha, upstreamName);
+    const problem = testsProblem(sha, run);
+    if (problem) throw new Error(problem);
+    // Someone may have pushed during the wait, and the release's own push would then be refused.
+    if (waited) refuseUnlessAtUpstream();
   }
 
   const cut = cutRelease(changelog, version, formatDate(new Date()));
